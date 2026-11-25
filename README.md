@@ -8,7 +8,7 @@ the person who watches the fleet, decides and re-plans: **Understand → Plan �
 
 ![FleetMind control room](docs/screenshot.png)
 
-A 94-second recording of the guided demo is in [`docs/fleetmind-demo.mp4`](docs/fleetmind-demo.mp4),
+A 96-second recording of the guided demo is in [`docs/fleetmind-demo.mp4`](docs/fleetmind-demo.mp4),
 as a backup if the live demo cannot run.
 
 ## Run it
@@ -21,9 +21,12 @@ The script creates the Python environment on first run, starts a Mosquitto MQTT 
 installed (`brew install mosquitto`), and prints the address of the control room, normally
 http://localhost:8790. Open it in a browser.
 
-To use Claude for language understanding, copy `.env.example` to `.env` and add your key.
-Without a key, commands are understood by a built-in rule parser and everything else works the
-same. The page shows which one is active in the top bar.
+Language understanding uses **Muse Spark** (`muse-spark-1.3`, Meta Model API) when
+`MODEL_API_KEY` is set in `.env`, or Claude when `ANTHROPIC_API_KEY` is set (copy `.env.example`
+to `.env`). A sentence takes about 2 to 4 seconds through Muse. With no key, or if a call fails
+or takes longer than 12 seconds, a built-in rule parser answers instead and everything else works
+the same. The top bar shows which one is active, and the activity feed shows which one handled
+each sentence.
 
 ## The 3-minute demo
 
@@ -68,7 +71,7 @@ FleetMind never reads the World. It learns positions from robot state messages a
 
 | Agent | File | Job |
 |---|---|---|
-| Command | `agents/command.py` | Sentence → structured intent (Claude, or rule parser). Asks when unsure. |
+| Command | `agents/command.py` | Sentence → structured intent (Muse Spark or Claude, rule parser as fallback). Asks when unsure. |
 | Planner | `agents/planner.py` | OR-Tools decides who carries what in which order; space-time A* gives each forklift a path that avoids the others, including head-on meetings in narrow aisles. |
 | Monitor | `agents/monitor.py` | Reads every report. Raises: obstacle, traffic jam, breakdown, silent robot, low battery, truck at risk. |
 | Orchestrator | `agents/orchestrator.py` | A LangGraph graph: `understand → decide → plan → act → report`. Commands enter at `understand`, Monitor incidents at `decide`. |
@@ -118,8 +121,11 @@ layout and reports any run that does not finish.
 
 | Variable | Default | Meaning |
 |---|---|---|
+| `MODEL_API_KEY` | unset | Enables Muse Spark for the Command Agent (used first) |
 | `ANTHROPIC_API_KEY` | unset | Enables Claude for the Command Agent |
-| `FLEETMIND_MODEL` | `claude-opus-5-5` | Model used when a key is set |
+| `FLEETMIND_PROVIDER` | `auto` | `muse` or `claude` to force one |
+| `FLEETMIND_MODEL` | `muse-spark-1.3` / `claude-opus-5-5` | Model id for the active provider |
+| `FLEETMIND_REASONING` | `minimal` | Muse reasoning effort; higher is slower |
 | `FLEETMIND_LLM` | `auto` | `off` forces the rule parser |
 | `FLEETMIND_BUS` | `auto` | `memory` forces the in-process bus |
 | `FLEETMIND_LAYOUT` | `crossdock` | Warehouse loaded at start |
@@ -127,7 +133,8 @@ layout and reports any run that does not finish.
 
 ## Known limits
 
-- The Claude path of the Command Agent was written against the current SDK but has not been run
-  with a real key yet. If a call fails, the rule parser answers and the activity feed says so.
+- The Muse path is tested live. The Claude path was written against the current SDK but has not
+  been run with a real key. If any model call fails, the rule parser answers and the activity
+  feed says so.
 - The Reporter uses templates, not an LLM.
 - The viewer is a 2D web page rather than Pygame; a 3D view would replace only `web/`.

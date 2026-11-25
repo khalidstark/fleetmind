@@ -1,8 +1,10 @@
 """Command Agent: plain English in, structured intent out.
 
-Two interchangeable brains behind one interface:
-  * Claude (Anthropic API) when credentials are available - handles free phrasing.
-  * A deterministic rule parser otherwise - so the demo works offline and in tests.
+Interchangeable brains behind one interface:
+  * Muse Spark (Meta Model API) when MODEL_API_KEY is set - handles free phrasing.
+  * Claude (Anthropic API) when ANTHROPIC_API_KEY is set.
+  * A deterministic rule parser otherwise, and as the fallback when a model call fails -
+    so the demo works offline and in tests.
 Either way the result is a list of intents the Orchestrator can act on, and the agent asks
 for clarification instead of guessing when something essential is missing.
 """
@@ -71,40 +73,103 @@ If a move is missing the shelf, truck or pallet count, still return action "move
 have; the system will ask for the rest. A message may contain several intents; return them in order."""
 
 
+MUSE_URL = "https://api.meta.ai/v1/chat/completions"
+
+
+def _strict_schema() -> dict:
+    """JSON schema for constrained decoding: every field required, absent ones are null."""
+    def opt(kind: str) -> dict:
+        return {"type": [kind, "null"]}
+    props = {"action": {"type": "string", "enum": list(ACTIONS)},
+             "truck": opt("string"), "late_truck": opt("string"), "shelf": opt("string"),
+             "pallets": opt("integer"), "forklifts": opt("integer"), "urgent": opt("boolean"),
+             "robot": opt("string"), "aisle": opt("string"), "delay_minutes": opt("integer"),
+             "question": opt("string")}
+    intent = {"type": "object", "properties": props, "required": list(props), "additionalProperties": False}
+    return {"type": "object", "properties": {"intents": {"type": "array", "items": intent}},
+            "required": ["intents"], "additionalProperties": False}
+
+
 class CommandAgent:
     def __init__(self, model: str | None = None, use_llm: bool | None = None):
-        self.model = model or os.environ.get("FLEETMIND_MODEL", "claude-opus-5-5")
         self.client = None
         self.mode = "rules"
         self.last_error: str | None = None
         want = use_llm if use_llm is not None else os.environ.get("FLEETMIND_LLM", "auto") != "off"
-        has_creds = bool(os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN"))
-        if want and has_creds:
+        provider = os.environ.get("FLEETMIND_PROVIDER", "auto").lower()
+        self._muse_key = (os.environ.get("MODEL_API_KEY") or "").strip()
+        has_claude = bool(os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN"))
+        self.model = model or os.environ.get("FLEETMIND_MODEL") or ""
+        if want and self._muse_key and provider in ("auto", "muse"):
+            self.mode = "muse"
+            self.model = self.model or "muse-spark-1.3"
+        elif want and has_claude and provider in ("auto", "claude"):
             try:
                 import anthropic
                 self.client = anthropic.AsyncAnthropic(timeout=20.0, max_retries=1)
                 self.mode = "claude"
+                self.model = self.model or "claude-opus-5-5"
             except Exception as e:  # SDK missing or misconfigured
                 self.last_error = str(e)
 
     @property
     def label(self) -> str:
-        return f"Claude ({self.model})" if self.mode == "claude" else "rule parser (no API key)"
+        return {"muse": f"Muse Spark ({self.model})", "claude": f"Claude ({self.model})"}.get(
+            self.mode, "rule parser (no API key)")
 
     async def parse(self, text: str, ctx: dict) -> dict:
         """ctx: shelves, trucks, robots, aisles, pending (dict | None), history (recent chat)."""
         t0 = time.perf_counter()
         source, intents = "rules", None
-        if self.client is not None:
+        if self.mode != "rules":
             try:
-                intents = await asyncio.wait_for(self._parse_llm(text, ctx), timeout=25)
-                source = "claude"
+                call = self._parse_muse if self.mode == "muse" else self._parse_llm
+                intents = await asyncio.wait_for(call(text, ctx), timeout=13 if self.mode == "muse" else 25)
+                source = self.mode
             except Exception as e:
-                self.last_error = f"{type(e).__name__}: {e}"
+                self.last_error = f"{type(e).__name__}: {e}"[:200]
         if intents is None:
             intents = parse_rules(text, ctx)
         return {"intents": intents, "source": source, "ms": round((time.perf_counter() - t0) * 1000),
-                "error": self.last_error if source == "rules" and self.client is not None else None}
+                "error": self.last_error if source == "rules" and self.mode != "rules" else None}
+
+    @staticmethod
+    def _user_message(text: str, ctx: dict) -> str:
+        site = (f"Site: shelves {', '.join(ctx['shelves'])}; trucks {', '.join(ctx['trucks'])}; "
+                f"forklifts {', '.join(ctx['robots'])}; aisles {', '.join(ctx['aisles'])}.")
+        pending = ctx.get("pending")
+        if pending:
+            site += f"\nPending question to the supervisor: {pending.get('question')!r} about {pending.get('intent')}."
+        history = "\n".join(f"{m['role']}: {m['text']}" for m in ctx.get("history", [])[-6:])
+        return f"{site}\n\nRecent conversation:\n{history or '(none)'}\n\nSupervisor message: {text}"
+
+    async def _parse_muse(self, text: str, ctx: dict) -> list[dict]:
+        """Muse Spark through the Meta Model API (OpenAI-style chat completions, strict JSON schema)."""
+        import httpx
+        body = {
+            "model": self.model,
+            "reasoning_effort": os.environ.get("FLEETMIND_REASONING", "minimal"),  # ~2-4 s per sentence
+            "max_completion_tokens": 1200,
+            "messages": [{"role": "system", "content": SYSTEM},
+                         {"role": "user", "content": self._user_message(text, ctx)}],
+            "response_format": {"type": "json_schema",
+                                "json_schema": {"name": "fleet_intents", "strict": True, "schema": _strict_schema()}},
+        }
+        async with httpx.AsyncClient(timeout=12.0) as http:
+            r = await http.post(MUSE_URL, json=body, headers={"Authorization": f"Bearer {self._muse_key}"})
+        if r.status_code != 200:
+            detail = ""
+            try:
+                detail = str((r.json().get("error") or {}).get("message", ""))[:120]
+            except Exception:
+                pass
+            raise RuntimeError(f"Meta Model API returned {r.status_code} {detail}".strip())
+        choice = (r.json().get("choices") or [{}])[0]
+        content = (choice.get("message") or {}).get("content")
+        if choice.get("finish_reason") == "length" or not content:
+            raise RuntimeError("Muse returned no usable answer")
+        parsed = Parsed.model_validate_json(content)
+        return [i.model_dump(exclude_none=True) for i in parsed.intents]
 
     async def _parse_llm(self, text: str, ctx: dict) -> list[dict]:
         site = (f"Site: shelves {', '.join(ctx['shelves'])}; trucks {', '.join(ctx['trucks'])}; "
@@ -188,11 +253,20 @@ def _clause(t: str, ctx: dict) -> dict | None:
         if re.fullmatch(r"(no|n|nope|don'?t|stop|never ?mind|abort|keep it|cancel that)", stripped):
             return {"action": "deny"}
 
-    if aisle and _has(t, "unblock", "not block", "no longer", "clear", "open", "free", "reopen", "fixed"):
-        return {"action": "clear_obstacle", "aisle": aisle}
-    if aisle and _has(t, "block", "close", "shut", "spill", "obstacle", "obstruct", "avoid", "keep out",
-                      "can'?t get through"):
-        return {"action": "report_obstacle", "aisle": aisle}
+    if aisle:
+        t2 = re.sub(r"\b(keep|stay|steer)\s+clear\b", "avoid", t)
+        explicit_clear = _has(t2, "unblock", "not block", "no longer", "reopen", "is clear", "is open", "is free",
+                              "cleared", "all clear")
+        hazard = _has(re.sub(r"\b(unblock\w*|not blocked|no longer \w+)", "", t2), "block", "close", "shut", "spill",
+                      "obstacle", "obstruct", "avoid", "keep out", "can'?t get through", "danger", "hazard")
+        soft_clear = _has(t2, "clear", "open", "free", "fixed")
+        if hazard and (explicit_clear or soft_clear):
+            return {"action": "unknown", "question": f"I want to be sure about {aisle}: is it blocked, or is it clear "
+                                                     f"again? Say \"{aisle} is blocked\" or \"{aisle} is clear\"."}
+        if hazard:
+            return {"action": "report_obstacle", "aisle": aisle}
+        if explicit_clear or soft_clear:
+            return {"action": "clear_obstacle", "aisle": aisle}
 
     is_question = "?" in t or re.match(r"\s*(when|what|how|where|which|is|are|will|eta|status|show|who)\b", t)
     if is_question and pallets is None:
@@ -205,8 +279,6 @@ def _clause(t: str, ctx: dict) -> dict | None:
         return {"action": "status"}
     if re.fullmatch(r"(help|hi|hello|hey|commands)", stripped):
         return {"action": "help"}
-    if re.fullmatch(r"(thanks?( you)?|thx|great|good|nice|perfect|ok|okay|cool)( .{0,20})?", stripped) and not pending:
-        return {"action": "thanks"}
 
     if _has(t, "stop all", "stop every", "pause all", "pause every", "emergency stop", "halt", "freeze", "everybody stop") \
             or re.fullmatch(r"(stop|pause)", stripped):
@@ -255,6 +327,10 @@ def _clause(t: str, ctx: dict) -> dict | None:
         if _has(t, "urgent", "rush", "asap", "immediately", "right now", "emergency"):
             out["urgent"] = True
         return out
+
+    if not pending and re.fullmatch(r"(thanks?( you)?( a lot| very much)?|thx|great|good( job)?|nice( one)?|perfect|ok|okay|cool)",
+                                    stripped):
+        return {"action": "thanks"}
 
     # a short answer to a clarifying question ("shelf B", "4", "truck 2")
     if pending and pending.get("kind") == "clarify":

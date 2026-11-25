@@ -213,7 +213,7 @@ class Orchestrator:
     async def _n_understand(self, run: Run) -> dict:
         s = self.s
         parsed = run["trigger"]["parsed"]
-        src = "Claude" if parsed["source"] == "claude" else "rule parser"
+        src = {"claude": "Claude", "muse": "Muse Spark"}.get(parsed["source"], "rule parser")
         if parsed.get("error"):
             s.log("command", "LLM unavailable, using rule parser", parsed["error"], "warn", run["run"])
         s.log("command", "Understood instruction", f"\"{run['trigger']['text']}\" ({src}, {parsed['ms']} ms)",

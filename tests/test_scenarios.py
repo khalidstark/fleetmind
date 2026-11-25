@@ -51,6 +51,10 @@ def loaded(s, truck):
     ("urgent: 2 pallets from shelf J to truck 1",
      {"action": "move", "pallets": 2, "shelf": "J", "truck": "Truck 1", "urgent": True}),
     ("thanks", {"action": "thanks"}),
+    ("ok stop all", {"action": "pause_all"}),
+    ("great, cancel truck 2", {"action": "cancel", "truck": "Truck 2"}),
+    ("keep clear of aisle 2, it's blocked", {"action": "report_obstacle", "aisle": "Aisle 2"}),
+    ("aisle 2 is no longer blocked", {"action": "clear_obstacle", "aisle": "Aisle 2"}),
 ])
 def test_rule_parser(text, expect):
     got = parse_rules(text, CTX)
@@ -93,6 +97,28 @@ def test_urgent_order_jumps_the_queue():
         assert loaded(s, "Truck 2") < 8
         await run_until(s, lambda: loaded(s, "Truck 2") == 8)
     asyncio.run(go())
+
+
+def test_rule_parser_asks_when_aisle_message_is_contradictory():
+    got = parse_rules("aisle 2 was blocked but looks open", CTX)
+    assert got[0]["action"] == "unknown" and "Aisle 2" in got[0]["question"]
+
+
+def test_model_failure_falls_back_to_rules(monkeypatch):
+    from fleetmind.agents.command import CommandAgent, Parsed, _strict_schema
+    monkeypatch.setenv("MODEL_API_KEY", "test-key")
+    monkeypatch.setenv("FLEETMIND_PROVIDER", "muse")
+    agent = CommandAgent()
+    assert agent.mode == "muse" and "muse-spark" in agent.label
+
+    async def boom(text, ctx):
+        raise RuntimeError("Meta Model API returned 503")
+    monkeypatch.setattr(agent, "_parse_muse", boom)
+    out = asyncio.run(agent.parse("prioritize truck 3", CTX))
+    assert out["source"] == "rules" and out["intents"] == [{"action": "prioritize", "truck": "Truck 3"}]
+    assert "503" in out["error"]
+    schema = _strict_schema()["properties"]["intents"]["items"]
+    assert set(schema["required"]) == set(Parsed.model_fields["intents"].annotation.__args__[0].model_fields)
 
 
 def test_rule_parser_unknown_asks():

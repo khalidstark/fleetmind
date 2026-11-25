@@ -48,10 +48,10 @@ function applyInit(init) {
   const mqtt = init.bus.startsWith("MQTT");
   bus.textContent = mqtt ? "Messages: MQTT broker" : "Messages: in-process bus";
   bus.className = "badge " + (mqtt ? "good" : "warn"); bus.title = init.bus;
-  const claude = init.llm_mode === "claude";
-  llm.textContent = claude ? "Language: Claude" : "Language: rule parser";
-  llm.className = "badge " + (claude ? "good" : "warn");
-  llm.title = claude ? init.llm : "No API key found, so commands are parsed by built-in rules. Set ANTHROPIC_API_KEY to use Claude.";
+  const model = init.llm_mode !== "rules";
+  llm.textContent = "Language: " + ({ muse: "Muse Spark", claude: "Claude" }[init.llm_mode] || "rule parser");
+  llm.className = "badge " + (model ? "good" : "warn");
+  llm.title = model ? init.llm : "No API key found, so commands are parsed by built-in rules. Set MODEL_API_KEY (Muse) or ANTHROPIC_API_KEY (Claude).";
   $("chips").innerHTML = (init.scenario.commands || []).map((c) => `<button type="button">${esc(c)}</button>`).join("");
 }
 

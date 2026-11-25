@@ -1,0 +1,92 @@
+from fleetmind.bus.base import MemoryBus, topic_matches
+from fleetmind.bus.topics import Topics, make_order
+from fleetmind.layout import GridMap, list_layouts, load_layout
+from fleetmind.sim.world import World
+
+
+def make_world(layout_id="crossdock"):
+    bus = MemoryBus()
+    fleet_bus = bus.peer()
+    world = World(load_layout(layout_id), bus, Topics(), delays=False)
+    return world, bus, fleet_bus
+
+
+def test_topic_matching():
+    assert topic_matches("fleet/+/state", "fleet/forkliftA/state")
+    assert not topic_matches("fleet/+/state", "fleet/forkliftA/order")
+    assert topic_matches("fleet/#", "fleet/site/clock")
+
+
+def test_layouts_are_valid():
+    for meta in list_layouts():
+        layout = load_layout(meta["id"])
+        g = GridMap(layout)
+        assert len({len(r) for r in layout["grid"]}) == 1
+        for shelf in g.shelf_names():
+            assert g.shelf_slots(shelf), f"shelf {shelf} has no access cell"
+        for t in layout["trucks"]:
+            assert g.drop_cells(t["dock"]), f"{t['id']} has no drop cell"
+        for f in layout["forklifts"]:
+            assert g.drivable(tuple(f["pos"]))
+        assert g.chargers()
+
+
+def test_robot_follows_order_and_reports():
+    world, bus, fleet_bus = make_world()
+    states = []
+    fleet_bus.subscribe("fleet/forkliftA/state", lambda t, m: states.append(m))
+    r = world.robots["forkliftA"]
+    x, y = r.pos
+    cells = [(x, y), (x, y - 1), (x - 1, y - 1), (x - 2, y - 1)]
+    order = make_order("o1", "forkliftA", cells, {3: [{"type": "pick", "taskId": "T1", "truck": "Truck 1", "duration": 2}]})
+    fleet_bus.publish(Topics().order("forkliftA"), order)
+    for _ in range(10):
+        bus.pump(); fleet_bus.pump()
+        world.step()
+    bus.pump(); fleet_bus.pump()
+    assert r.pos == cells[-1]
+    assert r.load and r.load["taskId"] == "T1"
+    kinds = [e["type"] for s in states for e in s["events"]]
+    assert "picked" in kinds and "orderFinished" in kinds
+    assert states[-1]["status"] == "idle"
+
+
+def test_robot_reports_blocked_and_never_enters_obstacle():
+    world, bus, fleet_bus = make_world()
+    states = []
+    fleet_bus.subscribe("fleet/forkliftA/state", lambda t, m: states.append(m))
+    r = world.robots["forkliftA"]
+    x, y = r.pos
+    cells = [(x, y), (x - 1, y), (x - 2, y)]
+    assert world.add_obstacle((x - 2, y))
+    fleet_bus.publish(Topics().order("forkliftA"), make_order("o1", "forkliftA", cells, {}))
+    for _ in range(6):
+        bus.pump(); fleet_bus.pump()
+        world.step()
+    fleet_bus.pump()
+    assert r.pos == (x - 1, y)
+    assert states[-1]["status"] == "blocked" and states[-1]["obstacle"] == [x - 2, y]
+
+
+def test_robots_never_share_a_cell_head_on():
+    world, bus, fleet_bus = make_world()
+    a, b = world.robots["forkliftA"], world.robots["forkliftB"]
+    a.pos, b.pos = (17, 6), (21, 6)
+    t = Topics()
+    fleet_bus.publish(t.order(a.id), make_order("oa", a.id, [(x, 6) for x in range(17, 22)], {}))
+    fleet_bus.publish(t.order(b.id), make_order("ob", b.id, [(x, 6) for x in range(21, 16, -1)], {}))
+    for _ in range(10):
+        bus.pump(); fleet_bus.pump()
+        world.step()
+        assert a.pos != b.pos
+    assert a.status == "blocked" and b.status == "blocked"
+
+
+def test_offline_robot_is_silent():
+    world, bus, fleet_bus = make_world()
+    n = []
+    fleet_bus.subscribe("fleet/forkliftB/state", lambda t, m: n.append(m))
+    world.set_offline("forkliftB", True)
+    for _ in range(3):
+        world.step(); fleet_bus.pump()
+    assert n == []

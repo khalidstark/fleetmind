@@ -1,0 +1,8 @@
+fastapi
+uvicorn[standard]
+paho-mqtt>=2.0
+ortools
+langgraph
+anthropic
+pytest
+httpx

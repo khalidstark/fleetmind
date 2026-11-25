@@ -1,0 +1,234 @@
+"""Simulated robot controller: stands in for a forklift's on-board computer.
+
+It knows only its own position and order. Each tick it checks the next square with its
+(simulated) sensor, moves one step, and publishes its state. It talks to FleetMind only
+through the message bus, in VDA 5050-shaped messages, so a real robot could replace it.
+"""
+from __future__ import annotations
+
+import random
+
+from ..bus.base import MessageBus
+from ..bus.topics import Topics
+
+Cell = tuple[int, int]
+
+MOVE_DRAIN = 0.22
+IDLE_DRAIN = 0.02
+ACTION_DRAIN = 0.08
+CHARGE_RATE = 2.5
+CHARGE_FULL = 97.0
+
+
+class RobotController:
+    def __init__(self, rid: str, name: str, pos: Cell, battery: float, bus: MessageBus,
+                 topics: Topics, rng: random.Random, delays: bool = True):
+        self.id, self.name = rid, name
+        self.pos: Cell = tuple(pos)
+        self.heading: Cell = (0, 1)
+        self.battery = float(battery)
+        self.bus, self.topics, self.rng, self.delays = bus, topics, rng, delays
+
+        self.order_id: str | None = None
+        self.nodes: list[dict] = []
+        self.idx = 0                      # index of the last node reached
+        self.queue: list[dict] = []       # actions still to run at the current node
+        self.action: dict | None = None   # action in progress
+        self.action_left = 0
+        self.next_order: dict | None = None  # order received while an action was running
+        self.load: dict | None = None
+
+        self.status = "idle"
+        self.obstacle: Cell | None = None
+        self.errors: list[dict] = []
+        self.events: list[dict] = []
+        self.broken = False
+        self.offline = False
+        self.paused = False
+        self.header = 0
+        self._skip = False
+
+        bus.subscribe(topics.order(rid), self._on_order)
+        bus.subscribe(topics.instant(rid), self._on_instant)
+
+    # ------------------------------------------------------------ inbound
+    def _on_order(self, topic: str, order: dict) -> None:
+        if self.offline:
+            return  # radio is down: the message never arrives
+        if self.action and self.action["type"] != "charge":
+            self.next_order = order  # finish the pallet handling first
+            return
+        self._accept(order)
+
+    def _on_instant(self, topic: str, msg: dict) -> None:
+        if self.offline:
+            return
+        for a in msg.get("actions", []):
+            t = a.get("type")
+            if t == "cancelOrder":
+                self.next_order = None
+                if self.action and self.action["type"] != "charge":
+                    self.nodes, self.queue = self.nodes[: self.idx + 1], []
+                else:
+                    self._clear_order()
+            elif t == "pause":
+                self.paused = True
+            elif t == "resume":
+                self.paused = False
+
+    def _accept(self, order: dict) -> None:
+        nodes = order.get("nodes", [])
+        start = None
+        for i, n in enumerate(nodes[:6]):
+            if tuple(n["pos"]) == self.pos:
+                start = i
+                break
+        if start is None and nodes:
+            first = tuple(nodes[0]["pos"])
+            if abs(first[0] - self.pos[0]) + abs(first[1] - self.pos[1]) == 1:
+                nodes = [{"nodeId": "here", "pos": list(self.pos), "actions": []}] + nodes
+                start = 0
+        if start is None:
+            self.events.append({"type": "orderRejected", "orderId": order.get("orderId"),
+                                "reason": "robot is not on the start of this route"})
+            return
+        if self.action:  # only a charge can be interrupted
+            self.action = None
+        self.order_id = order["orderId"]
+        self.nodes = nodes
+        self.idx = start
+        self.queue = list(nodes[start].get("actions", []))
+        self.obstacle = None
+
+    def _clear_order(self) -> None:
+        self.nodes, self.queue, self.action, self.idx = [], [], None, 0
+        self.order_id = None
+        self.obstacle = None
+
+    # ------------------------------------------------------------ tick
+    def operational(self) -> bool:
+        return not (self.broken or self.offline or self.paused)
+
+    def intent(self) -> Cell | None:
+        """The square this robot wants to enter this tick, if any."""
+        self._skip = False
+        if not self.operational() or self.action or self.queue:
+            return None
+        if self.nodes and self.idx < len(self.nodes) - 1:
+            nxt = tuple(self.nodes[self.idx + 1]["pos"])
+            if nxt == self.pos:
+                return None
+            if self.delays and self.rng.random() < 0.02:  # wheel slip / hesitation
+                self._skip = True
+                return None
+            return nxt
+        return None
+
+    def step(self, tick: int, moved_to: Cell | None, blocked_by: Cell | None) -> None:
+        """Advance one tick. The World tells us whether the sensor saw the next square free."""
+        if self.offline:
+            return  # silent
+        self.obstacle = None
+        if self.battery <= 0 and not self.broken:
+            self.broken = True
+            self.errors = [{"errorType": "batteryEmpty", "errorLevel": "FATAL"}]
+        if self.broken:
+            self.status = "error"
+        elif self.paused:
+            self.status = "paused"
+        elif self.action:
+            self._run_action()
+        elif self.queue:
+            self._start_action(self.queue.pop(0))
+        elif self.nodes and self.idx < len(self.nodes) - 1:
+            nxt = tuple(self.nodes[self.idx + 1]["pos"])
+            if nxt == self.pos:          # planned wait
+                self.idx += 1
+                self.status = "moving"
+                self.queue = list(self.nodes[self.idx].get("actions", []))
+            elif moved_to is not None:
+                self.heading = (moved_to[0] - self.pos[0], moved_to[1] - self.pos[1])
+                self.pos = moved_to
+                self.idx += 1
+                self.battery = max(0.0, self.battery - MOVE_DRAIN)
+                self.status = "moving"
+                self.queue = list(self.nodes[self.idx].get("actions", []))
+            elif self._skip:
+                self.status = "moving"
+            else:
+                self.status = "blocked"
+                self.obstacle = blocked_by or nxt
+        else:
+            if self.nodes:
+                self.events.append({"type": "orderFinished", "orderId": self.order_id})
+                self._clear_order()
+            self.status = "idle"
+        if not self.broken:
+            self.battery = max(0.0, self.battery - IDLE_DRAIN)
+        self.publish_state(tick)
+
+    def _start_action(self, action: dict) -> None:
+        self.action = action
+        base = int(action.get("duration", 4))
+        jitter = self.rng.choice([-1, 0, 0, 1, 2]) if self.delays else 0
+        self.action_left = max(1, base + jitter)
+        self._run_action()
+
+    def _run_action(self) -> None:
+        a = self.action
+        kind = a["type"]
+        if kind == "charge":
+            self.status = "charging"
+            self.battery = min(100.0, self.battery + CHARGE_RATE)
+            if self.battery >= CHARGE_FULL:
+                self.action = None
+                self.events.append({"type": "charged"})
+            return
+        self.status = "loading" if kind == "pick" else "unloading"
+        self.battery = max(0.0, self.battery - ACTION_DRAIN)
+        self.action_left -= 1
+        if self.action_left > 0:
+            return
+        self.action = None
+        if kind == "pick":
+            self.load = {"taskId": a.get("taskId"), "truck": a.get("truck"), "shelf": a.get("shelf")}
+            self.events.append({"type": "picked", "taskId": a.get("taskId")})
+        elif kind == "drop":
+            self.events.append({"type": "dropped", "taskId": (self.load or {}).get("taskId"),
+                                "truck": a.get("truck")})
+            self.load = None
+        if self.next_order is not None:
+            order, self.next_order = self.next_order, None
+            self._accept(order)
+
+    # ------------------------------------------------------------ outbound
+    def publish_state(self, tick: int) -> None:
+        self.header += 1
+        self.bus.publish(self.topics.state(self.id), {
+            "headerId": self.header,
+            "tick": tick,
+            "serialNumber": self.id,
+            "orderId": self.order_id,
+            "lastNodeIndex": self.idx,
+            "nodesRemaining": max(0, len(self.nodes) - 1 - self.idx),
+            "position": [self.pos[0], self.pos[1]],
+            "heading": [self.heading[0], self.heading[1]],
+            "driving": self.status == "moving",
+            "status": self.status,
+            "battery": round(self.battery, 1),
+            "load": self.load,
+            "obstacle": list(self.obstacle) if self.obstacle else None,
+            "errors": self.errors,
+            "events": self.events,
+        })
+        self.events = []
+
+    def publish_connection(self, state: str, tick: int) -> None:
+        self.bus.publish(self.topics.connection(self.id),
+                         {"serialNumber": self.id, "connectionState": state, "tick": tick})
+
+    def view(self) -> dict:
+        """Ground-truth snapshot for the viewer."""
+        return {"id": self.id, "name": self.name, "pos": list(self.pos), "heading": list(self.heading),
+                "battery": round(self.battery, 1), "status": "offline" if self.offline else self.status,
+                "load": self.load, "broken": self.broken, "offline": self.offline, "paused": self.paused}

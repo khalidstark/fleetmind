@@ -1,0 +1,257 @@
+{
+ "id": "compact",
+ "name": "Compact Depot",
+ "description": "A small site with horizontal racking and two doors on the east wall.",
+ "grid": [
+  "###################",
+  "#................c#",
+  "#.AAAAA.BBBBB.....#",
+  "#.AAAAA.BBBBB.....1",
+  "#.................1",
+  "#.CCCCC.DDDDD.....#",
+  "#.CCCCC.DDDDD.....#",
+  "#.................2",
+  "#.EEEEE.FFFFF.....2",
+  "#.EEEEE.FFFFF.....#",
+  "#................c#",
+  "###################"
+ ],
+ "aisles": [
+  {
+   "name": "Aisle 1",
+   "cells": [
+    [
+     2,
+     1
+    ],
+    [
+     3,
+     1
+    ],
+    [
+     4,
+     1
+    ],
+    [
+     5,
+     1
+    ],
+    [
+     6,
+     1
+    ],
+    [
+     7,
+     1
+    ],
+    [
+     8,
+     1
+    ],
+    [
+     9,
+     1
+    ],
+    [
+     10,
+     1
+    ],
+    [
+     11,
+     1
+    ],
+    [
+     12,
+     1
+    ]
+   ]
+  },
+  {
+   "name": "Aisle 2",
+   "cells": [
+    [
+     2,
+     4
+    ],
+    [
+     3,
+     4
+    ],
+    [
+     4,
+     4
+    ],
+    [
+     5,
+     4
+    ],
+    [
+     6,
+     4
+    ],
+    [
+     7,
+     4
+    ],
+    [
+     8,
+     4
+    ],
+    [
+     9,
+     4
+    ],
+    [
+     10,
+     4
+    ],
+    [
+     11,
+     4
+    ],
+    [
+     12,
+     4
+    ]
+   ]
+  },
+  {
+   "name": "Aisle 3",
+   "cells": [
+    [
+     2,
+     7
+    ],
+    [
+     3,
+     7
+    ],
+    [
+     4,
+     7
+    ],
+    [
+     5,
+     7
+    ],
+    [
+     6,
+     7
+    ],
+    [
+     7,
+     7
+    ],
+    [
+     8,
+     7
+    ],
+    [
+     9,
+     7
+    ],
+    [
+     10,
+     7
+    ],
+    [
+     11,
+     7
+    ],
+    [
+     12,
+     7
+    ]
+   ]
+  },
+  {
+   "name": "Aisle 4",
+   "cells": [
+    [
+     2,
+     10
+    ],
+    [
+     3,
+     10
+    ],
+    [
+     4,
+     10
+    ],
+    [
+     5,
+     10
+    ],
+    [
+     6,
+     10
+    ],
+    [
+     7,
+     10
+    ],
+    [
+     8,
+     10
+    ],
+    [
+     9,
+     10
+    ],
+    [
+     10,
+     10
+    ],
+    [
+     11,
+     10
+    ],
+    [
+     12,
+     10
+    ]
+   ]
+  }
+ ],
+ "trucks": [
+  {
+   "id": "Truck 1",
+   "dock": "1",
+   "departs": "14:10"
+  },
+  {
+   "id": "Truck 2",
+   "dock": "2",
+   "departs": "14:30"
+  }
+ ],
+ "forklifts": [
+  {
+   "id": "forkliftA",
+   "name": "Forklift A",
+   "pos": [
+    15,
+    1
+   ],
+   "battery": 90
+  },
+  {
+   "id": "forkliftB",
+   "name": "Forklift B",
+   "pos": [
+    15,
+    10
+   ],
+   "battery": 74
+  }
+ ],
+ "scenario": {
+  "clock": "13:30",
+  "commands": [
+   "Move 5 pallets from shelf C to Truck 1",
+   "Load 3 pallets from shelf F onto Truck 2",
+   "Prioritize Truck 2"
+  ]
+ }
+}

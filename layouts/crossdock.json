@@ -1,0 +1,264 @@
+{
+ "id": "crossdock",
+ "name": "Cross-Dock Central",
+ "description": "Ten shelf blocks, five narrow aisles, three truck doors on the south wall.",
+ "grid": [
+  "##########################",
+  "#........................#",
+  "#.AA.BB.CC.DD.EE........c#",
+  "#.AA.BB.CC.DD.EE........c#",
+  "#.AA.BB.CC.DD.EE........c#",
+  "#.AA.BB.CC.DD.EE.........#",
+  "#........................#",
+  "#........................#",
+  "#.FF.GG.HH.II.JJ.........#",
+  "#.FF.GG.HH.II.JJ.........#",
+  "#.FF.GG.HH.II.JJ.........#",
+  "#.FF.GG.HH.II.JJ.........#",
+  "#........................#",
+  "#........................#",
+  "###11#####22#####33#######"
+ ],
+ "aisles": [
+  {
+   "name": "Aisle 1",
+   "cells": [
+    [
+     1,
+     2
+    ],
+    [
+     1,
+     3
+    ],
+    [
+     1,
+     4
+    ],
+    [
+     1,
+     5
+    ],
+    [
+     1,
+     8
+    ],
+    [
+     1,
+     9
+    ],
+    [
+     1,
+     10
+    ],
+    [
+     1,
+     11
+    ]
+   ]
+  },
+  {
+   "name": "Aisle 2",
+   "cells": [
+    [
+     4,
+     2
+    ],
+    [
+     4,
+     3
+    ],
+    [
+     4,
+     4
+    ],
+    [
+     4,
+     5
+    ],
+    [
+     4,
+     8
+    ],
+    [
+     4,
+     9
+    ],
+    [
+     4,
+     10
+    ],
+    [
+     4,
+     11
+    ]
+   ]
+  },
+  {
+   "name": "Aisle 3",
+   "cells": [
+    [
+     7,
+     2
+    ],
+    [
+     7,
+     3
+    ],
+    [
+     7,
+     4
+    ],
+    [
+     7,
+     5
+    ],
+    [
+     7,
+     8
+    ],
+    [
+     7,
+     9
+    ],
+    [
+     7,
+     10
+    ],
+    [
+     7,
+     11
+    ]
+   ]
+  },
+  {
+   "name": "Aisle 4",
+   "cells": [
+    [
+     10,
+     2
+    ],
+    [
+     10,
+     3
+    ],
+    [
+     10,
+     4
+    ],
+    [
+     10,
+     5
+    ],
+    [
+     10,
+     8
+    ],
+    [
+     10,
+     9
+    ],
+    [
+     10,
+     10
+    ],
+    [
+     10,
+     11
+    ]
+   ]
+  },
+  {
+   "name": "Aisle 5",
+   "cells": [
+    [
+     13,
+     2
+    ],
+    [
+     13,
+     3
+    ],
+    [
+     13,
+     4
+    ],
+    [
+     13,
+     5
+    ],
+    [
+     13,
+     8
+    ],
+    [
+     13,
+     9
+    ],
+    [
+     13,
+     10
+    ],
+    [
+     13,
+     11
+    ]
+   ]
+  }
+ ],
+ "trucks": [
+  {
+   "id": "Truck 1",
+   "dock": "1",
+   "departs": "14:40"
+  },
+  {
+   "id": "Truck 2",
+   "dock": "2",
+   "departs": "14:00"
+  },
+  {
+   "id": "Truck 3",
+   "dock": "3",
+   "departs": "15:00"
+  }
+ ],
+ "forklifts": [
+  {
+   "id": "forkliftA",
+   "name": "Forklift A",
+   "pos": [
+    20,
+    2
+   ],
+   "battery": 94
+  },
+  {
+   "id": "forkliftB",
+   "name": "Forklift B",
+   "pos": [
+    20,
+    6
+   ],
+   "battery": 81
+  },
+  {
+   "id": "forkliftC",
+   "name": "Forklift C",
+   "pos": [
+    22,
+    9
+   ],
+   "battery": 67
+  }
+ ],
+ "scenario": {
+  "clock": "13:30",
+  "commands": [
+   "Move 6 pallets from shelf A to Truck 2 with 2 forklifts",
+   "Load 4 pallets from shelf H onto Truck 3",
+   "Truck 2 is late, prioritize Truck 3",
+   "When will Truck 3 be ready?"
+  ]
+ }
+}

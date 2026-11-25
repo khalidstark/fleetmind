@@ -3,7 +3,25 @@ import { MapView } from "./render.js";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
-const view = new MapView($("map"));
+// Two views of the same data. 3D is the default; 2D is the fallback and a top-down option.
+const views = { "2d": new MapView($("map")) };
+try {
+  const { MapView3D } = await import("./render3d.js");
+  views["3d"] = new MapView3D($("map3d"));
+} catch (err) { console.warn("3D view unavailable, using 2D:", err); }
+let view = views["2d"];
+window.fleetmindViews = views;        // handy from the browser console
+const eachView = (fn) => Object.values(views).forEach(fn);
+function setSelected(id) { eachView((v) => (v.selected = id)); if (st.snap) renderFleet(st.snap); }
+function setView(name) {
+  if (!views[name]) name = "2d";
+  view = views[name];
+  for (const [k, v] of Object.entries(views)) v.activate(k === name);
+  $("map3d").hidden = name !== "3d"; $("map").hidden = name !== "2d";
+  $("viewHint").hidden = name !== "3d";
+  document.querySelectorAll("#viewSeg button").forEach((b) => b.classList.toggle("on", b.dataset.view === name));
+  try { localStorage.setItem("fleetmind.view", name); } catch {}
+}
 // Only touch the DOM when the markup really changed, so clicks are never lost to a redraw.
 const lastHtml = {};
 function setHtml(id, html) { if (lastHtml[id] !== html) { lastHtml[id] = html; $(id).innerHTML = html; } }
@@ -14,7 +32,7 @@ function connect() {
   const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
   st.ws = ws;
   ws.onmessage = (e) => onMessage(JSON.parse(e.data));
-  ws.onclose = () => { $("siteDesc").textContent = "Connection lost. Reconnecting…"; setTimeout(connect, 800); };
+  ws.onclose = () => { $("status").className = "status bad"; $("statusText").textContent = "Connection lost. Reconnecting…"; setTimeout(connect, 800); };
 }
 function send(msg) { if (st.ws && st.ws.readyState === 1) st.ws.send(JSON.stringify(msg)); }
 
@@ -22,9 +40,9 @@ function onMessage(m) {
   if (m.type === "ack") return onAck(m);
   if (m.type !== "state") return;
   if (m.init) applyInit(m.init);
-  if (m.grid) view.setGrid(m.grid);
+  if (m.grid) eachView((v) => v.setGrid(m.grid));
   st.snap = m;
-  view.update(m, m.tick_ms);
+  eachView((v) => v.update(m, m.tick_ms));
   if (m.chat.length) addChat(m.chat);
   if (m.timeline.length) addTimeline(m.timeline);
   if (m.messages.length) addBus(m.messages);
@@ -43,19 +61,17 @@ function applyInit(init) {
   st.init = init; st.generation = init.generation;
   st.timeline = []; st.bus = [];
   $("chatLog").innerHTML = ""; $("activity").innerHTML = ""; $("bus").innerHTML = "";
-  view.setLayout(init);
-  $("siteDesc").textContent = init.description;
+  eachView((v) => v.setLayout(init));
+  $("planNote").textContent = "Planner + OR-Tools";
   const sel = $("layoutSel");
   sel.innerHTML = init.layouts.map((l) => `<option value="${l.id}" ${l.id === init.id ? "selected" : ""}>${esc(l.name)}</option>`).join("");
-  const bus = $("busBadge"), llm = $("llmBadge");
-  const mqtt = init.bus.startsWith("MQTT");
-  bus.textContent = mqtt ? "Messages: MQTT broker" : "Messages: in-process bus";
-  bus.className = "badge " + (mqtt ? "good" : "warn"); bus.title = init.bus;
-  const model = init.llm_mode !== "rules";
-  llm.textContent = "Language: " + ({ muse: "Muse Spark", claude: "Claude" }[init.llm_mode] || "rule parser");
-  llm.className = "badge " + (model ? "good" : "warn");
-  llm.title = model ? init.llm : "No API key found, so commands are parsed by built-in rules. Set MODEL_API_KEY (Muse) or ANTHROPIC_API_KEY (Claude).";
-  $("chips").innerHTML = (init.scenario.commands || []).map((c) => `<button type="button">${esc(c)}</button>`).join("");
+  sel.title = init.description;
+  const mqtt = init.bus.startsWith("MQTT"), model = init.llm_mode !== "rules";
+  const lang = { muse: "Muse Spark", claude: "Claude" }[init.llm_mode] || "built-in rules (no API key)";
+  $("status").className = "status" + (mqtt && model ? "" : " warn");
+  $("statusText").textContent = `${lang} understands, ${mqtt ? "MQTT" : "in-process bus"} carries the orders`;
+  $("status").title = `${model ? init.llm : "Set MODEL_API_KEY (Muse) or ANTHROPIC_API_KEY (Claude) to use a language model."}\n${init.bus}`;
+  $("chips").innerHTML = (init.scenario.commands || []).slice(0, 2).map((c) => `<button type="button">${esc(c)}</button>`).join("");
 }
 
 // ------------------------------------------------------------------ top bar
@@ -66,75 +82,78 @@ function renderTop(m) {
   document.querySelectorAll(".speed").forEach((b) => b.classList.toggle("on", Number(b.dataset.speed) === m.speed));
 }
 
-// ------------------------------------------------------------------ dock board
+// ------------------------------------------------------------------ trucks being loaded
 function renderTrucks(fleet) {
-  const active = fleet.trucks.filter((t) => t.needed > 0 && t.loaded < t.needed && !t.hold);
-  setHtml("trucks", fleet.trucks.map((t) => {
-    const pips = Array.from({ length: t.needed }, (_, i) => `<i class="pip ${i < t.loaded ? "full" : ""}"></i>`).join("");
-    const done = t.needed > 0 && t.loaded >= t.needed;
+  const ordered = fleet.trucks.filter((t) => t.needed > 0);
+  const active = ordered.filter((t) => t.loaded < t.needed && !t.hold);
+  setHtml("trucks", ordered.map((t) => {
+    const done = t.loaded >= t.needed;
     let tags = "";
-    if (done) tags += `<span class="tag done">loaded</span>`;
-    else if (t.hold) tags += `<span class="tag hold">on hold</span>`;
-    else if (active[0] && active[0].id === t.id && active.length > 1) tags += `<span class="tag first">first</span>`;
+    if (t.hold && !done) tags += `<span class="tag hold">on hold</span>`;
+    else if (!done && active[0] && active[0].id === t.id && active.length > 1) tags += `<span class="tag first">first</span>`;
     if (t.late && !done) tags += `<span class="tag late">late</span>`;
     if (t.at_risk) tags += `<span class="tag risk">will miss ${t.departs}</span>`;
     let note;
-    if (!t.needed) note = "Nothing ordered";
-    else if (done) note = `All ${t.needed} pallets on board at <b>${t.done || ""}</b>`;
-    else if (t.eta) note = `<b>${t.loaded}/${t.needed}</b> loaded, ready by <b>${t.eta}</b>`;
-    else note = `<b>${t.loaded}/${t.needed}</b> loaded, waiting for a forklift`;
-    return `<div class="truck"><div class="truck-head"><span class="truck-prio" title="Loading order">${t.priority}</span>
-      <span class="truck-name">${esc(t.id)}</span><span class="truck-dep">departs ${t.departs}</span></div>
-      ${tags ? `<div class="tags">${tags}</div>` : ""}
-      <div class="pips">${pips}</div><div class="truck-note">${note}</div></div>`;
+    if (done) note = `Loaded at <b>${t.done || ""}</b>`;
+    else if (t.eta) note = `Ready by <b>${t.eta}</b>, departs ${t.departs}`;
+    else note = "Waiting for a forklift";
+    return `<div class="truck ${done ? "done" : t.late || t.at_risk ? "warn" : ""}">
+      <div class="truck-head"><span class="truck-name">${esc(t.id)}</span><span class="truck-count">${t.loaded}/${t.needed}</span></div>
+      <div class="meter"><i style="width:${Math.round((100 * t.loaded) / t.needed)}%"></i></div>
+      <div class="truck-note">${note}</div>${tags ? `<div class="tags">${tags}</div>` : ""}</div>`;
   }).join(""));
 }
 
-// ------------------------------------------------------------------ fleet cards
+// ------------------------------------------------------------------ forklifts
 const STATUS = { idle: "idle", moving: "driving", loading: "picking up", unloading: "dropping", charging: "charging",
   blocked: "blocked", error: "broken down", offline: "no signal", paused: "paused" };
 
 function renderFleet(m) {
   const truth = Object.fromEntries(m.world.robots.map((r) => [r.id, r]));
   const tasks = Object.fromEntries(m.fleet.tasks.map((t) => [t.id, t]));
+  let card = "";
   setHtml("fleet", m.fleet.robots.map((f) => {
     const w = truth[f.id] || {};
     const status = !f.online ? "offline" : w.status || f.status;
-    let job = "Parked";
-    const t = tasks[f.task];
-    if (!f.online) job = "Not reporting. Tasks paused.";
-    else if (f.broken) job = "Needs a technician";
-    else if (f.load) job = `Carrying a pallet to ${f.load.truck}`;
-    else if (status === "charging") job = "On the charger";
-    else if (f.wants_charge) job = "Heading to a charger";
-    else if (t) job = `Shelf ${t.shelf} to ${t.truck}` + (f.queue.length > 1 ? `, ${f.queue.length - 1} more queued` : "");
-    else if (f.purpose === "home") job = "Returning to parking";
-    const sel = view.selected === f.id;
-    const b = Math.round(w.battery ?? f.battery);
-    return `<div class="robot ${sel ? "sel" : ""}" data-id="${f.id}">
-      <div class="robot-head"><span class="dot" style="background:${view.colours[f.id] || "#ccc"}">${esc(f.name.split(" ").pop())}</span>
-        <span class="robot-name">${esc(f.name)}</span><span class="robot-status ${status}">${STATUS[status] || status}</span></div>
-      <div class="robot-job">${esc(job)}</div>
-      <div class="batt"><div class="batt-bar"><i class="${b < 25 ? "low" : ""}" style="width:${b}%"></i></div>${b}%</div>
-      <div class="robot-actions">
-        <button data-ev="${w.broken ? "repair" : "breakdown"}">${w.broken ? "Repair" : "Break down"}</button>
-        <button data-ev="${w.offline ? "reconnect" : "disconnect"}">${w.offline ? "Reconnect" : "Cut connection"}</button>
-        <button data-ev="drain">Drain battery</button>
-      </div></div>`;
+    const sel = view.selected === f.id, b = Math.round(w.battery ?? f.battery);
+    const bad = ["offline", "error", "blocked"].includes(status);
+    if (sel) {
+      let job = "Parked";
+      const t = tasks[f.task];
+      if (!f.online) job = "Not reporting. Its tasks are paused.";
+      else if (f.broken) job = "Needs a technician";
+      else if (f.load) job = `Carrying a pallet to ${f.load.truck}`;
+      else if (status === "charging") job = "On the charger";
+      else if (f.wants_charge) job = "Heading to a charger";
+      else if (t) job = `Shelf ${t.shelf} to ${t.truck}` + (f.queue.length > 1 ? `, ${f.queue.length - 1} more queued` : "");
+      else if (f.purpose === "home") job = "Returning to parking";
+      card = `<div data-id="${f.id}"><div class="robot-name">${esc(f.name)}</div><div class="robot-job">${esc(job)}</div>
+        <div class="batt"><div class="batt-bar"><i class="${b < 25 ? "low" : ""}" style="width:${b}%"></i></div>${b}% battery</div>
+        <div class="robot-actions">
+          <button data-ev="${w.broken ? "repair" : "breakdown"}">${w.broken ? "Repair" : "Break down"}</button>
+          <button data-ev="${w.offline ? "reconnect" : "disconnect"}">${w.offline ? "Reconnect" : "Cut connection"}</button>
+          <button data-ev="drain">Drain battery</button>
+        </div></div>`;
+    }
+    return `<button class="pill ${sel ? "sel" : ""} ${bad ? "bad" : ""}" data-id="${f.id}" title="${esc(f.name)}">
+      <span class="dot" style="background:${view.colours[f.id] || "#ccc"}">${esc(f.name.split(" ").pop())}</span>${STATUS[status] || status}${
+      b < 25 && !bad ? `, ${b}%` : ""}</button>`;
   }).join(""));
+  setHtml("robotCard", card);
 }
 
 $("fleet").addEventListener("mousedown", (e) => {
-  const card = e.target.closest(".robot"); if (!card) return;
-  const ev = e.target.closest("button[data-ev]");
-  if (ev) { send({ type: "event", kind: ev.dataset.ev, robot: card.dataset.id }); return; }
-  view.selected = view.selected === card.dataset.id ? null : card.dataset.id;
-  if (st.snap) renderFleet(st.snap);
+  const pill = e.target.closest(".pill"); if (!pill) return;
+  setSelected(view.selected === pill.dataset.id ? null : pill.dataset.id);
+});
+$("robotCard").addEventListener("mousedown", (e) => {
+  const ev = e.target.closest("button[data-ev]"), card = e.target.closest("[data-id]");
+  if (ev && card) send({ type: "event", kind: ev.dataset.ev, robot: card.dataset.id });
 });
 
 function renderKpis(k) {
-  const items = [[k.delivered, "pallets loaded"], [k.replans, "plans made"], [k.auto_resolved, "surprises handled, no human"],
-    [k.plan_ms + " ms", "average time to plan"], [k.utilisation + "%", "forklift time in use"], [k.open, "pallets still to move"]];
+  const items = [[k.delivered, "pallets loaded"], [k.replans, "plans made"], [k.auto_resolved, "surprises handled alone"],
+    [k.plan_ms + " ms", "average time to plan"]];
   setHtml("kpis", items.map(([v, l]) => `<div class="kpi"><b>${v}</b><span>${l}</span></div>`).join(""));
 }
 
@@ -188,8 +207,10 @@ function addTimeline(list) {
     row.className = `act ${e.level}` + (e.run && e.run !== lastRun ? " runstart" : "");
     if (e.run) lastRun = e.run;
     if (e.level === "routine" && !showRoutine) row.hidden = true;
-    row.innerHTML = `<time>${e.time}</time><span class="who ${e.agent}">${e.agent[0].toUpperCase() + e.agent.slice(1)}</span>
-      <span><span class="act-title">${esc(e.title)}</span><span class="act-detail">${esc(e.detail)}</span>${
+    const solved = e.agent === "planner" && /^Plan solved with (.+) in ([\d.]+) ms/.exec(e.title);
+    if (solved) $("planNote").textContent = `${solved[1]} answered in ${Math.round(solved[2])} ms`;
+    row.innerHTML = `<time>${e.time}</time>
+      <span><span class="who ${e.agent}">${e.agent[0].toUpperCase() + e.agent.slice(1)}</span><span class="act-title">${esc(e.title)}</span><span class="act-detail">${esc(e.detail)}</span>${
         e.data && e.data.intents ? `<span class="act-detail"><code>${esc(JSON.stringify(e.data.intents.length === 1 ? e.data.intents[0] : e.data.intents))}</code></span>` : ""}</span>`;
     box.appendChild(row);
   }
@@ -241,11 +262,20 @@ $("showState").addEventListener("change", (e) => {
 });
 document.querySelectorAll(".tab").forEach((tab) => tab.addEventListener("click", () => {
   document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("on", t === tab));
-  const bus = tab.dataset.tab === "bus";
-  $("bus").hidden = !bus; $("activity").hidden = bus;
-  $("stateWrap").hidden = !bus; $("routineWrap").hidden = bus;
-  const box = bus ? $("bus") : $("activity"); box.scrollTop = box.scrollHeight;
+  for (const name of ["chat", "activity", "bus"]) $("pane-" + name).hidden = name !== tab.dataset.tab;
+  const box = { chat: $("chatLog"), activity: $("activity"), bus: $("bus") }[tab.dataset.tab];
+  box.scrollTop = box.scrollHeight;
 }));
+
+// ------------------------------------------------------------------ menus
+function closeMenus(except) { document.querySelectorAll(".menu-list").forEach((l) => { if (l !== except) l.hidden = true; }); }
+document.addEventListener("click", (e) => {
+  const opener = e.target.closest("[data-menu]");
+  if (opener) { const list = opener.parentElement.querySelector(".menu-list"); closeMenus(list); list.hidden = !list.hidden; return; }
+  closeMenus();
+});
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeMenus(); });
+document.querySelectorAll("#viewSeg button").forEach((b) => b.addEventListener("click", () => setView(b.dataset.view)));
 
 // ------------------------------------------------------------------ controls
 $("pauseBtn").addEventListener("click", () => send({ type: "control", action: st.snap && st.snap.running ? "pause" : "resume" }));
@@ -269,6 +299,7 @@ function robotEvent(kind, pred) {
 $("evBlock").addEventListener("click", () => send({ type: "event", kind: "block_route" }));
 $("evUrgent").addEventListener("click", () => send({ type: "event", kind: "urgent_order" }));
 $("usesBtn").addEventListener("click", () => { $("uses").hidden = !$("uses").hidden; });
+
 $("usesClose").addEventListener("click", () => { $("uses").hidden = true; });
 
 // voice: the supervisor can speak instead of typing (browser speech recognition, where available)
@@ -304,8 +335,10 @@ $("evClear").addEventListener("click", () => {
 
 document.querySelectorAll(".tool").forEach((b) => b.addEventListener("click", () => {
   document.querySelectorAll(".tool").forEach((t) => t.classList.toggle("on", t === b));
-  view.tool = b.dataset.tool;
-  $("map").style.cursor = view.tool === "select" ? "default" : "crosshair";
+  eachView((v) => (v.tool = b.dataset.tool));
+  $("toolBtn").textContent = b.dataset.label;
+  $("toolBtn").classList.toggle("armed", b.dataset.tool !== "select");
+  $("map").style.cursor = b.dataset.tool === "select" ? "default" : "crosshair";
 }));
 
 let hintTimer;
@@ -314,10 +347,7 @@ function flashHint(text) {
   clearTimeout(hintTimer); hintTimer = setTimeout(() => h.classList.remove("show"), 3200);
 }
 
-const canvas = $("map");
-const cellOf = (e) => { const r = canvas.getBoundingClientRect(); return view.cellAt(e.clientX - r.left, e.clientY - r.top); };
-canvas.addEventListener("mousemove", (e) => { view.hover = cellOf(e); });
-canvas.addEventListener("mouseleave", () => { view.hover = null; });
+const cellOf = (e) => { const r = e.currentTarget.getBoundingClientRect(); return view.cellAt(e.clientX - r.left, e.clientY - r.top); };
 let painting = false, painted = new Set();
 function applyTool(cell) {
   if (!cell) return;
@@ -325,14 +355,26 @@ function applyTool(cell) {
   if (painted.has(key)) return; painted.add(key);
   if (view.tool === "select") {
     const r = view.robotAt(cell);
-    view.selected = r ? (view.selected === r.id ? null : r.id) : null;
-    if (st.snap) renderFleet(st.snap);
+    setSelected(r ? (view.selected === r.id ? null : r.id) : null);
   } else if (view.tool === "obstacle") send({ type: "event", kind: "toggle_obstacle", cell });
   else send({ type: "edit", cell, kind: view.tool });
 }
-canvas.addEventListener("mousedown", (e) => { painting = true; painted = new Set(); applyTool(cellOf(e)); });
-canvas.addEventListener("mousemove", (e) => { if (painting && view.tool !== "select" && view.tool !== "obstacle") applyTool(cellOf(e)); });
+for (const cv of [$("map"), $("map3d")]) {
+  cv.addEventListener("mousemove", (e) => { view.hover = cellOf(e); });
+  cv.addEventListener("mouseleave", () => { view.hover = null; });
+}
+// 2D: press and drag paints shelves.
+$("map").addEventListener("mousedown", (e) => { painting = true; painted = new Set(); applyTool(cellOf(e)); });
+$("map").addEventListener("mousemove", (e) => { if (painting && view.tool !== "select" && view.tool !== "obstacle") applyTool(cellOf(e)); });
 window.addEventListener("mouseup", () => { painting = false; });
+// 3D: dragging turns the camera, so only a click that did not move counts.
+let downAt = null;
+$("map3d").addEventListener("pointerdown", (e) => { downAt = [e.clientX, e.clientY]; $("viewHint").classList.add("gone"); });
+$("map3d").addEventListener("pointerup", (e) => {
+  if (downAt && e.button === 0 && Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) < 5) { painted = new Set(); applyTool(cellOf(e)); }
+  downAt = null;
+});
+$("map3d").addEventListener("wheel", () => $("viewHint").classList.add("gone"), { passive: true });
 
 // ------------------------------------------------------------------ guided demo
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -399,4 +441,8 @@ async function runDemo() {
 }
 $("demoBtn").addEventListener("click", () => (st.demo ? stopDemo() : runDemo()));
 
+let saved = null; try { saved = localStorage.getItem("fleetmind.view"); } catch {}
+if (!views["3d"]) $("viewSeg").hidden = true;
+setView(views["3d"] && saved !== "2d" ? "3d" : "2d");
+await Promise.race([document.fonts.load('700 20px "Barlow Condensed"'), sleep(1500)]).catch(() => {});
 connect();

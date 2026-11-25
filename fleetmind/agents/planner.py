@@ -7,6 +7,7 @@ Routes leave FleetMind as VDA 5050-style order messages on the bus.
 """
 from __future__ import annotations
 
+import math
 import time
 
 from ..bus.base import MessageBus
@@ -98,6 +99,7 @@ class PlannerAgent:
         ms = (time.perf_counter() - t_start) * 1000
         s.kpi["plan_ms"].append(ms)
         return {"solver": result.solver, "tasks": len(work), "vehicles": len(vehicles), "ms": round(ms, 1),
+                "options": _plan_count(len(work), len(vehicles)),
                 "unassigned": result.unassigned, "note": result.note,
                 "routes": {rid: list(r.queue) for rid, r in s.robots.items() if r.queue}}
 
@@ -317,3 +319,14 @@ class PlannerAgent:
         actions.setdefault(len(cells) - 1, []).append(
             {"type": "drop", "taskId": task.id, "truck": task.truck, "duration": HANDLE_TICKS})
         return cells, actions, how
+
+
+def _plan_count(tasks: int, vehicles: int) -> str:
+    """How many ways the pallets can be split over the forklifts and ordered (why nobody tries them all)."""
+    if tasks < 1 or vehicles < 1:
+        return "0"
+    n = math.factorial(tasks) * math.comb(tasks + vehicles - 1, vehicles - 1)
+    if n < 1_000_000:
+        return f"{n:,}"
+    exp = len(str(n)) - 1
+    return f"{n / 10 ** exp:.1f} x 10^{exp}"

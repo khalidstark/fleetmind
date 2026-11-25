@@ -248,7 +248,8 @@ class Orchestrator:
                 s.log("planner", "Solver fallback", plan["note"], "warn", run["run"])
             if plan["tasks"]:
                 s.log("planner", f"Plan solved with {plan['solver']} in {plan['ms']} ms",
-                      f"{plan['tasks']} pallets over {plan['vehicles']} forklifts. Queue sizes: {routes}",
+                      f"{plan['tasks']} pallets over {plan['vehicles']} forklifts: about {plan['options']} possible "
+                      f"plans. Searched until the time limit and kept the best found. Queue sizes: {routes}",
                       "action", run["run"])
             else:
                 s.log("planner", "Plan checked", "No unassigned pallets; forklifts keep their current jobs",

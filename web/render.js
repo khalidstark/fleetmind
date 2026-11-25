@@ -18,9 +18,11 @@ export class MapView {
     this.selected = null;
     this.tool = "select";
     this.colours = {};
+    this.inset = { l: 250, b: 46 };
     this.flash = [];            // [{cell, t0, colour}]
     new ResizeObserver(() => this.resize()).observe(canvas.parentElement);
-    const loop = () => { this.draw(); requestAnimationFrame(loop); };
+    this.active = true;
+    const loop = () => { if (this.active) this.draw(); requestAnimationFrame(loop); };
     requestAnimationFrame(loop);
   }
 
@@ -36,6 +38,8 @@ export class MapView {
     this.shelfLabels = this.findShelfLabels();
     this.resize();
   }
+
+  activate(on) { this.active = on; if (on) this.resize(); }
 
   setGrid(grid) { this.grid = grid; this.shelfLabels = this.findShelfLabels(); }
 
@@ -67,9 +71,10 @@ export class MapView {
     this.dpr = dpr; this.W = p.width; this.H = p.height;
     if (!this.layout) return;
     const cols = this.layout.w + this.pad.l + this.pad.r, rows = this.layout.h + this.pad.t + this.pad.b;
-    this.cs = Math.min(this.W / cols, (this.H - 30) / rows);
-    this.ox = (this.W - cols * this.cs) / 2 + this.pad.l * this.cs;
-    this.oy = (this.H - 30 - rows * this.cs) / 2 + this.pad.t * this.cs;
+    const { l, b } = this.inset;                 // room kept free for the panels that float over the map
+    this.cs = Math.min((this.W - l) / cols, (this.H - b) / rows);
+    this.ox = l + (this.W - l - cols * this.cs) / 2 + this.pad.l * this.cs;
+    this.oy = (this.H - b - rows * this.cs) / 2 + this.pad.t * this.cs;
   }
 
   cellAt(px, py) {

@@ -10,6 +10,9 @@ the person who watches the fleet, decides and re-plans: **Understand â†’ Plan â†
 
 A 96-second recording of the guided demo is in [`docs/fleetmind-demo.mp4`](docs/fleetmind-demo.mp4),
 as a backup if the live demo cannot run.
+[`docs/fleetmind-hands-on.mp4`](docs/fleetmind-hands-on.mp4) is a 2-minute hands-on walkthrough:
+typed orders in loose wording, a re-prioritisation, an obstacle, a breakdown, an urgent order, the
+robot messages, and a second warehouse edited by hand.
 
 ## Run it
 

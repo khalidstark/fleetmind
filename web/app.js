@@ -4,6 +4,9 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
 const view = new MapView($("map"));
+// Only touch the DOM when the markup really changed, so clicks are never lost to a redraw.
+const lastHtml = {};
+function setHtml(id, html) { if (lastHtml[id] !== html) { lastHtml[id] = html; $(id).innerHTML = html; } }
 const st = { init: null, snap: null, ws: null, timeline: [], bus: [], generation: 0, waiting: 0, demo: null };
 
 // ------------------------------------------------------------------ connection
@@ -66,7 +69,7 @@ function renderTop(m) {
 // ------------------------------------------------------------------ dock board
 function renderTrucks(fleet) {
   const active = fleet.trucks.filter((t) => t.needed > 0 && t.loaded < t.needed && !t.hold);
-  $("trucks").innerHTML = fleet.trucks.map((t) => {
+  setHtml("trucks", fleet.trucks.map((t) => {
     const pips = Array.from({ length: t.needed }, (_, i) => `<i class="pip ${i < t.loaded ? "full" : ""}"></i>`).join("");
     const done = t.needed > 0 && t.loaded >= t.needed;
     let tags = "";
@@ -84,7 +87,7 @@ function renderTrucks(fleet) {
       <span class="truck-name">${esc(t.id)}</span><span class="truck-dep">departs ${t.departs}</span></div>
       ${tags ? `<div class="tags">${tags}</div>` : ""}
       <div class="pips">${pips}</div><div class="truck-note">${note}</div></div>`;
-  }).join("");
+  }).join(""));
 }
 
 // ------------------------------------------------------------------ fleet cards
@@ -94,7 +97,7 @@ const STATUS = { idle: "idle", moving: "driving", loading: "picking up", unloadi
 function renderFleet(m) {
   const truth = Object.fromEntries(m.world.robots.map((r) => [r.id, r]));
   const tasks = Object.fromEntries(m.fleet.tasks.map((t) => [t.id, t]));
-  $("fleet").innerHTML = m.fleet.robots.map((f) => {
+  setHtml("fleet", m.fleet.robots.map((f) => {
     const w = truth[f.id] || {};
     const status = !f.online ? "offline" : w.status || f.status;
     let job = "Parked";
@@ -118,10 +121,10 @@ function renderFleet(m) {
         <button data-ev="${w.offline ? "reconnect" : "disconnect"}">${w.offline ? "Reconnect" : "Cut connection"}</button>
         <button data-ev="drain">Drain battery</button>
       </div></div>`;
-  }).join("");
+  }).join(""));
 }
 
-$("fleet").addEventListener("click", (e) => {
+$("fleet").addEventListener("mousedown", (e) => {
   const card = e.target.closest(".robot"); if (!card) return;
   const ev = e.target.closest("button[data-ev]");
   if (ev) { send({ type: "event", kind: ev.dataset.ev, robot: card.dataset.id }); return; }
@@ -132,7 +135,7 @@ $("fleet").addEventListener("click", (e) => {
 function renderKpis(k) {
   const items = [[k.delivered, "pallets loaded"], [k.replans, "plans made"], [k.auto_resolved, "surprises handled, no human"],
     [k.plan_ms + " ms", "average time to plan"], [k.utilisation + "%", "forklift time in use"], [k.open, "pallets still to move"]];
-  $("kpis").innerHTML = items.map(([v, l]) => `<div class="kpi"><b>${v}</b><span>${l}</span></div>`).join("");
+  setHtml("kpis", items.map(([v, l]) => `<div class="kpi"><b>${v}</b><span>${l}</span></div>`).join(""));
 }
 
 // ------------------------------------------------------------------ chat

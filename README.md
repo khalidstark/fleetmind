@@ -8,11 +8,10 @@ the person who watches the fleet, decides and re-plans: **Understand → Plan �
 
 ![FleetMind control room](docs/screenshot.png)
 
-A 96-second recording of the guided demo is in [`docs/fleetmind-demo.mp4`](docs/fleetmind-demo.mp4),
-as a backup if the live demo cannot run.
-[`docs/fleetmind-hands-on.mp4`](docs/fleetmind-hands-on.mp4) is a 2-minute hands-on walkthrough:
-typed orders in loose wording, a re-prioritisation, an obstacle, a breakdown, an urgent order, the
-robot messages, and a second warehouse edited by hand.
+The warehouse is shown in 3D (drag to turn, scroll to zoom) with a 2D top-down view one click away.
+[`docs/fleetmind-3d-demo.mp4`](docs/fleetmind-3d-demo.mp4) is a recording of the guided demo in the
+3D view, as a backup if the live demo cannot run. The two older recordings in `docs/` show the
+earlier 2D screen.
 
 ## Run it
 
@@ -39,17 +38,20 @@ Press **Play guided demo** and it runs by itself, or do it by hand:
    `Load 5 pallets from shelf H onto Truck 3`. Forklifts start loading.
 2. Type `Truck 2 is late, prioritize Truck 3`. Empty forklifts turn round at once; loaded ones
    finish their drop first. FleetMind explains who does what and gives new times.
-3. Press **Block an aisle**. FleetMind is not told. The obstacle pulses until a forklift's sensor
+3. Open **Cause a surprise** and choose **Block an aisle**. FleetMind is not told. The obstacle pulses until a forklift's sensor
    finds it; then the Monitor reports it, the Planner re-routes, and nobody typed anything.
-4. Press **Break a forklift**, **Cut a connection**, **Drain a battery** or **New urgent order**
-   for more surprises.
+4. The same menu has **Break a forklift**, **Cut a connection**, **Drain a battery** and
+   **New urgent order**. Clicking a forklift (on the map or in the row at the bottom) selects it.
 5. Ask `When will Truck 3 be ready?`
 6. Pick another warehouse in the top bar. Same agents, different map file.
-7. Use **Add shelf / Remove shelf / Drop obstacle** to edit the map live.
-8. **Where else it works** shows the use-case card; the guided demo ends on it.
+7. **Edit map** lets a click add a shelf, remove one, or drop an obstacle.
+8. **More → Where else it works** shows the use-case card; the guided demo ends on it.
 
-In Chrome, **Speak** lets the supervisor talk instead of typing. **Download the decision log**
-saves every agent decision, the conversation and the recent robot messages as JSON for audit.
+The side panel has three tabs: **Chat**, **How it decided** (every agent step, with the numbers)
+and **Robot messages** (the live MQTT traffic).
+
+In Chrome, **Speak** lets the supervisor talk instead of typing. **More → Download the decision
+log** saves every agent decision, the conversation and the recent robot messages as JSON for audit.
 
 Other things you can say: `status`, `hold Truck 1`, `cancel Truck 2`, `Aisle 3 is blocked`,
 `Aisle 3 is clear`, `send Forklift B to charge`, `stop all`, `resume all`. An incomplete order
@@ -65,7 +67,7 @@ Four parts that only meet on the message bus, as in a real site:
 | World | `fleetmind/sim/world.py` | The building: true map, true obstacles, true positions |
 | Robot programs | `fleetmind/sim/robot.py` | Each forklift's on-board computer and sensor |
 | FleetMind | `fleetmind/agents/`, `fleetmind/planning/` | The fleet management system |
-| Viewer | `web/` | The control-room screen; it only draws |
+| Viewer | `web/` | The control-room screen (Three.js 3D view and a 2D canvas view); it only draws |
 
 FleetMind never reads the World. It learns positions from robot state messages and obstacles from
 "blocked" reports, so a real robot speaking the same messages could replace a simulated one.
@@ -79,6 +81,16 @@ FleetMind never reads the World. It learns positions from robot state messages a
 | Monitor | `agents/monitor.py` | Reads every report. Raises: obstacle, traffic jam, breakdown, silent robot, low battery, truck at risk. |
 | Orchestrator | `agents/orchestrator.py` | A LangGraph graph: `understand → decide → plan → act → report`. Commands enter at `understand`, Monitor incidents at `decide`. |
 | Reporter | `agents/reporter.py` | Explains each decision in plain words with times. |
+
+### How fast is planning?
+
+OR-Tools does not try every possible plan: 14 pallets over 3 forklifts already allow about
+10^13 of them. It builds a reasonable plan at once (cheapest insertion), then keeps improving it
+by swapping and moving pallets between forklifts until a fixed time limit, 90 ms in the control
+room, and returns the best plan found so far. So the answer is good rather than proven optimal,
+and it always arrives in about a tenth of a second. The Plan step under the map shows the time of
+the last plan, and **How it decided** shows the number of possible plans next to it. Paths are
+then found per forklift with space-time A*, which takes a few milliseconds.
 
 ### Messages (shaped after VDA 5050)
 
@@ -111,7 +123,7 @@ management; one clock tick is 10 seconds of warehouse time.
 .venv/bin/python -m pytest
 ```
 
-45 tests: the robot loop, routing, OR-Tools assignment, the rule parser, and full scenarios
+51 tests: the robot loop, routing, OR-Tools assignment, the rule parser, and full scenarios
 (re-prioritise, blocked aisle, breakdown, silent robot, low battery, urgent order, fleet stop,
 truck hold, map edit, all three layouts)
 that assert every pallet is delivered and no two forklifts ever share a square. Two tests run
@@ -140,4 +152,5 @@ layout and reports any run that does not finish.
   been run with a real key. If any model call fails, the rule parser answers and the activity
   feed says so.
 - The Reporter uses templates, not an LLM.
-- The viewer is a 2D web page rather than Pygame; a 3D view would replace only `web/`.
+- The viewer is a web page rather than Pygame. The 3D models are simple boxes built in code, not
+  imported assets. In 3D, map editing is one click per square (dragging turns the camera).

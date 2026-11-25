@@ -374,6 +374,7 @@ $("map3d").addEventListener("pointerup", (e) => {
   if (downAt && e.button === 0 && Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) < 5) { painted = new Set(); applyTool(cellOf(e)); }
   downAt = null;
 });
+setTimeout(() => $("viewHint").classList.add("gone"), 9000);
 $("map3d").addEventListener("wheel", () => $("viewHint").classList.add("gone"), { passive: true });
 
 // ------------------------------------------------------------------ guided demo

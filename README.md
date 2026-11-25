@@ -1,0 +1,119 @@
+# FleetMind
+
+An agentic AI that coordinates warehouse forklifts from plain-language commands and re-plans on
+its own when things go wrong. Track 2: Agentic AI & Autonomous Intelligent Systems.
+
+FleetMind does not replace route-planning maths (it calls Google OR-Tools for that). It replaces
+the person who watches the fleet, decides and re-plans: **Understand → Plan → Act → Watch → Re-plan**.
+
+## Run it
+
+```bash
+./run.sh
+```
+
+The script creates the Python environment on first run, starts a Mosquitto MQTT broker if one is
+installed (`brew install mosquitto`), and prints the address of the control room, normally
+http://localhost:8790. Open it in a browser.
+
+To use Claude for language understanding, copy `.env.example` to `.env` and add your key.
+Without a key, commands are understood by a built-in rule parser and everything else works the
+same. The page shows which one is active in the top bar.
+
+## The 3-minute demo
+
+Press **Play guided demo** and it runs by itself, or do it by hand:
+
+1. Type `Move 8 pallets from shelf A to Truck 2 with 2 forklifts`, then
+   `Load 5 pallets from shelf H onto Truck 3`. Forklifts start loading.
+2. Type `Truck 2 is late, prioritize Truck 3`. Empty forklifts turn round at once; loaded ones
+   finish their drop first. FleetMind explains who does what and gives new times.
+3. Press **Block an aisle**. FleetMind is not told. The obstacle pulses until a forklift's sensor
+   finds it; then the Monitor reports it, the Planner re-routes, and nobody typed anything.
+4. Press **Break a forklift**, **Cut a connection** or **Drain a battery** for more surprises.
+5. Ask `When will Truck 3 be ready?`
+6. Pick another warehouse in the top bar. Same agents, different map file.
+7. Use **Add shelf / Remove shelf / Drop obstacle** to edit the map live.
+
+Other things you can say: `status`, `hold Truck 1`, `cancel Truck 2`, `Aisle 3 is blocked`,
+`Aisle 3 is clear`, `send Forklift B to charge`, `stop all`, `resume all`. An incomplete order
+("move 3 pallets to truck 1") gets a question back instead of a guess, and cancelling or a very
+large order asks for confirmation first.
+
+## How it is built
+
+Four parts that only meet on the message bus, as in a real site:
+
+| Part | Code | Real-world equivalent |
+|---|---|---|
+| World | `fleetmind/sim/world.py` | The building: true map, true obstacles, true positions |
+| Robot programs | `fleetmind/sim/robot.py` | Each forklift's on-board computer and sensor |
+| FleetMind | `fleetmind/agents/`, `fleetmind/planning/` | The fleet management system |
+| Viewer | `web/` | The control-room screen; it only draws |
+
+FleetMind never reads the World. It learns positions from robot state messages and obstacles from
+"blocked" reports, so a real robot speaking the same messages could replace a simulated one.
+
+### The agents
+
+| Agent | File | Job |
+|---|---|---|
+| Command | `agents/command.py` | Sentence → structured intent (Claude, or rule parser). Asks when unsure. |
+| Planner | `agents/planner.py` | OR-Tools decides who carries what in which order; space-time A* gives each forklift a path that avoids the others, including head-on meetings in narrow aisles. |
+| Monitor | `agents/monitor.py` | Reads every report. Raises: obstacle, traffic jam, breakdown, silent robot, low battery, truck at risk. |
+| Orchestrator | `agents/orchestrator.py` | A LangGraph graph: `understand → decide → plan → act → report`. Commands enter at `understand`, Monitor incidents at `decide`. |
+| Reporter | `agents/reporter.py` | Explains each decision in plain words with times. |
+
+### Messages (shaped after VDA 5050)
+
+| Topic | Direction | Content |
+|---|---|---|
+| `fleet/<robot>/order` | FleetMind → robot | Waypoints plus actions (pick, drop, charge) |
+| `fleet/<robot>/instantActions` | FleetMind → robot | cancelOrder, pause, resume |
+| `fleet/<robot>/state` | robot → FleetMind | Position, battery, status, load, obstacle, events |
+| `fleet/<robot>/connection` | robot → FleetMind | ONLINE; silence is detected by heartbeat |
+| `fleet/site/map`, `fleet/site/report` | editor / staff → FleetMind | Permanent map change; obstacle cleared |
+
+Watch them live in the **Robot messages** tab, or from a terminal: `mosquitto_sub -t 'fleet/#'`.
+If no broker is reachable, an in-process bus with the same topics and payloads takes over.
+
+### The map is data
+
+`layouts/*.json` holds an ASCII grid (`#` wall, `.` aisle, `A`–`Z` shelf, `1`–`9` truck door,
+`c` charger) plus trucks, forklifts and named aisles. Add a file and it appears in the
+warehouse list. `tools/make_layouts.py` regenerates the three samples.
+
+### Realism
+
+Battery drains and forklifts go to charge; loading takes a variable time and wheels occasionally
+slip, so plans drift and get corrected; a forklift can go silent; narrow aisles force traffic
+management; one clock tick is 10 seconds of warehouse time.
+
+## Tests
+
+```bash
+.venv/bin/python -m pytest
+```
+
+38 tests: the robot loop, routing, OR-Tools assignment, the rule parser, and full scenarios
+(re-prioritise, blocked aisle, breakdown, silent robot, low battery, map edit, all three layouts)
+that assert every pallet is delivered and no two forklifts ever share a square. Two tests run
+over a real MQTT broker and are skipped when none is running.
+
+## Settings
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `ANTHROPIC_API_KEY` | unset | Enables Claude for the Command Agent |
+| `FLEETMIND_MODEL` | `claude-opus-5-5` | Model used when a key is set |
+| `FLEETMIND_LLM` | `auto` | `off` forces the rule parser |
+| `FLEETMIND_BUS` | `auto` | `memory` forces the in-process bus |
+| `FLEETMIND_LAYOUT` | `crossdock` | Warehouse loaded at start |
+| `PORT` | first free from 8790 | Web server port |
+
+## Known limits
+
+- The Claude path of the Command Agent was written against the current SDK but has not been run
+  with a real key yet. If a call fails, the rule parser answers and the activity feed says so.
+- The Reporter uses templates, not an LLM.
+- The viewer is a 2D web page rather than Pygame; a 3D view would replace only `web/`.

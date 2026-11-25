@@ -1,0 +1,239 @@
+"""FleetMind's own picture of the warehouse, built only from messages.
+
+Nothing here reads the World. Robot positions come from state messages, obstacles from
+"blocked" reports, the map from the layout file plus map-editor messages.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+from ..layout import GridMap, SimClock
+from ..planning.nav import Nav
+
+Cell = tuple[int, int]
+
+
+@dataclass
+class Task:
+    id: str
+    job: str
+    truck: str
+    shelf: str
+    slot: Cell
+    pick: Cell
+    status: str = "pending"   # pending | assigned | picked | done | cancelled
+    robot: str | None = None
+    created: int = 0
+    finish: int | None = None  # planned completion tick
+    unreachable: bool = False
+
+
+@dataclass
+class Job:
+    id: str
+    truck: str
+    shelf: str
+    pallets: int
+    forklifts: int | None = None
+    urgent: bool = False
+    robots: list[str] = field(default_factory=list)
+    created: int = 0
+
+
+@dataclass
+class Truck:
+    id: str
+    dock: str
+    departs: str
+    departs_tick: int
+    needed: int = 0
+    loaded: int = 0
+    rank: float = 0.0
+    pinned: bool = False
+    hold: bool = False
+    late: bool = False
+    eta: int | None = None
+    done_tick: int | None = None
+    risk_warned: bool = False
+
+    @property
+    def remaining(self) -> int:
+        return max(0, self.needed - self.loaded)
+
+
+@dataclass
+class RobotView:
+    id: str
+    name: str
+    pos: Cell
+    home: Cell
+    heading: Cell = (0, 1)
+    battery: float = 100.0
+    status: str = "idle"
+    load: dict | None = None
+    last_seen: int = 0
+    online: bool = True
+    broken: bool = False
+    paused: bool = False
+    # current order as FleetMind sent it
+    order_id: str | None = None
+    order_key: str | None = None
+    order_cells: list[Cell] = field(default_factory=list)
+    order_actions: dict[int, list[dict]] = field(default_factory=dict)
+    order_sent: int = 0
+    order_how: str = ""
+    last_idx: int = 0
+    acked: bool = False
+    queue: list[str] = field(default_factory=list)   # task ids, head = current
+    reroute: bool = False
+    blocked_cell: Cell | None = None
+    blocked_ticks: int = 0
+    wants_charge: bool = False
+    charge_cell: Cell | None = None
+    moved: int = 0
+    busy_ticks: int = 0
+
+    @property
+    def usable(self) -> bool:
+        return self.online and not self.broken and not self.paused
+
+    @property
+    def short(self) -> str:
+        return self.name.split()[-1]
+
+    def clear_order(self) -> None:
+        self.order_id = self.order_key = None
+        self.order_cells, self.order_actions = [], {}
+        self.last_idx, self.acked, self.reroute = 0, False, False
+
+    def remaining_cells(self) -> list[Cell]:
+        return self.order_cells[self.last_idx:] if self.order_cells else []
+
+
+class FleetState:
+    def __init__(self, layout: dict):
+        self.layout = layout
+        self.grid = GridMap(layout)
+        self.known_obstacles: set[Cell] = set()
+        self.nav = Nav(self.grid, self.known_obstacles)
+        self.clock = SimClock(layout.get("scenario", {}).get("clock", "13:30"))
+        self.tick = 0
+        self.robots: dict[str, RobotView] = {
+            f["id"]: RobotView(f["id"], f.get("name", f["id"]), tuple(f["pos"]), tuple(f["pos"]),
+                               battery=f.get("battery", 100))
+            for f in layout["forklifts"]}
+        self.trucks: dict[str, Truck] = {}
+        for t in layout["trucks"]:
+            dt = self.clock.tick_of(t["departs"])
+            self.trucks[t["id"]] = Truck(t["id"], t["dock"], t["departs"], dt, rank=float(dt))
+        self.jobs: dict[str, Job] = {}
+        self.tasks: dict[str, Task] = {}
+        self.timeline: list[dict] = []
+        self.chat: list[dict] = []
+        self.kpi = {"delivered": 0, "replans": 0, "incidents": 0, "auto_resolved": 0, "commands": 0,
+                    "plan_ms": [], "orders_sent": 0}
+        self._seq = 0
+        self.frozen = False  # supervisor pressed "stop all"
+
+    # ------------------------------------------------------------ ids / log
+    def next_id(self, prefix: str) -> str:
+        self._seq += 1
+        return f"{prefix}{self._seq}"
+
+    def now(self) -> str:
+        return self.clock.at(self.tick)
+
+    def log(self, agent: str, title: str, detail: str = "", level: str = "info", run: int | None = None,
+            data: dict | None = None) -> None:
+        self.timeline.append({"id": len(self.timeline) + 1, "tick": self.tick, "time": self.now(),
+                              "agent": agent, "title": title, "detail": detail, "level": level,
+                              "run": run, "data": data})
+
+    def say(self, role: str, text: str, kind: str = "reply", meta: dict | None = None) -> None:
+        self.chat.append({"id": len(self.chat) + 1, "tick": self.tick, "time": self.now(),
+                          "role": role, "text": text, "kind": kind, "meta": meta})
+
+    # ------------------------------------------------------------ queries
+    def open_tasks(self, truck: str | None = None) -> list[Task]:
+        return [t for t in self.tasks.values()
+                if t.status in ("pending", "assigned", "picked") and (truck is None or t.truck == truck)]
+
+    def trucks_by_priority(self) -> list[Truck]:
+        return sorted(self.trucks.values(), key=lambda t: (t.rank, t.id))
+
+    def active_trucks(self) -> list[Truck]:
+        return [t for t in self.trucks_by_priority() if t.remaining > 0]
+
+    def weight_of(self, truck: str) -> int:
+        """Priority weight for the solver: each rank is worth 12x the next one."""
+        order = [t.id for t in self.active_trucks() if not t.hold]
+        if truck not in order:
+            return 1
+        return 12 ** max(0, 2 - order.index(truck))
+
+    def aisle_of(self, c: Cell) -> str | None:
+        for a in self.layout.get("aisles", []):
+            if [c[0], c[1]] in a["cells"]:
+                return a["name"]
+        return None
+
+    def place(self, c: Cell) -> str:
+        a = self.aisle_of(c)
+        return f"{a} ({c[0]},{c[1]})" if a else f"square ({c[0]},{c[1]})"
+
+    def robot_at(self, c: Cell, exclude: str | None = None) -> RobotView | None:
+        for r in self.robots.values():
+            if r.pos == c and r.id != exclude:
+                return r
+        return None
+
+    def find_robot(self, name: str | None) -> RobotView | None:
+        if not name:
+            return None
+        n = name.strip().lower()
+        for r in self.robots.values():
+            if n in (r.id.lower(), r.name.lower(), r.short.lower()):
+                return r
+        return None
+
+    def find_truck(self, name) -> Truck | None:
+        if name is None:
+            return None
+        n = str(name).strip().lower().replace("truck", "").strip()
+        for t in self.trucks.values():
+            if t.id.lower().replace("truck", "").strip() == n:
+                return t
+        return None
+
+    # ------------------------------------------------------------ viewer
+    def snapshot(self) -> dict:
+        avg = sum(self.kpi["plan_ms"][-20:]) / max(1, len(self.kpi["plan_ms"][-20:]))
+        busy = sum(r.busy_ticks for r in self.robots.values())
+        util = busy / max(1, self.tick * len(self.robots))
+        return {
+            "tick": self.tick, "time": self.now(), "frozen": self.frozen,
+            "known_obstacles": [list(c) for c in sorted(self.known_obstacles)],
+            "robots": [{
+                "id": r.id, "name": r.name, "pos": list(r.pos), "battery": r.battery, "status": r.status,
+                "online": r.online, "broken": r.broken, "paused": r.paused, "load": r.load,
+                "route": [list(c) for c in r.remaining_cells()], "purpose": r.order_key,
+                "how": r.order_how, "queue": list(r.queue), "wants_charge": r.wants_charge,
+                "task": r.queue[0] if r.queue else None,
+            } for r in self.robots.values()],
+            "trucks": [{
+                "id": t.id, "dock": t.dock, "departs": t.departs, "needed": t.needed, "loaded": t.loaded,
+                "hold": t.hold, "late": t.late, "pinned": t.pinned,
+                "eta": self.clock.at(t.eta) if t.eta is not None and t.remaining else None,
+                "at_risk": bool(t.eta is not None and t.remaining and t.eta > t.departs_tick),
+                "done": self.clock.at(t.done_tick) if t.done_tick is not None else None,
+                "priority": i + 1,
+            } for i, t in enumerate(self.trucks_by_priority())],
+            "tasks": [{"id": t.id, "truck": t.truck, "shelf": t.shelf, "status": t.status, "robot": t.robot,
+                       "slot": list(t.slot), "pick": list(t.pick)}
+                      for t in self.tasks.values() if t.status not in ("done", "cancelled")],
+            "kpi": {"delivered": self.kpi["delivered"], "replans": self.kpi["replans"],
+                    "incidents": self.kpi["incidents"], "auto_resolved": self.kpi["auto_resolved"],
+                    "commands": self.kpi["commands"], "plan_ms": round(avg, 1),
+                    "utilisation": round(util * 100), "orders_sent": self.kpi["orders_sent"],
+                    "open": len(self.open_tasks())},
+        }

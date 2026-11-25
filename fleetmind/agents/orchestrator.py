@@ -1,0 +1,677 @@
+"""Orchestrator: the loop Understand -> Decide -> Plan -> Act -> Report, as a LangGraph graph.
+
+It owns no intelligence of its own; it decides which agent runs next. A supervisor command
+enters at `understand`; an incident raised by the Monitor enters at `decide`. Either can lead
+to a re-plan, new orders for the forklifts, and a plain-language report.
+
+FleetMind talks to the warehouse only through the message bus.
+"""
+from __future__ import annotations
+
+import time
+from collections import deque
+from typing import TypedDict
+
+from langgraph.graph import END, START, StateGraph
+
+from ..bus.base import MessageBus
+from ..bus.topics import Topics
+from .command import CommandAgent
+from .monitor import MonitorAgent
+from .planner import PlannerAgent
+from .reporter import ReporterAgent
+from .state import FleetState, Job, Task
+
+REFRESH_TICKS = 40
+REBALANCE_TICKS = 10
+BIG_ORDER = 24
+QUIET_INCIDENTS = {"traffic", "reroute", "order_rejected", "charged"}
+
+
+class Run(TypedDict, total=False):
+    run: int
+    trigger: dict
+    replan: bool
+    commit: bool
+    act: bool
+    quiet: bool
+    kind: str
+    headline: list[str]
+    post: list[tuple]
+    plan: dict
+    sent: list[dict]
+    counted: int
+
+
+class Orchestrator:
+    def __init__(self, layout: dict, bus: MessageBus, topics: Topics | None = None,
+                 use_llm: bool | None = None, time_limit_ms: int = 150):
+        self.bus = bus
+        self.topics = topics or Topics()
+        self.s = FleetState(layout)
+        self.monitor = MonitorAgent(self.s)
+        self.planner = PlannerAgent(self.s, bus, self.topics, time_limit_ms)
+        self.command = CommandAgent(use_llm=use_llm)
+        self.reporter = ReporterAgent(self.s)
+        self.pending: dict | None = None      # clarification / confirmation in progress
+        self.closed_aisles: dict[str, set] = {}
+        self._incidents: list[dict] = []
+        self._queue: deque[dict] = deque()
+        self._runs = 0
+        self._last_plan_tick = 0
+        self._last_rebalance = 0
+        self.graph = self._build_graph()
+
+        t = self.topics
+        bus.subscribe(f"{t.ns}/+/state", self._on_state)
+        bus.subscribe(f"{t.ns}/+/connection", self._on_connection)
+        bus.subscribe(t.clock, self._on_clock)
+        bus.subscribe(t.map, self._on_map)
+        bus.subscribe(t.report, self._on_site_report)
+
+    # ================================================================ graph
+    def _build_graph(self):
+        g = StateGraph(Run)
+        g.add_node("understand", self._n_understand)
+        g.add_node("decide", self._n_decide)
+        g.add_node("plan", self._n_plan)
+        g.add_node("act", self._n_act)
+        g.add_node("report", self._n_report)
+        g.add_conditional_edges(
+            START, lambda r: "understand" if r["trigger"]["kind"] == "command" else "decide",
+            {"understand": "understand", "decide": "decide"})
+        g.add_edge("understand", "decide")
+        g.add_conditional_edges(
+            "decide", lambda r: "plan" if r.get("replan") else ("act" if r.get("act") else "report"),
+            {"plan": "plan", "act": "act", "report": "report"})
+        g.add_edge("plan", "act")
+        g.add_edge("act", "report")
+        g.add_edge("report", END)
+        return g.compile()
+
+    # ================================================================ bus handlers
+    def _on_state(self, topic: str, msg: dict) -> None:
+        progress, incidents = self.monitor.on_state(msg)
+        for p in progress:
+            self._progress(p)
+        self._incidents += incidents
+
+    def _on_connection(self, topic: str, msg: dict) -> None:
+        self._incidents += self.monitor.on_connection(msg)
+
+    def _on_clock(self, topic: str, msg: dict) -> None:
+        s = self.s
+        s.tick = msg["tick"]
+        self._incidents += self.monitor.on_tick()
+        if self._incidents:
+            self._queue.append({"kind": "incident", "incidents": self._incidents})
+            self._incidents = []
+        elif self._needs_refresh():
+            self._queue.append({"kind": "refresh"})
+        else:
+            self._routine_dispatch()
+
+    def _on_map(self, topic: str, msg: dict) -> None:
+        cell = tuple(msg["cell"])
+        self.s.grid.set(cell, msg["char"])
+        self.s.known_obstacles.discard(cell)
+        self.s.nav.invalidate()
+        self._incidents.append({"type": "map_changed", "cell": cell, "char": msg["char"]})
+
+    def _on_site_report(self, topic: str, msg: dict) -> None:
+        cell = tuple(msg["cell"])
+        if msg.get("type") == "cleared" and cell in self.s.known_obstacles:
+            self.s.known_obstacles.discard(cell)
+            self.s.nav.invalidate()
+            self._incidents.append({"type": "cleared", "cell": cell})
+
+    def _needs_refresh(self) -> bool:
+        s = self.s
+        open_ = [t for t in s.tasks.values() if t.status in ("pending", "assigned") and not s.trucks[t.truck].hold]
+        if not open_ or s.frozen:
+            return False
+        if s.tick - self._last_plan_tick >= REFRESH_TICKS:
+            return True
+        idle = any(r.usable and not r.queue and not r.load and not r.wants_charge for r in s.robots.values())
+        waiting = any(t.status == "pending" and not t.unreachable for t in open_)
+        if idle and waiting and s.tick - self._last_rebalance >= REBALANCE_TICKS:
+            self._last_rebalance = s.tick
+            return True
+        return False
+
+    def _routine_dispatch(self) -> None:
+        for o in self.planner.dispatch():
+            self._log_order(o, None)
+
+    def _log_order(self, o: dict, run: int | None) -> None:
+        s = self.s
+        r = s.robots[o["robot"]]
+        key = o["key"]
+        if key.startswith("task:"):
+            t = s.tasks[key.split(":", 1)[1]]
+            what = f"shelf {t.shelf} -> {t.truck}"
+        else:
+            what = {"home": "return to parking", "charge": "go to charger"}[key]
+        if o["was"] is not None:
+            s.log("planner", f"{r.name} rerouted", f"{what}: new route of {o['steps']} squares "
+                  f"(was {o['was'] - 1})", "action", run)
+        else:
+            s.log("planner", f"Route to {r.name}", f"{what}, {o['steps']} squares", "routine", run)
+
+    # ================================================================ progress
+    def _progress(self, p: dict) -> None:
+        s = self.s
+        r = s.robots[p["robot"]]
+        task = s.tasks.get(p.get("task") or "")
+        if p["type"] == "picked" and task:
+            task.status = "picked"
+        elif p["type"] == "dropped" and task and task.status != "done":
+            task.status, task.robot = "done", r.id
+            truck = s.trucks[task.truck]
+            truck.loaded += 1
+            s.kpi["delivered"] += 1
+            if task.id in r.queue:
+                r.queue.remove(task.id)
+            if truck.remaining == 0:
+                truck.done_tick, truck.eta = s.tick, None
+                nxt = [t for t in s.active_trucks() if not t.hold]
+                tail = f" {nxt[0].id} is next." if nxt else " All ordered trucks are loaded."
+                s.log("reporter", f"{truck.id} fully loaded", f"{truck.loaded}/{truck.needed} at {s.now()}", "good")
+                s.say("fleetmind", f"{truck.id} is fully loaded at {s.now()} ({truck.loaded} pallets).{tail}", "good")
+        elif p["type"] == "charged":
+            r.wants_charge, r.charge_cell = False, None
+            self._incidents.append({"type": "charged", "robot": r.id})
+
+    # ================================================================ entry points
+    async def handle_command(self, text: str) -> None:
+        """Parse a supervisor message (may call the LLM) and queue it for the graph."""
+        s = self.s
+        s.kpi["commands"] += 1
+        s.say("supervisor", text, "command")
+        ctx = {"shelves": s.grid.shelf_names(), "trucks": list(s.trucks),
+               "robots": [r.name for r in s.robots.values()],
+               "aisles": [a["name"] for a in s.layout.get("aisles", [])],
+               "pending": self.pending,
+               "history": [{"role": m["role"], "text": m["text"]} for m in s.chat[-7:-1]]}
+        parsed = await self.command.parse(text, ctx)
+        self._queue.append({"kind": "command", "text": text, "parsed": parsed})
+
+    async def command_and_wait(self, text: str) -> None:
+        await self.handle_command(text)
+        await self.drain()
+
+    async def drain(self) -> int:
+        n = 0
+        while self._queue:
+            trigger = self._queue.popleft()
+            self._runs += 1
+            await self.graph.ainvoke({"run": self._runs, "trigger": trigger})
+            n += 1
+        return n
+
+    # ================================================================ nodes
+    async def _n_understand(self, run: Run) -> dict:
+        s = self.s
+        parsed = run["trigger"]["parsed"]
+        src = "Claude" if parsed["source"] == "claude" else "rule parser"
+        if parsed.get("error"):
+            s.log("command", "LLM unavailable, using rule parser", parsed["error"], "warn", run["run"])
+        s.log("command", "Understood instruction", f"\"{run['trigger']['text']}\" ({src}, {parsed['ms']} ms)",
+              "info", run["run"], {"intents": parsed["intents"]})
+        return {}
+
+    async def _n_decide(self, run: Run) -> dict:
+        out: Run = {"replan": False, "commit": True, "act": False, "quiet": False, "kind": "reply",
+                    "headline": [], "post": [], "counted": 0}
+        trig = run["trigger"]
+        if trig["kind"] == "command":
+            for intent in trig["parsed"]["intents"]:
+                self._apply_intent(intent, out, run["run"])
+        elif trig["kind"] == "refresh":
+            out.update(replan=True, quiet=True)
+        else:
+            out["kind"] = "alert"
+            for inc in trig["incidents"]:
+                self._apply_incident(inc, out, run["run"])
+            if all(i["type"] in QUIET_INCIDENTS for i in trig["incidents"]):
+                out["quiet"] = True
+        return out
+
+    async def _n_plan(self, run: Run) -> dict:
+        s = self.s
+        plan = self.planner.assign(commit=run.get("commit", True))
+        self._last_plan_tick = s.tick
+        if not run.get("quiet"):
+            s.kpi["replans"] += 1
+            routes = "; ".join(f"{s.robots[rid].short}: {len(q)}" for rid, q in plan["routes"].items()) or "none"
+            s.log("planner", f"Plan solved with {plan['solver']} in {plan['ms']} ms",
+                  f"{plan['tasks']} pallets over {plan['vehicles']} forklifts. Queue sizes: {routes}",
+                  "action", run["run"])
+        return {"plan": plan}
+
+    async def _n_act(self, run: Run) -> dict:
+        t0 = time.perf_counter()
+        sent = self.planner.dispatch()
+        for o in sent:
+            self._log_order(o, run["run"])
+        if sent and not run.get("quiet"):
+            self.s.log("orchestrator", f"{len(sent)} order(s) sent over the bus",
+                       ", ".join(self.s.robots[o["robot"]].name for o in sent), "action", run["run"])
+        self.s.kpi["plan_ms"].append((time.perf_counter() - t0) * 1000)
+        return {"sent": sent}
+
+    async def _n_report(self, run: Run) -> dict:
+        s = self.s
+        if run.get("quiet"):
+            return {}
+        rep = self.reporter
+        facts: list[str] = []
+        etas: list[str] = []
+        sent = run.get("sent") or []
+        for item in run.get("post", []):
+            kind = item[0]
+            if kind == "team":
+                team = rep.team_for(item[1])
+                if team:
+                    facts.append(f"{rep.join(team)} {'is' if len(team) == 1 else 'are'} on it.")
+                else:
+                    facts.append("No forklift is free for it yet; it is queued.")
+            elif kind == "switch":
+                facts += rep.switch_lines(item[1])
+            elif kind == "eta":
+                etas += [l for l in rep.eta_lines(item[1]) if l not in etas]
+            elif kind == "rerouted":
+                re_ = [o for o in sent if o["was"] is not None]
+                if re_:
+                    facts.append("New route for " + rep.join([s.robots[o["robot"]].name for o in re_]) + ".")
+            elif kind == "text":
+                facts.append(item[1])
+            elif kind == "raw":
+                etas.append(item[1])
+        text = rep.compose(" ".join(run.get("headline", [])), facts, etas)
+        if run.get("counted") and run["trigger"]["kind"] == "incident":
+            s.kpi["auto_resolved"] += run["counted"]
+        if text:
+            kind = run.get("kind", "reply")
+            s.log("reporter", "Reported to supervisor", text.split("\n")[0][:140], "info", run["run"])
+            s.say("fleetmind", text, kind)
+        return {}
+
+    # ================================================================ intents
+    def _apply_intent(self, i: dict, out: Run, run: int) -> None:
+        s = self.s
+        action = i.get("action", "unknown")
+        if self.pending and action == self.pending["intent"].get("action") and self.pending["kind"] == "clarify":
+            i = {**self.pending["intent"], **{k: v for k, v in i.items() if v is not None}}
+        if action == "confirm":
+            if self.pending and self.pending["kind"] == "confirm":
+                i, self.pending = {**self.pending["intent"], "_confirmed": True}, None
+                action = i["action"]
+            else:
+                out["headline"].append("There is nothing waiting for confirmation.")
+                return
+        elif action == "deny":
+            self.pending = None
+            out["headline"].append("Okay, nothing changed.")
+            return
+        handler = getattr(self, f"_do_{action}", self._do_unknown)
+        handler(i, out, run)
+
+    def _ask(self, kind: str, intent: dict, question: str, out: Run, run: int) -> None:
+        self.pending = {"kind": kind, "intent": intent, "question": question}
+        self.s.log("command", "Asked the supervisor" if kind == "clarify" else "Asked for confirmation",
+                   question, "warn", run)
+        out["headline"].append(question)
+
+    def _truck(self, i: dict, out: Run, key: str = "truck"):
+        t = self.s.find_truck(i.get(key))
+        if t is None and i.get(key):
+            out["headline"].append(f"There is no {i[key]} on this site (trucks: {', '.join(self.s.trucks)}).")
+        return t
+
+    def _do_move(self, i: dict, out: Run, run: int) -> None:
+        s = self.s
+        shelves = s.grid.shelf_names()
+        shelf = (i.get("shelf") or "").upper() or None
+        missing = []
+        if not i.get("pallets"):
+            missing.append("how many pallets")
+        if not shelf:
+            missing.append("which shelf")
+        if not i.get("truck"):
+            missing.append("which truck")
+        if missing:
+            self._ask("clarify", i, f"To set that up I still need to know {' and '.join(missing)}.", out, run)
+            return
+        truck = s.find_truck(i["truck"])
+        if truck is None or shelf not in shelves:
+            bad = f"{i['truck']}" if truck is None else f"shelf {shelf}"
+            self._ask("clarify", i, f"I can't find {bad} on this site. Shelves: {', '.join(shelves)}. "
+                      f"Trucks: {', '.join(s.trucks)}. Which one did you mean?", out, run)
+            return
+        n = int(i["pallets"])
+        if n > BIG_ORDER and not i.get("_confirmed"):
+            self._ask("confirm", i, f"That is a large order: {n} pallets from shelf {shelf} to {truck.id}. "
+                      "Confirm? (yes / no)", out, run)
+            return
+        self.pending = None
+        k = i.get("forklifts")
+        job = Job(s.next_id("job-"), truck.id, shelf, n, k if k and k < len(s.robots) else None,
+                  bool(i.get("urgent")), created=s.tick)
+        s.jobs[job.id] = job
+        slots, seen = [], set()
+        for slot, access in sorted(s.grid.shelf_slots(shelf)):
+            if slot not in seen and s.nav.passable(access):
+                seen.add(slot)
+                slots.append((slot, access))
+        if not slots:
+            out["headline"].append(f"Shelf {shelf} cannot be reached right now, so I did not create the order.")
+            return
+        offset = len(s.jobs)
+        for j in range(n):
+            slot, access = slots[(offset + j * 3) % len(slots)]
+            tid = s.next_id("T")
+            s.tasks[tid] = Task(tid, job.id, truck.id, shelf, slot, access, created=s.tick)
+        truck.needed += n
+        truck.done_tick = None
+        if job.urgent:
+            truck.rank, truck.pinned = -float(s.tick + 1), True
+        using = f", using {k} forklift{'s' if k != 1 else ''}" if job.forklifts else ""
+        urgent = " (urgent, moved to the front)" if job.urgent else ""
+        out["headline"].append(f"Understood: {n} pallet{'s' if n != 1 else ''} from shelf {shelf} to "
+                               f"{truck.id}{using}{urgent}.")
+        s.log("orchestrator", "New loading job", f"{n} x shelf {shelf} -> {truck.id}{using}", "action", run)
+        out["post"] += [("team", truck.id), ("eta", truck.id)]
+        out["replan"] = True
+        if job.urgent:
+            out["commit"] = False
+
+    def _do_prioritize(self, i: dict, out: Run, run: int) -> None:
+        s = self.s
+        truck = self._truck(i, out)
+        if truck is None:
+            if not i.get("truck"):
+                self._ask("clarify", i, "Which truck should be prioritized?", out, run)
+            return
+        self.pending = None
+        truck.rank, truck.pinned, truck.hold, truck.late = -float(s.tick + 1), True, False, False
+        head = f"Understood: {truck.id} is now first."
+        late = s.find_truck(i.get("late_truck"))
+        if late and late.id != truck.id:
+            late.late, late.rank = True, 1e6 + s.tick
+            head = f"Understood: {truck.id} is now first; {late.id} is late and can wait."
+        out["headline"].append(head)
+        s.log("orchestrator", "Priority changed", f"{truck.id} first" + (f", {late.id} last" if late else ""),
+              "action", run)
+        if truck.remaining == 0:
+            out["post"].append(("text", f"{truck.id} has nothing left to load, so nothing changes on the floor."))
+        out["post"] += [("switch", truck.id), ("eta", None)]
+        out.update(replan=True, commit=False)
+
+    def _do_delay(self, i: dict, out: Run, run: int) -> None:
+        s = self.s
+        truck = self._truck(i, out)
+        if truck is None:
+            return
+        self.pending = None
+        truck.late, truck.rank = True, 1e6 + s.tick
+        mins = i.get("delay_minutes")
+        if mins:
+            truck.departs_tick += int(mins) * 6
+            truck.departs = s.clock.at(truck.departs_tick)
+        out["headline"].append(f"Understood: {truck.id} is late" + (f" by {mins} min" if mins else "")
+                               + ". The other trucks go first; it resumes after.")
+        s.log("orchestrator", "Truck delayed", f"{truck.id} moved to the back of the queue", "action", run)
+        out["post"].append(("eta", None))
+        out.update(replan=True, commit=False)
+
+    def _do_hold(self, i: dict, out: Run, run: int) -> None:
+        truck = self._truck(i, out)
+        if truck is None:
+            return
+        truck.hold = True
+        out["headline"].append(f"Understood: loading of {truck.id} is on hold. Forklifts already carrying a "
+                               "pallet for it finish their drop.")
+        self.s.log("orchestrator", "Truck on hold", truck.id, "action", run)
+        out["post"].append(("eta", None))
+        out.update(replan=True, commit=False)
+
+    def _do_resume(self, i: dict, out: Run, run: int) -> None:
+        truck = self._truck(i, out)
+        if truck is None:
+            return self._do_resume_all(i, out, run)
+        truck.hold = False
+        out["headline"].append(f"Understood: {truck.id} resumes loading.")
+        out["post"] += [("team", truck.id), ("eta", truck.id)]
+        out["replan"] = True
+
+    def _do_cancel(self, i: dict, out: Run, run: int) -> None:
+        s = self.s
+        truck = self._truck(i, out)
+        if truck is None:
+            return
+        open_ = [t for t in s.open_tasks(truck.id) if t.status != "picked"]
+        if not open_:
+            out["headline"].append(f"{truck.id} has nothing left to cancel.")
+            return
+        if not i.get("_confirmed"):
+            self._ask("confirm", i, f"Cancel the remaining {len(open_)} pallets for {truck.id}? (yes / no)", out, run)
+            return
+        for t in open_:
+            t.status = "cancelled"
+        for r in s.robots.values():
+            r.queue = [q for q in r.queue if s.tasks[q].status != "cancelled"]
+        truck.needed = truck.loaded + len([t for t in s.open_tasks(truck.id)])
+        out["headline"].append(f"Done: cancelled {len(open_)} pallets for {truck.id}.")
+        s.log("orchestrator", "Order cancelled", f"{len(open_)} pallets for {truck.id}", "action", run)
+        out["post"].append(("eta", None))
+        out.update(replan=True, commit=False)
+
+    def _do_eta(self, i: dict, out: Run, run: int) -> None:
+        truck = self.s.find_truck(i.get("truck"))
+        if i.get("truck") and truck is None:
+            self._truck(i, out)
+            return
+        if not any(t.needed for t in self.s.trucks.values()):
+            out["headline"].append("No trucks have pallets ordered yet.")
+            return
+        out["post"].append(("eta", truck.id if truck else None))
+        out["replan"] = bool(self.s.open_tasks())
+        out["quiet"] = False
+
+    def _do_status(self, i: dict, out: Run, run: int) -> None:
+        out["post"].append(("raw", self.reporter.status()))
+
+    def _do_help(self, i: dict, out: Run, run: int) -> None:
+        out["post"].append(("raw", self.reporter.help()))
+
+    def _do_unknown(self, i: dict, out: Run, run: int) -> None:
+        q = i.get("question") or "I did not understand that. Could you rephrase it?"
+        self.s.log("command", "Needs clarification", q, "warn", run)
+        out["headline"].append(q)
+
+    def _do_report_obstacle(self, i: dict, out: Run, run: int) -> None:
+        s = self.s
+        cells = s.grid.aisle(i.get("aisle") or "")
+        if not cells:
+            names = ", ".join(a["name"] for a in s.layout.get("aisles", []))
+            out["headline"].append(f"I don't know that aisle. Aisles here: {names}.")
+            return
+        name = i["aisle"]
+        self.closed_aisles[name] = set(cells)
+        s.known_obstacles.update(cells)
+        s.nav.invalidate()
+        for r in s.robots.values():
+            if any(c in s.known_obstacles for c in r.remaining_cells()[1:]):
+                r.reroute = True
+        out["headline"].append(f"Understood: {name} is closed. I will keep every forklift out of it.")
+        s.log("orchestrator", "Aisle closed by supervisor", name, "action", run)
+        out["post"] += [("rerouted",), ("eta", None)]
+        out["replan"] = True
+
+    def _do_clear_obstacle(self, i: dict, out: Run, run: int) -> None:
+        s = self.s
+        cells = s.grid.aisle(i.get("aisle") or "")
+        if not cells:
+            out["headline"].append("I don't know that aisle.")
+            return
+        s.known_obstacles.difference_update(cells)
+        self.closed_aisles.pop(i["aisle"], None)
+        s.nav.invalidate()
+        out["headline"].append(f"Understood: {i['aisle']} is open again. Routes may use it from now on.")
+        s.log("orchestrator", "Aisle reopened", i["aisle"], "action", run)
+        out["post"].append(("eta", None))
+        out["replan"] = True
+
+    def _do_charge(self, i: dict, out: Run, run: int) -> None:
+        r = self.s.find_robot(i.get("robot"))
+        if r is None:
+            out["headline"].append("Which forklift should charge? " + ", ".join(x.name for x in self.s.robots.values()))
+            return
+        r.wants_charge = True
+        tail = " after it drops its pallet" if r.load else ""
+        out["headline"].append(f"Understood: {r.name} goes to charge{tail} ({round(r.battery)}% now). "
+                               "Its tasks are shared out to the others.")
+        self.s.log("orchestrator", "Charge requested", r.name, "action", run)
+        out["post"].append(("eta", None))
+        out.update(replan=True, commit=True)
+
+    def _do_pause_all(self, i: dict, out: Run, run: int) -> None:
+        s = self.s
+        s.frozen = True
+        for r in s.robots.values():
+            self.bus.publish(self.topics.instant(r.id), {"actions": [{"type": "pause"}]})
+        out["headline"].append("All forklifts are stopping now. Say \"resume all\" to continue.")
+        s.log("orchestrator", "Fleet stop", "pause sent to every forklift", "warn", run)
+
+    def _do_resume_all(self, i: dict, out: Run, run: int) -> None:
+        s = self.s
+        s.frozen = False
+        for r in s.robots.values():
+            self.bus.publish(self.topics.instant(r.id), {"actions": [{"type": "resume"}]})
+            r.paused = False
+            r.reroute = True
+        out["headline"].append("Fleet resumed.")
+        s.log("orchestrator", "Fleet resumed", "", "action", run)
+        out["post"].append(("eta", None))
+        out["replan"] = True
+
+    # ================================================================ incidents
+    def _release(self, rid: str, keep_carried: bool = True) -> int:
+        """Give a robot's queued pallets back to the pool."""
+        s = self.s
+        r = s.robots[rid]
+        n = 0
+        carried = (r.load or {}).get("taskId")
+        for tid in list(r.queue):
+            t = s.tasks.get(tid)
+            if t is None or (keep_carried and tid == carried):
+                continue
+            if t.status in ("assigned", "picked"):
+                t.status, t.robot = "pending", None
+                n += 1
+            r.queue.remove(tid)
+        return n
+
+    def _apply_incident(self, inc: dict, out: Run, run: int) -> None:
+        s = self.s
+        kind = inc["type"]
+        r = s.robots.get(inc.get("robot", ""))
+        if kind == "obstacle":
+            cell = inc["cell"]
+            s.kpi["incidents"] += 1
+            out["counted"] += 1
+            s.known_obstacles.add(cell)
+            s.nav.invalidate()
+            hit = [q for q in s.robots.values() if cell in q.remaining_cells()[1:]]
+            for q in hit:
+                q.reroute = True
+            s.log("monitor", f"Obstacle detected at {s.place(cell)}",
+                  f"{r.name} reported its next square blocked. Routes invalid: "
+                  f"{', '.join(q.name for q in hit) or 'none'}", "alert", run)
+            s.log("orchestrator", "Monitor -> Planner", "obstacle added to the master map, re-planning", "action", run)
+            out["headline"].append(f"{r.name} found {s.place(cell)} blocked. I marked it on the map and re-planned "
+                                   "without stopping the fleet.")
+            out["post"] += [("rerouted",), ("eta", None)]
+            out["replan"] = True
+        elif kind in ("traffic", "reroute"):
+            if kind == "traffic":
+                other = s.robots[inc["other"]]
+                s.log("monitor", "Traffic conflict" + (" (head-on)" if inc.get("mutual") else ""),
+                      f"{r.name} has been waiting for {other.name} at {s.place(inc['cell'])}", "warn", run)
+                s.kpi["incidents"] += 1
+                out["counted"] += 1
+            r.reroute = True
+            out["act"] = True
+        elif kind == "order_rejected":
+            s.log("monitor", "Order rejected", f"{r.name}: {inc.get('reason', '')}", "warn", run)
+            out["act"] = True
+        elif kind == "breakdown":
+            s.kpi["incidents"] += 1
+            out["counted"] += 1
+            carried = (r.load or {}).get("taskId")
+            n = self._release(r.id, keep_carried=False)
+            if carried and carried in s.tasks:
+                # the pallet is stuck on the broken forklift: a replacement is picked from the shelf
+                s.tasks[carried].status, s.tasks[carried].robot = "pending", None
+            r.clear_order()
+            s.log("monitor", f"{r.name} broke down", f"{inc.get('error')} at {s.place(r.pos)}", "alert", run)
+            s.log("orchestrator", "Monitor -> Planner", f"{n} pallet(s) released for reassignment", "action", run)
+            out["headline"].append(f"{r.name} has broken down ({inc.get('error')}) at {s.place(r.pos)}. "
+                                   f"I gave its {n} pallet{'s' if n != 1 else ''} to the other forklifts "
+                                   "and they route around it.")
+            out["post"].append(("eta", None))
+            out.update(replan=True, commit=True)
+        elif kind == "offline":
+            s.kpi["incidents"] += 1
+            out["counted"] += 1
+            n = self._release(r.id)
+            r.clear_order()
+            s.log("monitor", f"{r.name} went silent", f"no report for {inc['silent_for']} ticks "
+                  f"(last seen at {s.place(r.pos)})", "alert", run)
+            s.log("orchestrator", "Monitor -> Planner", f"tasks paused, {n} reassigned", "action", run)
+            out["headline"].append(f"{r.name} has gone silent (no report for {inc['silent_for'] * 10} s, last seen at "
+                                   f"{s.place(r.pos)}). I paused its tasks, reassigned {n} pallet"
+                                   f"{'s' if n != 1 else ''} and keep the others clear of it. Please check it.")
+            out["post"].append(("eta", None))
+            out.update(replan=True, commit=True)
+        elif kind in ("online", "recovered"):
+            r.reroute = True
+            word = "is back online" if kind == "online" else "is repaired"
+            s.log("monitor", f"{r.name} {word}", "", "good", run)
+            out["headline"].append(f"{r.name} {word} and rejoins the plan.")
+            out["post"].append(("eta", None))
+            out.update(replan=True, commit=True)
+        elif kind == "low_battery":
+            s.kpi["incidents"] += 1
+            out["counted"] += 1
+            n = self._release(r.id)
+            s.log("monitor", f"{r.name} battery low", f"{round(inc['battery'])}%", "warn", run)
+            s.log("orchestrator", "Monitor -> Planner", f"send to charger, {n} pallet(s) reassigned", "action", run)
+            tail = " after it drops its pallet" if r.load else ""
+            out["headline"].append(f"{r.name} is down to {round(inc['battery'])}% battery: it goes to charge{tail} "
+                                   f"and I reassigned {n} pallet{'s' if n != 1 else ''}.")
+            out["post"].append(("eta", None))
+            out.update(replan=True, commit=True)
+        elif kind == "charged":
+            s.log("monitor", f"{r.name} charged", f"{round(r.battery)}%, back in rotation", "good", run)
+            out["replan"] = True
+        elif kind == "deadline_risk":
+            t = s.trucks[inc["truck"]]
+            mins = round(inc["late_by"] / 6)
+            s.log("monitor", f"{t.id} at risk", f"expected {s.clock.at(t.eta)}, departs {t.departs}", "warn", run)
+            out["headline"].append(f"Heads up: {t.id} is now expected at {s.clock.at(t.eta)}, about {mins} min after "
+                                   f"its {t.departs} departure. Say \"prioritize {t.id}\" if it must leave on time.")
+        elif kind == "map_changed":
+            cell = inc["cell"]
+            for q in s.robots.values():
+                if cell in q.remaining_cells()[1:]:
+                    q.reroute = True
+            s.log("monitor", "Map edited", f"{s.place(cell)} is now "
+                  f"{'an aisle' if inc['char'] in '.c' else 'a shelf'}", "info", run)
+            out.update(replan=True, quiet=False)
+            out["headline"].append(f"Map updated at {s.place(cell)}; routes re-checked.")
+        elif kind == "cleared":
+            s.log("monitor", "Obstacle cleared", f"staff report: {s.place(inc['cell'])} is free again", "good", run)
+            out["headline"].append(f"{s.place(inc['cell'])} is clear again; routes may use it.")
+            out["replan"] = True

@@ -1,0 +1,288 @@
+"""Command Agent: plain English in, structured intent out.
+
+Two interchangeable brains behind one interface:
+  * Claude (Anthropic API) when credentials are available - handles free phrasing.
+  * A deterministic rule parser otherwise - so the demo works offline and in tests.
+Either way the result is a list of intents the Orchestrator can act on, and the agent asks
+for clarification instead of guessing when something essential is missing.
+"""
+from __future__ import annotations
+
+import asyncio
+import os
+import re
+import time
+from typing import Literal, Optional
+
+from pydantic import BaseModel
+
+ACTIONS = ("move", "prioritize", "delay", "hold", "resume", "cancel", "eta", "status",
+           "report_obstacle", "clear_obstacle", "charge", "pause_all", "resume_all",
+           "confirm", "deny", "help", "unknown")
+
+
+class Intent(BaseModel):
+    action: Literal["move", "prioritize", "delay", "hold", "resume", "cancel", "eta", "status",
+                    "report_obstacle", "clear_obstacle", "charge", "pause_all", "resume_all",
+                    "confirm", "deny", "help", "unknown"]
+    truck: Optional[str] = None         # e.g. "Truck 3"
+    late_truck: Optional[str] = None    # for prioritize: the truck that can wait
+    shelf: Optional[str] = None         # single letter
+    pallets: Optional[int] = None
+    forklifts: Optional[int] = None     # how many forklifts to use, if stated
+    urgent: Optional[bool] = None
+    robot: Optional[str] = None         # e.g. "Forklift B"
+    aisle: Optional[str] = None         # e.g. "Aisle 3"
+    delay_minutes: Optional[int] = None
+    question: Optional[str] = None      # for unknown: what to ask the supervisor
+
+
+class Parsed(BaseModel):
+    intents: list[Intent]
+
+
+NUMBER_WORDS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8,
+                "nine": 9, "ten": 10, "eleven": 11, "twelve": 12, "a dozen": 12, "dozen": 12,
+                "fifteen": 15, "twenty": 20, "a couple of": 2, "a couple": 2, "both": 2}
+
+SYSTEM = """You are the Command Agent of FleetMind, a system that coordinates self-driving forklifts \
+in a warehouse. A supervisor types instructions in plain language. Convert each message into one or \
+more structured intents. You never plan routes; you only extract what the supervisor wants.
+
+Actions:
+- move: load pallets from a shelf onto a truck. Needs shelf, truck and pallets. forklifts only if stated. \
+urgent=true if the supervisor says it is urgent or a rush.
+- prioritize: a truck must be loaded first. truck = the one to prioritize. If another truck is said to be \
+late or able to wait, put it in late_truck.
+- delay: a truck is late and nothing else is prioritized. delay_minutes if stated.
+- hold / resume: stop or continue loading one truck.
+- cancel: drop the remaining work for a truck.
+- eta: asks when a truck (or everything) will be finished. status: asks what the fleet is doing.
+- report_obstacle / clear_obstacle: a person reports an aisle blocked or free again. Set aisle.
+- charge: send a named forklift to charge. pause_all / resume_all: stop or restart the whole fleet.
+- confirm / deny: the supervisor answers a pending yes/no question.
+- help: asks what you can do.
+- unknown: you cannot tell what is wanted, or a required field is missing and cannot be inferred. \
+Put one short clarifying question in `question`.
+
+Rules: use only shelves, trucks, forklifts and aisles that exist on this site. Write trucks as \
+"Truck N", forklifts as "Forklift X", aisles as "Aisle N", shelves as a single capital letter. \
+If a move is missing the shelf, truck or pallet count, still return action "move" with the fields you \
+have; the system will ask for the rest. A message may contain several intents; return them in order."""
+
+
+class CommandAgent:
+    def __init__(self, model: str | None = None, use_llm: bool | None = None):
+        self.model = model or os.environ.get("FLEETMIND_MODEL", "claude-opus-5-5")
+        self.client = None
+        self.mode = "rules"
+        self.last_error: str | None = None
+        want = use_llm if use_llm is not None else os.environ.get("FLEETMIND_LLM", "auto") != "off"
+        has_creds = bool(os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN"))
+        if want and has_creds:
+            try:
+                import anthropic
+                self.client = anthropic.AsyncAnthropic(timeout=20.0, max_retries=1)
+                self.mode = "claude"
+            except Exception as e:  # SDK missing or misconfigured
+                self.last_error = str(e)
+
+    @property
+    def label(self) -> str:
+        return f"Claude ({self.model})" if self.mode == "claude" else "rule parser (no API key)"
+
+    async def parse(self, text: str, ctx: dict) -> dict:
+        """ctx: shelves, trucks, robots, aisles, pending (dict | None), history (recent chat)."""
+        t0 = time.perf_counter()
+        source, intents = "rules", None
+        if self.client is not None:
+            try:
+                intents = await asyncio.wait_for(self._parse_llm(text, ctx), timeout=25)
+                source = "claude"
+            except Exception as e:
+                self.last_error = f"{type(e).__name__}: {e}"
+        if intents is None:
+            intents = parse_rules(text, ctx)
+        return {"intents": intents, "source": source, "ms": round((time.perf_counter() - t0) * 1000),
+                "error": self.last_error if source == "rules" and self.client is not None else None}
+
+    async def _parse_llm(self, text: str, ctx: dict) -> list[dict]:
+        site = (f"Site: shelves {', '.join(ctx['shelves'])}; trucks {', '.join(ctx['trucks'])}; "
+                f"forklifts {', '.join(ctx['robots'])}; aisles {', '.join(ctx['aisles'])}.")
+        pending = ctx.get("pending")
+        if pending:
+            site += f"\nPending question to the supervisor: {pending.get('question')!r} about {pending.get('intent')}."
+        history = "\n".join(f"{m['role']}: {m['text']}" for m in ctx.get("history", [])[-6:])
+        user = f"{site}\n\nRecent conversation:\n{history or '(none)'}\n\nSupervisor message: {text}"
+        response = await self.client.beta.messages.parse(
+            model=self.model,
+            max_tokens=2000,
+            betas=["server-side-fallback-2026-07-01"],
+            fallbacks="default",
+            system=SYSTEM,
+            output_config={"effort": "low"},
+            output_format=Parsed,
+            messages=[{"role": "user", "content": user}],
+        )
+        if response.stop_reason == "refusal" or response.parsed_output is None:
+            raise RuntimeError(f"no structured output (stop_reason={response.stop_reason})")
+        return [i.model_dump(exclude_none=True) for i in response.parsed_output.intents]
+
+
+# ====================================================================== rule parser
+def _norm(text: str) -> str:
+    t = " " + text.lower().strip() + " "
+    for w, n in sorted(NUMBER_WORDS.items(), key=lambda kv: -len(kv[0])):
+        t = re.sub(rf"(?<![a-z]){re.escape(w)}(?![a-z])", str(n), t)
+    return t
+
+
+def _trucks(t: str) -> list[str]:
+    return [f"Truck {n}" for n in re.findall(r"\b(?:truck|door|dock)\s*#?\s*(\d+)", t)]
+
+
+def _shelf(t: str) -> str | None:
+    m = (re.search(r"\b(?:shelf|shelves|rack|block|bay)\s+([a-z])\b", t)
+         or re.search(r"\bfrom\s+([a-z])\b", t))
+    return m.group(1).upper() if m else None
+
+
+def _robot(t: str) -> str | None:
+    m = re.search(r"\b(?:forklift|robot|fl)[\s-]*([a-z])\b", t)
+    return f"Forklift {m.group(1).upper()}" if m else None
+
+
+def _aisle(t: str) -> str | None:
+    m = re.search(r"\baisle\s*#?\s*(\d+)", t)
+    return f"Aisle {m.group(1)}" if m else None
+
+
+def _pallets(t: str) -> int | None:
+    m = re.search(r"\b(\d+)\s*(?:more\s+)?(?:pallets?|loads?|units?|boxes|crates|skids?)", t)
+    if m:
+        return int(m.group(1))
+    if re.search(r"\b(?:a|1)\s+pallet\b", t):
+        return 1
+    return None
+
+
+def _forklift_count(t: str) -> int | None:
+    m = re.search(r"\b(\d+)\s*(?:forklifts?|robots?|vehicles?)", t)
+    return int(m.group(1)) if m else None
+
+
+def _has(t: str, *words: str) -> bool:
+    return any(re.search(rf"\b{w}", t) for w in words)
+
+
+def _clause(t: str, ctx: dict) -> dict | None:
+    trucks = _trucks(t)
+    truck = trucks[0] if trucks else None
+    pallets, shelf, aisle, robot = _pallets(t), _shelf(t), _aisle(t), _robot(t)
+    stripped = t.strip(" .!?")
+    pending = ctx.get("pending")
+
+    if pending and pending.get("kind") == "confirm":
+        if re.fullmatch(r"(yes|y|yep|yeah|confirm|confirmed|do it|go ahead|ok|okay|sure|proceed|go)", stripped):
+            return {"action": "confirm"}
+        if re.fullmatch(r"(no|n|nope|don'?t|stop|never ?mind|abort|keep it|cancel that)", stripped):
+            return {"action": "deny"}
+
+    if aisle and _has(t, "block", "closed", "spill", "obstacle", "obstruct", "can'?t get through"):
+        if _has(t, "unblock", "not block", "no longer"):
+            return {"action": "clear_obstacle", "aisle": aisle}
+        return {"action": "report_obstacle", "aisle": aisle}
+    if aisle and _has(t, "clear", "open", "free", "reopen", "fixed"):
+        return {"action": "clear_obstacle", "aisle": aisle}
+
+    is_question = "?" in t or re.match(r"\s*(when|what|how|where|which|is|are|will|eta|status|show|who)\b", t)
+    if is_question and pallets is None:
+        if _has(t, "when", "eta", "how long", "ready", "finish", "done", "loaded", "on time", "what time", "make it"):
+            return {"action": "eta", **({"truck": truck} if truck else {})}
+        if _has(t, "what can you", "help", "what do you"):
+            return {"action": "help"}
+        return {"action": "status", **({"robot": robot} if robot else {}), **({"truck": truck} if truck else {})}
+    if re.fullmatch(r"(status|report|summary|overview|sitrep|update)", stripped):
+        return {"action": "status"}
+    if re.fullmatch(r"(help|hi|hello|hey|commands)", stripped):
+        return {"action": "help"}
+
+    if _has(t, "stop all", "stop every", "pause all", "pause every", "emergency stop", "halt", "freeze", "everybody stop") \
+            or re.fullmatch(r"(stop|pause)", stripped):
+        return {"action": "pause_all"}
+    if _has(t, "resume all", "resume every", "continue all", "start again", "carry on", "unfreeze") \
+            or re.fullmatch(r"(resume|continue|go)", stripped):
+        return {"action": "resume_all"}
+    if _has(t, "charg", "recharge", "battery") and robot:
+        return {"action": "charge", "robot": robot}
+
+    if truck and _has(t, "cancel", "scrap", "abort", "drop the order", "forget"):
+        return {"action": "cancel", "truck": truck}
+    if truck and _has(t, "hold", "pause", "stop loading", "stop truck", "suspend") and pallets is None:
+        return {"action": "hold", "truck": truck}
+    if truck and _has(t, "resume", "continue", "restart", "unhold", "release") and pallets is None:
+        return {"action": "resume", "truck": truck}
+
+    late_m = re.search(r"\b(?:truck|door|dock)\s*#?\s*(\d+)[^,.;]*?\b(late|delayed|stuck|behind|held up|not here|"
+                       r"hasn'?t arrived|running late|can wait|will wait)", t)
+    late = f"Truck {late_m.group(1)}" if late_m else None
+    prio_words = _has(t, "priorit", "urgent", "first", "rush", "expedite", "asap", "hurry", "focus on",
+                      "switch to", "top priority", "most important", "before truck", "ahead of")
+    if pallets is None and (prio_words or late):
+        pm = re.search(r"(?:priorit\w*|focus on|switch to|rush|expedite|hurry(?: up)?|do|load|finish)\s+"
+                       r"(?:the\s+)?(?:truck|door|dock)\s*#?\s*(\d+)", t)
+        target = f"Truck {pm.group(1)}" if pm else next((x for x in trucks if x != late), None)
+        if prio_words and target and target != late:
+            out = {"action": "prioritize", "truck": target}
+            if late:
+                out["late_truck"] = late
+            return out
+        if late:
+            out = {"action": "delay", "truck": late}
+            dm = re.search(r"\b(\d+)\s*(?:min|minutes|mins)\b", t)
+            if dm:
+                out["delay_minutes"] = int(dm.group(1))
+            return out
+
+    move_words = _has(t, "move", "load", "bring", "send", "take", "carry", "ship", "deliver", "put", "transfer",
+                      "need", "fetch", "get", "pick", "add")
+    if move_words and (pallets is not None or shelf or truck):
+        out = {"action": "move"}
+        for k, v in (("pallets", pallets), ("shelf", shelf), ("truck", truck), ("forklifts", _forklift_count(t))):
+            if v is not None:
+                out[k] = v
+        if _has(t, "urgent", "rush", "asap", "immediately", "right now", "emergency"):
+            out["urgent"] = True
+        return out
+
+    # a short answer to a clarifying question ("shelf B", "4", "truck 2")
+    if pending and pending.get("kind") == "clarify":
+        got = {k: v for k, v in (("pallets", pallets), ("shelf", shelf), ("truck", truck)) if v is not None}
+        if not got:
+            m = re.fullmatch(r"(\d+)", stripped)
+            if m:
+                got = {"pallets": int(m.group(1))}
+            elif re.fullmatch(r"[a-z]", stripped):
+                got = {"shelf": stripped.upper()}
+        if got:
+            return {"action": pending["intent"]["action"], **got}
+    return None
+
+
+def parse_rules(text: str, ctx: dict) -> list[dict]:
+    t = _norm(text)
+    clauses = [c for c in re.split(r"(?:;|\.\s| and then | then | also |\n)", t) if c.strip(" .")]
+    out = []
+    whole = _clause(t, ctx)
+    parts = [x for x in (_clause(c, ctx) for c in clauses) if x] if len(clauses) > 1 else []
+    if len(parts) > 1:
+        out = parts
+    elif whole:
+        out = [whole]
+    elif parts:
+        out = parts
+    if not out:
+        out = [{"action": "unknown",
+                "question": "I did not understand that. Try something like \"Move 6 pallets from shelf A "
+                            "to Truck 2\", \"Prioritize Truck 3\" or \"When will Truck 3 be ready?\""}]
+    return out

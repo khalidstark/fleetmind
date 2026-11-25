@@ -24,7 +24,7 @@ ACTIONS = ("move", "prioritize", "delay", "hold", "resume", "cancel", "eta", "st
 class Intent(BaseModel):
     action: Literal["move", "prioritize", "delay", "hold", "resume", "cancel", "eta", "status",
                     "report_obstacle", "clear_obstacle", "charge", "pause_all", "resume_all",
-                    "confirm", "deny", "help", "unknown"]
+                    "confirm", "deny", "help", "thanks", "unknown"]
     truck: Optional[str] = None         # e.g. "Truck 3"
     late_truck: Optional[str] = None    # for prioritize: the truck that can wait
     shelf: Optional[str] = None         # single letter
@@ -61,7 +61,7 @@ late or able to wait, put it in late_truck.
 - report_obstacle / clear_obstacle: a person reports an aisle blocked or free again. Set aisle.
 - charge: send a named forklift to charge. pause_all / resume_all: stop or restart the whole fleet.
 - confirm / deny: the supervisor answers a pending yes/no question.
-- help: asks what you can do.
+- help: asks what you can do. thanks: a thank-you or acknowledgement that needs no action.
 - unknown: you cannot tell what is wanted, or a required field is missing and cannot be inferred. \
 Put one short clarifying question in `question`.
 
@@ -188,12 +188,11 @@ def _clause(t: str, ctx: dict) -> dict | None:
         if re.fullmatch(r"(no|n|nope|don'?t|stop|never ?mind|abort|keep it|cancel that)", stripped):
             return {"action": "deny"}
 
-    if aisle and _has(t, "block", "closed", "spill", "obstacle", "obstruct", "can'?t get through"):
-        if _has(t, "unblock", "not block", "no longer"):
-            return {"action": "clear_obstacle", "aisle": aisle}
-        return {"action": "report_obstacle", "aisle": aisle}
-    if aisle and _has(t, "clear", "open", "free", "reopen", "fixed"):
+    if aisle and _has(t, "unblock", "not block", "no longer", "clear", "open", "free", "reopen", "fixed"):
         return {"action": "clear_obstacle", "aisle": aisle}
+    if aisle and _has(t, "block", "close", "shut", "spill", "obstacle", "obstruct", "avoid", "keep out",
+                      "can'?t get through"):
+        return {"action": "report_obstacle", "aisle": aisle}
 
     is_question = "?" in t or re.match(r"\s*(when|what|how|where|which|is|are|will|eta|status|show|who)\b", t)
     if is_question and pallets is None:
@@ -206,6 +205,8 @@ def _clause(t: str, ctx: dict) -> dict | None:
         return {"action": "status"}
     if re.fullmatch(r"(help|hi|hello|hey|commands)", stripped):
         return {"action": "help"}
+    if re.fullmatch(r"(thanks?( you)?|thx|great|good|nice|perfect|ok|okay|cool)( .{0,20})?", stripped) and not pending:
+        return {"action": "thanks"}
 
     if _has(t, "stop all", "stop every", "pause all", "pause every", "emergency stop", "halt", "freeze", "everybody stop") \
             or re.fullmatch(r"(stop|pause)", stripped):
@@ -246,7 +247,7 @@ def _clause(t: str, ctx: dict) -> dict | None:
 
     move_words = _has(t, "move", "load", "bring", "send", "take", "carry", "ship", "deliver", "put", "transfer",
                       "need", "fetch", "get", "pick", "add")
-    if move_words and (pallets is not None or shelf or truck):
+    if (move_words and (pallets is not None or shelf or truck)) or (pallets is not None and (shelf or truck)):
         out = {"action": "move"}
         for k, v in (("pallets", pallets), ("shelf", shelf), ("truck", truck), ("forklifts", _forklift_count(t))):
             if v is not None:
@@ -275,6 +276,10 @@ def parse_rules(text: str, ctx: dict) -> list[dict]:
     out = []
     whole = _clause(t, ctx)
     parts = [x for x in (_clause(c, ctx) for c in clauses) if x] if len(clauses) > 1 else []
+    if len(parts) < 2 and " and " in t:   # "move 3 from A to truck 1 and 2 from B to truck 2"
+        both = [_clause(c, ctx) for c in t.split(" and ")]
+        if all(x and x["action"] == "move" and x.get("pallets") for x in both):
+            parts = both
     if len(parts) > 1:
         out = parts
     elif whole:

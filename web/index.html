@@ -43,6 +43,7 @@
   <div class="spacer"></div>
   <div class="badge" id="busBadge" title="How robots and FleetMind exchange messages">bus</div>
   <div class="badge" id="llmBadge" title="What turns your sentences into structured commands">language</div>
+  <button id="usesBtn" class="ghost" title="Other fleets the same agents can run">Where else it works</button>
   <button id="demoBtn" class="primary">Play guided demo</button>
 </header>
 
@@ -59,6 +60,7 @@
     <section>
       <h2>This shift</h2>
       <div id="kpis" class="kpis"></div>
+      <a class="loglink" href="/api/log" download>Download the decision log</a>
     </section>
   </aside>
 
@@ -73,6 +75,7 @@
       </div>
       <div class="spacer"></div>
       <div class="surprises" role="group" aria-label="Surprise events">
+        <button id="evUrgent" title="A rush order arrives from the order system">New urgent order</button>
         <button id="evBlock" title="Put an obstacle in an aisle a forklift is about to use">Block an aisle</button>
         <button id="evBreak" title="Break down the selected forklift (or a busy one)">Break a forklift</button>
         <button id="evSilent" title="Cut the radio link of the selected forklift (or a busy one)">Cut a connection</button>
@@ -85,6 +88,19 @@
       <canvas id="map" tabindex="0" aria-label="Live warehouse map"></canvas>
       <div id="caption" class="caption" hidden></div>
       <div id="hint" class="hint"></div>
+      <div id="uses" class="uses" hidden role="dialog" aria-label="Where else this works">
+        <button id="usesClose" class="ghost" aria-label="Close">Close</button>
+        <h3>Same agents, any fleet of moving things</h3>
+        <p>Only the map file and the rules change. Understand, plan, watch and re-plan stay the same.</p>
+        <table>
+          <tr><th>Warehouses</th><td>Forklifts and shelf robots</td><td>Loads trucks in the right order; handles late trucks and blocked aisles</td></tr>
+          <tr><th>Factories</th><td>Robots moving parts between machines</td><td>Keeps lines supplied; re-routes when a machine stops</td></tr>
+          <tr><th>Hospitals</th><td>Robots carrying medicine and samples</td><td>Puts the emergency room first on a nurse's request</td></tr>
+          <tr><th>Airports</th><td>Baggage carts, cleaning robots</td><td>Re-plans when a flight is delayed or a gate changes</td></tr>
+          <tr><th>City delivery</th><td>Vans, bikes, drones</td><td>Re-plans for traffic, new orders and cancellations</td></tr>
+          <tr><th>Ports</th><td>Container carriers</td><td>Re-sequences loading when ships arrive early or late</td></tr>
+        </table>
+      </div>
       <div class="legend">
         <span><i class="lg shelf"></i>Shelf</span>
         <span><i class="lg dock"></i>Truck door</span>
@@ -111,6 +127,7 @@
       <div id="chips" class="chips"></div>
       <form id="chatForm" class="chatform" autocomplete="off">
         <input id="chatInput" type="text" placeholder="Tell the fleet what to do, in plain words" aria-label="Message to FleetMind">
+        <button type="button" id="micBtn" hidden title="Speak your instruction">Speak</button>
         <button class="primary" type="submit">Send</button>
       </form>
     </section>

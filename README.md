@@ -6,6 +6,11 @@ its own when things go wrong. Track 2: Agentic AI & Autonomous Intelligent Syste
 FleetMind does not replace route-planning maths (it calls Google OR-Tools for that). It replaces
 the person who watches the fleet, decides and re-plans: **Understand → Plan → Act → Watch → Re-plan**.
 
+![FleetMind control room](docs/screenshot.png)
+
+A 94-second recording of the guided demo is in [`docs/fleetmind-demo.mp4`](docs/fleetmind-demo.mp4),
+as a backup if the live demo cannot run.
+
 ## Run it
 
 ```bash
@@ -30,10 +35,15 @@ Press **Play guided demo** and it runs by itself, or do it by hand:
    finish their drop first. FleetMind explains who does what and gives new times.
 3. Press **Block an aisle**. FleetMind is not told. The obstacle pulses until a forklift's sensor
    finds it; then the Monitor reports it, the Planner re-routes, and nobody typed anything.
-4. Press **Break a forklift**, **Cut a connection** or **Drain a battery** for more surprises.
+4. Press **Break a forklift**, **Cut a connection**, **Drain a battery** or **New urgent order**
+   for more surprises.
 5. Ask `When will Truck 3 be ready?`
 6. Pick another warehouse in the top bar. Same agents, different map file.
 7. Use **Add shelf / Remove shelf / Drop obstacle** to edit the map live.
+8. **Where else it works** shows the use-case card; the guided demo ends on it.
+
+In Chrome, **Speak** lets the supervisor talk instead of typing. **Download the decision log**
+saves every agent decision, the conversation and the recent robot messages as JSON for audit.
 
 Other things you can say: `status`, `hold Truck 1`, `cancel Truck 2`, `Aisle 3 is blocked`,
 `Aisle 3 is clear`, `send Forklift B to charge`, `stop all`, `resume all`. An incomplete order
@@ -95,10 +105,14 @@ management; one clock tick is 10 seconds of warehouse time.
 .venv/bin/python -m pytest
 ```
 
-38 tests: the robot loop, routing, OR-Tools assignment, the rule parser, and full scenarios
-(re-prioritise, blocked aisle, breakdown, silent robot, low battery, map edit, all three layouts)
+45 tests: the robot loop, routing, OR-Tools assignment, the rule parser, and full scenarios
+(re-prioritise, blocked aisle, breakdown, silent robot, low battery, urgent order, fleet stop,
+truck hold, map edit, all three layouts)
 that assert every pallet is delivered and no two forklifts ever share a square. Two tests run
 over a real MQTT broker and are skipped when none is running.
+
+`PYTHONPATH=. .venv/bin/python tools/soak.py 8` throws random orders and random surprises at every
+layout and reports any run that does not finish.
 
 ## Settings
 

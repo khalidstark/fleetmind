@@ -268,6 +268,8 @@ class Orchestrator:
 
     async def _n_report(self, run: Run) -> dict:
         s = self.s
+        if run.get("counted") and run["trigger"]["kind"] == "incident":
+            s.kpi["auto_resolved"] += run["counted"]
         if run.get("quiet"):
             return {}
         rep = self.reporter
@@ -295,8 +297,6 @@ class Orchestrator:
             elif kind == "raw":
                 etas.append(item[1])
         text = rep.compose(" ".join(run.get("headline", [])), facts, etas)
-        if run.get("counted") and run["trigger"]["kind"] == "incident":
-            s.kpi["auto_resolved"] += run["counted"]
         if text:
             kind = run.get("kind", "reply")
             s.log("reporter", "Reported to supervisor", text.split("\n")[0][:140], "info", run["run"])
@@ -490,6 +490,11 @@ class Orchestrator:
 
     def _do_help(self, i: dict, out: Run, run: int) -> None:
         out["post"].append(("raw", self.reporter.help()))
+
+    def _do_thanks(self, i: dict, out: Run, run: int) -> None:
+        open_ = len(self.s.open_tasks())
+        out["headline"].append("You're welcome. " + (f"{open_} pallet{'s' if open_ != 1 else ''} still to move; "
+                               "I'm watching the floor." if open_ else "Nothing is waiting; the fleet is parked."))
 
     def _do_unknown(self, i: dict, out: Run, run: int) -> None:
         q = i.get("question") or "I did not understand that. Could you rephrase it?"

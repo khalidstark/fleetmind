@@ -166,6 +166,21 @@ h2 {
 .lg.obst.known { border-style: solid; background: repeating-linear-gradient(45deg, var(--orange) 0 3px, var(--ink) 3px 6px); }
 .lg.route { height: 0; border: 0; border-top: 3px dashed var(--ink); border-radius: 0; width: 20px; }
 
+.uses {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(720px, 94%); max-height: 92%; overflow: auto;
+  background: var(--paper); border: 2px solid var(--ink); border-top: 9px solid var(--yellow); border-radius: 5px;
+  padding: 16px 20px 18px; box-shadow: 0 14px 40px rgba(28, 36, 48, .4);
+}
+.uses h3 { font: 700 28px/1.05 var(--display); margin: 0 0 4px; padding-right: 70px; }
+.uses p { margin: 0 0 10px; color: var(--ink-2); }
+.uses table { border-collapse: collapse; width: 100%; font-size: 14.5px; }
+.uses th, .uses td { text-align: left; vertical-align: top; padding: 6px 10px 6px 0; border-top: 1px solid var(--line); }
+.uses th { font: 600 18px/1.2 var(--display); white-space: nowrap; }
+.uses td:nth-child(2) { color: var(--ink-2); }
+#usesClose { position: absolute; right: 12px; top: 10px; }
+.loglink { display: inline-block; margin-top: 10px; font-size: 13px; color: var(--rack); font-weight: 600; }
+#micBtn.on { background: var(--orange); color: #fff; border-color: var(--orange); }
+
 /* ------------------------------------------------ loop strip */
 .loop { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, 1fr); flex: none; overflow: hidden; }
 .loop li { padding: 6px 12px 7px; border-left: 1.5px solid var(--ink); position: relative; transition: background .5s, color .5s; }

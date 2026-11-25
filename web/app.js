@@ -30,6 +30,7 @@ function onMessage(m) {
 }
 
 function onAck(m) {
+  if (m.for === "event" && m.kind === "urgent_order") return;
   if (m.for === "event" && m.ok === false) flashHint("Nothing to do that to right now. Give the forklifts a job first.");
   if (m.for === "event" && m.kind === "block_route" && m.ok) flashHint(`Obstacle dropped${m.aisle ? " in " + m.aisle : ""}. FleetMind has not been told.`);
   if (m.for === "edit" && m.ok === false) flashHint("That square cannot be changed.");
@@ -263,10 +264,34 @@ function robotEvent(kind, pred) {
   send({ type: "event", kind, robot: id });
 }
 $("evBlock").addEventListener("click", () => send({ type: "event", kind: "block_route" }));
+$("evUrgent").addEventListener("click", () => send({ type: "event", kind: "urgent_order" }));
+$("usesBtn").addEventListener("click", () => { $("uses").hidden = !$("uses").hidden; });
+$("usesClose").addEventListener("click", () => { $("uses").hidden = true; });
+
+// voice: the supervisor can speak instead of typing (browser speech recognition, where available)
+const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+if (Speech) {
+  const mic = $("micBtn"); mic.hidden = false;
+  let rec = null;
+  mic.addEventListener("click", () => {
+    if (rec) { rec.stop(); return; }
+    rec = new Speech(); rec.lang = "en-US"; rec.interimResults = true;
+    mic.classList.add("on"); mic.textContent = "Listening";
+    rec.onresult = (e) => {
+      const text = [...e.results].map((r) => r[0].transcript).join(" ");
+      $("chatInput").value = text;
+      if (e.results[e.results.length - 1].isFinal) { say(text); $("chatInput").value = ""; }
+    };
+    rec.onerror = (e) => flashHint(e.error === "not-allowed" ? "Microphone access was refused." : "Could not hear that. Try again.");
+    rec.onend = () => { rec = null; mic.classList.remove("on"); mic.textContent = "Speak"; };
+    rec.start();
+  });
+}
 $("evBreak").addEventListener("click", () => robotEvent("breakdown", (r) => !r.broken));
 $("evSilent").addEventListener("click", () => robotEvent("disconnect", (r) => !r.offline));
 $("evDrain").addEventListener("click", () => robotEvent("drain", (r) => r.battery > 25 && r.status !== "charging"));
 $("evClear").addEventListener("click", () => {
+  if (!st.snap) return;
   send({ type: "event", kind: "clear_obstacles" });
   for (const r of st.snap.world.robots) {
     if (r.broken) send({ type: "event", kind: "repair", robot: r.id });
@@ -323,7 +348,7 @@ function stopDemo() {
   st.demo = null; caption(0, ""); $("demoBtn").textContent = "Play guided demo";
 }
 async function runDemo() {
-  const me = { cancelled: false }; st.demo = me;
+  const me = { cancelled: false }; st.demo = me; $("uses").hidden = true;
   const alive = () => !me.cancelled;
   const pause = async (ms) => { await sleep(ms); return alive(); };
   $("demoBtn").textContent = "Stop demo";
@@ -367,7 +392,7 @@ async function runDemo() {
   if (!(await pause(5000))) return;
   send({ type: "event", kind: "block_route" });
   if (!(await pause(14000))) return;
-  if (alive()) stopDemo();
+  if (alive()) { stopDemo(); $("uses").hidden = false; }
 }
 $("demoBtn").addEventListener("click", () => (st.demo ? stopDemo() : runDemo()));
 

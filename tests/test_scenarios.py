@@ -46,11 +46,53 @@ def loaded(s, truck):
     ("stop all", {"action": "pause_all"}),
     ("hold truck 1", {"action": "hold", "truck": "Truck 1"}),
     ("cancel truck 2", {"action": "cancel", "truck": "Truck 2"}),
+    ("close aisle 2", {"action": "report_obstacle", "aisle": "Aisle 2"}),
+    ("unblock aisle 2", {"action": "clear_obstacle", "aisle": "Aisle 2"}),
+    ("urgent: 2 pallets from shelf J to truck 1",
+     {"action": "move", "pallets": 2, "shelf": "J", "truck": "Truck 1", "urgent": True}),
+    ("thanks", {"action": "thanks"}),
 ])
 def test_rule_parser(text, expect):
     got = parse_rules(text, CTX)
     assert len(got) == 1
     assert got[0] == expect
+
+
+def test_rule_parser_two_orders_in_one_sentence():
+    got = parse_rules("Move 3 pallets from shelf A to Truck 1 and 2 pallets from shelf B to Truck 2", CTX)
+    assert [(g["pallets"], g["shelf"], g["truck"]) for g in got] == [(3, "A", "Truck 1"), (2, "B", "Truck 2")]
+
+
+def test_fleet_stop_and_resume_and_truck_hold():
+    async def go():
+        s = sim()
+        await s.say("Move 4 pallets from shelf A to Truck 2")
+        await s.say("Move 3 pallets from shelf H to Truck 3")
+        await s.step(10)
+        await s.say("stop all")
+        await s.step(2)
+        before = [r.pos for r in s.world.robots.values()]
+        await s.step(8)
+        assert before == [r.pos for r in s.world.robots.values()], "nothing moves while stopped"
+        await s.say("resume all")
+        await s.say("hold Truck 2")
+        await run_until(s, lambda: loaded(s, "Truck 3") == 3)
+        assert loaded(s, "Truck 2") < 4
+        await s.say("resume Truck 2")
+        await run_until(s, lambda: loaded(s, "Truck 2") == 4)
+    asyncio.run(go())
+
+
+def test_urgent_order_jumps_the_queue():
+    async def go():
+        s = sim()
+        await s.say("Move 8 pallets from shelf A to Truck 2")
+        await s.step(20)
+        await s.say("Urgent: move 2 pallets from shelf J to Truck 1 right now")
+        await run_until(s, lambda: loaded(s, "Truck 1") == 2)
+        assert loaded(s, "Truck 2") < 8
+        await run_until(s, lambda: loaded(s, "Truck 2") == 8)
+    asyncio.run(go())
 
 
 def test_rule_parser_unknown_asks():

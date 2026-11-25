@@ -110,6 +110,14 @@ class Runtime:
             if text:
                 asyncio.get_running_loop().create_task(sim.fleet.handle_command(text))
             return {"ok": bool(text)}
+        if kind == "event" and msg.get("kind") == "urgent_order":
+            s = sim.fleet.s
+            trucks = sorted(s.trucks.values(), key=lambda t: (t.needed, t.id))
+            shelves = s.grid.shelf_names()
+            text = (f"Urgent: move 3 pallets from shelf {shelves[(s.tick * 7 + 3) % len(shelves)]} "
+                    f"to {trucks[0].id} right now")
+            asyncio.get_running_loop().create_task(sim.fleet.handle_command(text))
+            return {"ok": True, "text": text}
         if kind == "event":
             args = {k: v for k, v in msg.items() if k not in ("type", "kind")}
             return sim.event(msg.get("kind", ""), **args)
@@ -159,6 +167,15 @@ async def index():
 async def api_state():
     return JSONResponse({**runtime.sim.static_view(), **runtime.sim.snapshot(),
                          "chat": runtime.sim.fleet.s.chat[-30:], "timeline": runtime.sim.fleet.s.timeline[-60:]})
+
+
+@app.get("/api/log")
+async def api_log():
+    """Every decision, for audit: the agent timeline, the conversation and the last robot messages."""
+    s = runtime.sim.fleet.s
+    body = {"site": runtime.sim.layout["name"], "exported_at": s.now(), "kpi": s.snapshot()["kpi"],
+            "conversation": s.chat, "decisions": s.timeline, "last_messages": list(runtime.sim.messages)[-200:]}
+    return JSONResponse(body, headers={"Content-Disposition": 'attachment; filename="fleetmind-decision-log.json"'})
 
 
 @app.post("/api/action")

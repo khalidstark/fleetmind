@@ -1,0 +1,375 @@
+// Draws the warehouse. It makes no decisions: positions come from the World,
+// routes and known obstacles come from FleetMind.
+
+export const ROBOT_COLOURS = ["#F2B705", "#1FA3A3", "#E0589A", "#8B6CF6", "#F2762E", "#6DB33F", "#4E8FE0", "#B8860B"];
+const INK = "#1c2430", RACK = "#24508f", RACK_BEAM = "#e9792b", WOOD = "#c9a26b", WOOD_D = "#9a7848";
+const FLOOR = "#d3d0c8", FLOOR_AISLE = "#c8c5bc", WALL = "#3a4350", ORANGE = "#e4572e", GREEN = "#2e8b57";
+
+export class MapView {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext("2d");
+    this.layout = null;
+    this.grid = [];
+    this.snap = null;
+    this.anim = new Map();      // robot id -> {from, to, t0}
+    this.tickMs = 220;
+    this.hover = null;
+    this.selected = null;
+    this.tool = "select";
+    this.colours = {};
+    this.flash = [];            // [{cell, t0, colour}]
+    new ResizeObserver(() => this.resize()).observe(canvas.parentElement);
+    const loop = () => { this.draw(); requestAnimationFrame(loop); };
+    requestAnimationFrame(loop);
+  }
+
+  setLayout(init) {
+    this.layout = init;
+    this.grid = init.grid;
+    this.anim.clear();
+    this.colours = {};
+    this.selected = null;
+    this.pad = { l: 0.7, r: 0.7, t: 0.7, b: 0.7 };
+    this.docks = this.findDocks();
+    for (const d of this.docks) this.pad[d.side] = 3.3;
+    this.shelfLabels = this.findShelfLabels();
+    this.resize();
+  }
+
+  setGrid(grid) { this.grid = grid; this.shelfLabels = this.findShelfLabels(); }
+
+  update(snap, tickMs) {
+    this.tickMs = tickMs;
+    const now = performance.now();
+    snap.world.robots.forEach((r, i) => {
+      if (!this.colours[r.id]) this.colours[r.id] = ROBOT_COLOURS[i % ROBOT_COLOURS.length];
+      const a = this.anim.get(r.id);
+      const cur = a ? this.lerp(a, now) : r.pos;
+      const moved = !a || a.to[0] !== r.pos[0] || a.to[1] !== r.pos[1];
+      if (moved) this.anim.set(r.id, { from: cur, to: r.pos, t0: now, head: r.heading });
+      else a.head = r.heading;
+    });
+    this.snap = snap;
+  }
+
+  lerp(a, now) {
+    const k = Math.min(1, (now - a.t0) / Math.max(60, this.tickMs));
+    return [a.from[0] + (a.to[0] - a.from[0]) * k, a.from[1] + (a.to[1] - a.from[1]) * k];
+  }
+
+  // ------------------------------------------------------------ geometry
+  resize() {
+    const p = this.canvas.parentElement.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    this.canvas.width = Math.max(10, p.width * dpr);
+    this.canvas.height = Math.max(10, p.height * dpr);
+    this.dpr = dpr; this.W = p.width; this.H = p.height;
+    if (!this.layout) return;
+    const cols = this.layout.w + this.pad.l + this.pad.r, rows = this.layout.h + this.pad.t + this.pad.b;
+    this.cs = Math.min(this.W / cols, (this.H - 30) / rows);
+    this.ox = (this.W - cols * this.cs) / 2 + this.pad.l * this.cs;
+    this.oy = (this.H - 30 - rows * this.cs) / 2 + this.pad.t * this.cs;
+  }
+
+  cellAt(px, py) {
+    if (!this.layout) return null;
+    const x = Math.floor((px - this.ox) / this.cs), y = Math.floor((py - this.oy) / this.cs);
+    return x >= 0 && y >= 0 && x < this.layout.w && y < this.layout.h ? [x, y] : null;
+  }
+
+  robotAt(cell) {
+    if (!this.snap || !cell) return null;
+    return this.snap.world.robots.find(r => r.pos[0] === cell[0] && r.pos[1] === cell[1]) || null;
+  }
+
+  ch(x, y) { return (this.grid[y] || "")[x] || "#"; }
+
+  findDocks() {
+    const out = {}, { w, h } = this.layout;
+    this.grid.forEach((row, y) => [...row].forEach((c, x) => {
+      if (c >= "1" && c <= "9") {
+        const side = y === h - 1 ? "b" : y === 0 ? "t" : x === 0 ? "l" : "r";
+        (out[c] ||= { dock: c, side, cells: [] }).cells.push([x, y]);
+      }
+    }));
+    return Object.values(out).map(d => {
+      const t = this.layout.trucks.find(t => t.dock === d.dock);
+      return { ...d, id: t ? t.id : `Truck ${d.dock}` };
+    });
+  }
+
+  findShelfLabels() {
+    const box = {};
+    this.grid.forEach((row, y) => [...row].forEach((c, x) => {
+      if (c >= "A" && c <= "Z") {
+        const b = (box[c] ||= { x0: x, x1: x, y0: y, y1: y });
+        b.x0 = Math.min(b.x0, x); b.x1 = Math.max(b.x1, x); b.y0 = Math.min(b.y0, y); b.y1 = Math.max(b.y1, y);
+      }
+    }));
+    return box;
+  }
+
+  // ------------------------------------------------------------ drawing
+  draw() {
+    const c = this.ctx;
+    c.setTransform(this.dpr || 1, 0, 0, this.dpr || 1, 0, 0);
+    c.clearRect(0, 0, this.W, this.H);
+    if (!this.layout || !this.cs) return;
+    const cs = this.cs, now = performance.now();
+    c.save();
+    c.translate(this.ox, this.oy);
+    this.drawFloor(c, cs);
+    this.drawTrucks(c, cs);
+    if (this.snap) {
+      this.drawTaskSlots(c, cs);
+      this.drawRoutes(c, cs, now);
+      this.drawObstacles(c, cs, now);
+      this.drawRobots(c, cs, now);
+    }
+    this.drawHover(c, cs);
+    c.restore();
+  }
+
+  drawFloor(c, cs) {
+    const { w, h } = this.layout;
+    const aisle = new Set();
+    for (const a of this.layout.aisles) for (const [x, y] of a.cells) aisle.add(x + "," + y);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const ch = this.ch(x, y), px = x * cs, py = y * cs;
+      if (ch === "#") { c.fillStyle = WALL; c.fillRect(px, py, cs + 0.5, cs + 0.5); continue; }
+      c.fillStyle = aisle.has(x + "," + y) ? FLOOR_AISLE : FLOOR;
+      c.fillRect(px, py, cs + 0.5, cs + 0.5);
+      if (ch >= "A" && ch <= "Z") this.drawShelf(c, cs, x, y, ch);
+      else if (ch >= "1" && ch <= "9") { c.fillStyle = "#f4f2ec"; c.fillRect(px, py, cs + 0.5, cs + 0.5); }
+      else if (ch === "c") this.drawCharger(c, cs, px, py);
+    }
+    // floor grid
+    c.strokeStyle = "rgba(28,36,48,.07)"; c.lineWidth = 1; c.beginPath();
+    for (let x = 1; x < w; x++) { c.moveTo(x * cs, cs); c.lineTo(x * cs, (h - 1) * cs); }
+    for (let y = 1; y < h; y++) { c.moveTo(cs, y * cs); c.lineTo((w - 1) * cs, y * cs); }
+    c.stroke();
+    // shelf letters
+    c.textAlign = "center"; c.textBaseline = "middle";
+    for (const [ch, b] of Object.entries(this.shelfLabels)) {
+      const cx = (b.x0 + b.x1 + 1) / 2 * cs, cy = (b.y0 + b.y1 + 1) / 2 * cs;
+      const s = Math.min(cs * 1.25, 30);
+      c.font = `700 ${s}px "Barlow Condensed", sans-serif`;
+      c.fillStyle = "rgba(255,255,255,.95)";
+      c.strokeStyle = RACK; c.lineWidth = Math.max(3, s / 5); c.lineJoin = "round";
+      c.strokeText(ch, cx, cy + 1); c.fillText(ch, cx, cy + 1);
+    }
+    // aisle numbers, stencilled on the floor at the aisle mouth
+    c.font = `600 ${Math.max(9, cs * 0.5)}px "Barlow Condensed", sans-serif`;
+    c.fillStyle = "rgba(28,36,48,.42)";
+    for (const a of this.layout.aisles) {
+      const [x, y] = a.cells[0];
+      c.fillText(a.name.replace("Aisle ", ""), (x + 0.5) * cs, (y + 0.5) * cs);
+    }
+  }
+
+  drawShelf(c, cs, x, y, ch) {
+    const px = x * cs, py = y * cs, same = (dx, dy) => this.ch(x + dx, y + dy) === ch;
+    c.fillStyle = RACK; c.fillRect(px, py, cs + 0.5, cs + 0.5);
+    const m = cs * 0.16;
+    c.fillStyle = WOOD; c.fillRect(px + m, py + m, cs - 2 * m, cs - 2 * m);
+    c.strokeStyle = WOOD_D; c.lineWidth = 1; c.strokeRect(px + m + 0.5, py + m + 0.5, cs - 2 * m - 1, cs - 2 * m - 1);
+    c.fillStyle = RACK_BEAM;                       // orange beams on the open faces
+    const t = Math.max(1.5, cs * 0.07);
+    if (!same(0, -1)) c.fillRect(px, py, cs, t);
+    if (!same(0, 1)) c.fillRect(px, py + cs - t, cs, t);
+    if (!same(-1, 0)) c.fillRect(px, py, t, cs);
+    if (!same(1, 0)) c.fillRect(px + cs - t, py, t, cs);
+  }
+
+  drawCharger(c, cs, px, py) {
+    c.fillStyle = "#9bd3b1"; c.fillRect(px + 1, py + 1, cs - 2, cs - 2);
+    c.strokeStyle = GREEN; c.lineWidth = 1.5; c.strokeRect(px + 1.5, py + 1.5, cs - 3, cs - 3);
+    c.fillStyle = "#14532d"; c.beginPath();
+    const u = cs / 10, x = px + cs / 2, y = py + cs / 2;
+    c.moveTo(x + u, y - 3 * u); c.lineTo(x - 2 * u, y + 0.5 * u); c.lineTo(x - 0.2 * u, y + 0.5 * u);
+    c.lineTo(x - u, y + 3 * u); c.lineTo(x + 2 * u, y - 0.5 * u); c.lineTo(x + 0.2 * u, y - 0.5 * u);
+    c.closePath(); c.fill();
+  }
+
+  drawTrucks(c, cs) {
+    const trucks = this.snap ? this.snap.fleet.trucks : [];
+    for (const d of this.docks) {
+      const xs = d.cells.map(p => p[0]), ys = d.cells.map(p => p[1]);
+      const x0 = Math.min(...xs), x1 = Math.max(...xs) + 1, y0 = Math.min(...ys), y1 = Math.max(...ys) + 1;
+      const L = 2.75;
+      let r;
+      if (d.side === "b") r = [x0, y1, x1 - x0, L];
+      else if (d.side === "t") r = [x0, y0 - L, x1 - x0, L];
+      else if (d.side === "l") r = [x0 - L, y0, L, y1 - y0];
+      else r = [x1, y0, L, y1 - y0];
+      const [rx, ry, rw, rh] = r.map(v => v * cs);
+      const t = trucks.find(t => t.id === d.id) || {};
+      const active = t.needed > 0, done = active && t.loaded >= t.needed;
+      c.fillStyle = "#fbfaf7"; c.strokeStyle = INK; c.lineWidth = 2;
+      this.rr(c, rx + 2, ry + 2, rw - 4, rh - 4, 4); c.fill(); c.stroke();
+      if (t.hold || t.late) { c.fillStyle = "rgba(228,87,46,.13)"; this.rr(c, rx + 2, ry + 2, rw - 4, rh - 4, 4); c.fill(); }
+      if (done) { c.fillStyle = "rgba(46,139,87,.18)"; this.rr(c, rx + 2, ry + 2, rw - 4, rh - 4, 4); c.fill(); }
+      // pallets inside the trailer
+      const vertical = d.side === "b" || d.side === "t";
+      const n = t.needed || 0, per = vertical ? Math.max(2, Math.round(rw / cs) * 2) : Math.max(2, Math.round(rh / cs) * 2);
+      const ps = Math.min(cs * 0.36, (vertical ? rw : rh) / per - 2);
+      const labelH = Math.min(17, cs * 0.75);
+      for (let i = 0; i < Math.min(n, per * 4); i++) {
+        const a = i % per, b = Math.floor(i / per);
+        let px, py;
+        if (vertical) {
+          px = rx + 6 + a * (ps + 2);
+          py = d.side === "b" ? ry + 6 + b * (ps + 2) : ry + rh - 6 - ps - b * (ps + 2);
+        } else {
+          py = ry + 6 + a * (ps + 2);
+          px = d.side === "r" ? rx + 6 + b * (ps + 2) : rx + rw - 6 - ps - b * (ps + 2);
+        }
+        c.fillStyle = i < t.loaded ? WOOD : "#fff";
+        c.strokeStyle = i < t.loaded ? WOOD_D : "rgba(28,36,48,.3)"; c.lineWidth = 1;
+        c.fillRect(px, py, ps, ps); c.strokeRect(px + 0.5, py + 0.5, ps - 1, ps - 1);
+      }
+      // label
+      c.fillStyle = INK; c.textAlign = "center"; c.textBaseline = "middle";
+      c.font = `700 ${Math.min(17, cs * 0.72)}px "Barlow Condensed", sans-serif`;
+      const label = active ? `${d.id}  ${t.loaded}/${t.needed}` : d.id;
+      let lx = rx + rw / 2, ly;
+      if (vertical) ly = d.side === "b" ? ry + rh - labelH / 2 - 5 : ry + labelH / 2 + 5;
+      else ly = ry + rh - labelH / 2 - 4;
+      if (!vertical) { c.font = `700 ${Math.min(15, cs * 0.6)}px "Barlow Condensed", sans-serif`; }
+      c.fillText(label, lx, ly, rw - 8);
+    }
+  }
+
+  drawTaskSlots(c, cs) {
+    const seen = new Set();
+    for (const t of this.snap.fleet.tasks) {
+      if (t.status === "picked") continue;
+      const k = t.slot.join(","); if (seen.has(k)) continue; seen.add(k);
+      const col = t.robot ? this.colours[t.robot] : "#fff";
+      c.strokeStyle = col; c.lineWidth = Math.max(2, cs * 0.11);
+      c.strokeRect(t.slot[0] * cs + 2, t.slot[1] * cs + 2, cs - 4, cs - 4);
+    }
+  }
+
+  drawRoutes(c, cs, now) {
+    c.lineCap = "round"; c.lineJoin = "round";
+    for (const r of this.snap.fleet.robots) {
+      if (!r.route || r.route.length < 2 || !r.online) continue;
+      const a = this.anim.get(r.id); if (!a) continue;
+      const p = this.lerp(a, now), col = this.colours[r.id];
+      const sel = this.selected === r.id, dim = this.selected && !sel;
+      // skip route cells the robot has already passed
+      let start = 0;
+      for (let i = 0; i < Math.min(3, r.route.length); i++)
+        if (r.route[i][0] === a.to[0] && r.route[i][1] === a.to[1]) start = i;
+      c.beginPath(); c.moveTo((p[0] + 0.5) * cs, (p[1] + 0.5) * cs);
+      for (let i = start; i < r.route.length; i++) c.lineTo((r.route[i][0] + 0.5) * cs, (r.route[i][1] + 0.5) * cs);
+      c.globalAlpha = dim ? 0.18 : 1;
+      c.strokeStyle = INK; c.lineWidth = Math.max(3, cs * 0.2) + 2; c.setLineDash([]); c.globalAlpha *= 0.28; c.stroke();
+      c.globalAlpha = dim ? 0.2 : 0.95;
+      c.strokeStyle = col; c.lineWidth = Math.max(2.5, cs * (sel ? 0.22 : 0.16));
+      c.setLineDash([cs * 0.32, cs * 0.3]); c.lineDashOffset = -(now / 55) % (cs * 0.62); c.stroke();
+      c.setLineDash([]);
+      const end = r.route[r.route.length - 1];
+      c.fillStyle = col; c.strokeStyle = INK; c.lineWidth = 1.5;
+      c.beginPath(); c.arc((end[0] + 0.5) * cs, (end[1] + 0.5) * cs, cs * 0.17, 0, 7); c.fill(); c.stroke();
+      c.globalAlpha = 1;
+    }
+  }
+
+  drawObstacles(c, cs, now) {
+    const known = new Set(this.snap.fleet.known_obstacles.map(p => p.join(",")));
+    const real = new Set(this.snap.world.obstacles.map(p => p.join(",")));
+    const all = new Set([...known, ...real]);
+    for (const k of all) {
+      const [x, y] = k.split(",").map(Number), px = x * cs, py = y * cs;
+      const isReal = real.has(k), isKnown = known.has(k);
+      c.save();
+      c.beginPath(); c.rect(px + 1.5, py + 1.5, cs - 3, cs - 3); c.clip();
+      c.fillStyle = isReal ? "#fff" : "rgba(255,255,255,.4)"; c.fillRect(px, py, cs, cs);
+      c.strokeStyle = isReal ? ORANGE : "rgba(228,87,46,.55)"; c.lineWidth = cs * 0.17;
+      for (let i = -cs; i < cs * 2; i += cs * 0.4) { c.beginPath(); c.moveTo(px + i, py + cs); c.lineTo(px + i + cs, py); c.stroke(); }
+      c.restore();
+      c.lineWidth = 2;
+      if (isKnown) { c.strokeStyle = INK; c.setLineDash([]); }
+      else { c.strokeStyle = ORANGE; c.setLineDash([4, 3]); c.lineDashOffset = now / 60; }
+      c.strokeRect(px + 1.5, py + 1.5, cs - 3, cs - 3); c.setLineDash([]);
+      if (isReal && !isKnown) {       // pulse: nobody has told FleetMind yet
+        const k2 = (now % 1400) / 1400;
+        c.strokeStyle = `rgba(228,87,46,${0.7 * (1 - k2)})`; c.lineWidth = 2;
+        c.beginPath(); c.arc(px + cs / 2, py + cs / 2, cs * (0.5 + k2 * 0.9), 0, 7); c.stroke();
+      }
+    }
+  }
+
+  drawRobots(c, cs, now) {
+    const fleet = Object.fromEntries(this.snap.fleet.robots.map(r => [r.id, r]));
+    for (const r of this.snap.world.robots) {
+      const a = this.anim.get(r.id); if (!a) continue;
+      const p = this.lerp(a, now), cx = (p[0] + 0.5) * cs, cy = (p[1] + 0.5) * cs;
+      const col = this.colours[r.id], f = fleet[r.id] || {};
+      const ang = Math.atan2(a.head[1], a.head[0]);
+      const sel = this.selected === r.id;
+      c.save(); c.translate(cx, cy);
+      if (sel) { c.strokeStyle = INK; c.lineWidth = 2; c.setLineDash([5, 4]); c.lineDashOffset = -now / 50;
+        c.beginPath(); c.arc(0, 0, cs * 0.78, 0, 7); c.stroke(); c.setLineDash([]); }
+      c.rotate(ang);
+      const b = cs * 0.4;
+      // forks and carried pallet
+      c.fillStyle = "#4b5563"; c.fillRect(b * 0.5, -b * 0.62, b * 1.05, b * 0.22); c.fillRect(b * 0.5, b * 0.4, b * 1.05, b * 0.22);
+      if (r.load) {
+        c.fillStyle = WOOD; c.strokeStyle = WOOD_D; c.lineWidth = 1.2;
+        c.fillRect(b * 0.72, -b * 0.82, b * 0.95, b * 1.64); c.strokeRect(b * 0.72, -b * 0.82, b * 0.95, b * 1.64);
+        c.beginPath(); c.moveTo(b * 0.72, 0); c.lineTo(b * 1.67, 0); c.stroke();
+      }
+      // body
+      const off = r.offline, bad = r.broken;
+      c.fillStyle = off ? "#9aa1ab" : col; c.strokeStyle = INK; c.lineWidth = Math.max(1.6, cs * 0.07);
+      this.rr(c, -b * 1.15, -b * 0.9, b * 1.85, b * 1.8, b * 0.32); c.fill(); c.stroke();
+      c.fillStyle = INK; c.fillRect(b * 0.46, -b * 0.72, b * 0.2, b * 1.44); // mast
+      c.restore();
+      // letter
+      c.fillStyle = INK; c.textAlign = "center"; c.textBaseline = "middle";
+      c.font = `700 ${Math.max(10, cs * 0.52)}px "Barlow Condensed", sans-serif`;
+      const lx = cx - Math.cos(ang) * b * 0.36, ly = cy - Math.sin(ang) * b * 0.36;
+      c.fillText(r.name.split(" ").pop(), lx, ly + 1);
+      // status marks
+      if (bad) this.mark(c, cx, cy, cs, ORANGE, "!", now, true);
+      else if (off) this.mark(c, cx, cy, cs, "#6b7280", "?", now, true);
+      else if (r.status === "charging") this.mark(c, cx, cy, cs, GREEN, "+", now, false);
+      else if (r.status === "blocked") this.mark(c, cx, cy, cs, ORANGE, "", now, true);
+      else if (r.paused) this.mark(c, cx, cy, cs, "#6b7280", "II", now, false);
+      if (r.battery < 25 && !bad && !off) {
+        c.fillStyle = ORANGE; c.fillRect(cx - cs * 0.3, cy + cs * 0.44, cs * 0.6 * Math.max(0.08, r.battery / 100), cs * 0.09);
+        c.strokeStyle = INK; c.lineWidth = 1; c.strokeRect(cx - cs * 0.3, cy + cs * 0.44, cs * 0.6, cs * 0.09);
+      }
+    }
+  }
+
+  mark(c, cx, cy, cs, col, text, now, pulse) {
+    if (pulse) {
+      const k = (now % 1100) / 1100;
+      c.strokeStyle = col; c.globalAlpha = 1 - k; c.lineWidth = 2.5;
+      c.beginPath(); c.arc(cx, cy, cs * (0.5 + k * 0.5), 0, 7); c.stroke(); c.globalAlpha = 1;
+    }
+    if (!text) return;
+    const r = Math.max(6, cs * 0.26), x = cx + cs * 0.36, y = cy - cs * 0.36;
+    c.fillStyle = col; c.strokeStyle = "#fff"; c.lineWidth = 1.5;
+    c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); c.stroke();
+    c.fillStyle = "#fff"; c.font = `700 ${r * 1.45}px "Barlow Condensed", sans-serif`;
+    c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(text, x, y + 1);
+  }
+
+  drawHover(c, cs) {
+    if (!this.hover) return;
+    const [x, y] = this.hover;
+    const colour = { obstacle: ORANGE, shelf: RACK, aisle: "#fff", select: INK }[this.tool];
+    c.strokeStyle = colour; c.lineWidth = 2.5; c.strokeRect(x * cs + 1.5, y * cs + 1.5, cs - 3, cs - 3);
+  }
+
+  rr(c, x, y, w, h, r) {
+    c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r);
+    c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath();
+  }
+}

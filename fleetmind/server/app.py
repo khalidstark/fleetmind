@@ -1,0 +1,189 @@
+"""Web server: runs the simulation in real time and streams it to the control-room page.
+
+The page is a pure viewer plus a remote control: it draws what the World says, shows what
+FleetMind thinks, and forwards the supervisor's chat and the demo "surprise" buttons.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import time
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+
+from ..layout import list_layouts
+from ..simulation import Simulation
+
+WEB = Path(__file__).resolve().parent.parent.parent / "web"
+BASE_TICK = 0.22  # seconds per simulation step at 1x
+
+
+class Runtime:
+    def __init__(self):
+        self.sim: Simulation | None = None
+        self.clients: dict[WebSocket, dict] = {}
+        self.running = True
+        self.speed = 1.0
+        self.generation = 0
+        self._dirty = True
+        self._next = time.monotonic()
+        self.start(os.environ.get("FLEETMIND_LAYOUT", "crossdock"))
+
+    def start(self, layout_id: str) -> None:
+        if self.sim:
+            self.sim.close()
+        self.generation += 1
+        self.sim = Simulation(layout_id, prefer_mqtt=os.environ.get("FLEETMIND_BUS", "auto") != "memory",
+                              seed=7 + self.generation)
+        self.running = True
+        self._next = time.monotonic() + 0.5
+        for cur in self.clients.values():
+            cur.update(timeline=0, chat=0, msg=0, init=False)
+        s = self.sim.fleet.s
+        s.log("orchestrator", "FleetMind online", f"{self.sim.layout['name']}: {len(s.robots)} forklifts, "
+              f"{len(s.trucks)} trucks. Bus: {self.sim.bus_label}. Language: {self.sim.fleet.command.label}", "good")
+
+    async def loop(self) -> None:
+        last_send = 0.0
+        while True:
+            try:
+                now = time.monotonic()
+                if self.running and now >= self._next:
+                    self.sim.world.step()
+                    self._next = max(self._next + BASE_TICK / self.speed, now)
+                    self._dirty = True
+                n = self.sim.pump()
+                n += await self.sim.fleet.drain()
+                if n:
+                    self.sim.pump()
+                    self._dirty = True
+                if self._dirty and (now - last_send) > 0.03:
+                    await self.broadcast()
+                    self._dirty, last_send = False, now
+            except Exception as e:  # keep the demo alive whatever happens
+                print("runtime error:", repr(e))
+            await asyncio.sleep(0.012)
+
+    def payload_for(self, cur: dict) -> dict:
+        sim = self.sim
+        s = sim.fleet.s
+        out = {"type": "state", "running": self.running, "speed": self.speed, "tick_ms": BASE_TICK * 1000 / self.speed,
+               **sim.snapshot()}
+        if not cur.get("init"):
+            out["init"] = {**sim.static_view(), "layouts": list_layouts(), "generation": self.generation}
+            cur["init"] = True
+        if cur.get("grid_version") != sim.world.grid.version:
+            out["grid"] = sim.world.grid.grid_strings()
+            cur["grid_version"] = sim.world.grid.version
+        out["timeline"] = s.timeline[cur["timeline"]:]
+        out["chat"] = s.chat[cur["chat"]:]
+        cur["timeline"], cur["chat"] = len(s.timeline), len(s.chat)
+        msgs = [m for m in sim.messages if m["id"] > cur["msg"]]
+        if msgs:
+            cur["msg"] = msgs[-1]["id"]
+        out["messages"] = msgs[-60:]
+        out["bus_count"] = sim._msg_seq
+        return out
+
+    async def broadcast(self) -> None:
+        dead = []
+        for ws, cur in list(self.clients.items()):
+            try:
+                await ws.send_text(json.dumps(self.payload_for(cur)))
+            except Exception:
+                dead.append(ws)
+        for ws in dead:
+            self.clients.pop(ws, None)
+
+    def act(self, msg: dict) -> dict:
+        """One entry point for everything the page (or curl) can ask for."""
+        kind = msg.get("type")
+        sim = self.sim
+        self._dirty = True
+        if kind == "command":
+            text = str(msg.get("text", "")).strip()[:400]
+            if text:
+                asyncio.get_running_loop().create_task(sim.fleet.handle_command(text))
+            return {"ok": bool(text)}
+        if kind == "event":
+            args = {k: v for k, v in msg.items() if k not in ("type", "kind")}
+            return sim.event(msg.get("kind", ""), **args)
+        if kind == "edit":
+            return sim.edit(msg["cell"], msg.get("kind", "shelf"))
+        if kind == "control":
+            a = msg.get("action")
+            if a == "pause":
+                self.running = False
+            elif a == "resume":
+                self.running, self._next = True, time.monotonic()
+            elif a == "speed":
+                self.speed = min(8.0, max(0.25, float(msg.get("value", 1))))
+                self._next = time.monotonic()
+            elif a == "step":
+                sim.world.step()
+            elif a in ("layout", "reset"):
+                self.start(msg.get("value") if a == "layout" else sim.layout_id)
+            else:
+                return {"ok": False}
+            return {"ok": True}
+        return {"ok": False, "error": "unknown action"}
+
+
+runtime: Runtime | None = None
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    global runtime
+    runtime = Runtime()
+    task = asyncio.create_task(runtime.loop())
+    yield
+    task.cancel()
+    runtime.sim.close()
+
+
+app = FastAPI(title="FleetMind", lifespan=lifespan)
+
+
+@app.get("/")
+async def index():
+    return FileResponse(WEB / "index.html", headers={"Cache-Control": "no-store"})
+
+
+@app.get("/api/state")
+async def api_state():
+    return JSONResponse({**runtime.sim.static_view(), **runtime.sim.snapshot(),
+                         "chat": runtime.sim.fleet.s.chat[-30:], "timeline": runtime.sim.fleet.s.timeline[-60:]})
+
+
+@app.post("/api/action")
+async def api_action(msg: dict):
+    return JSONResponse(runtime.act(msg))
+
+
+@app.websocket("/ws")
+async def ws_endpoint(ws: WebSocket):
+    await ws.accept()
+    runtime.clients[ws] = {"timeline": 0, "chat": 0, "msg": 0, "init": False}
+    runtime._dirty = True
+    try:
+        while True:
+            msg = json.loads(await ws.receive_text())
+            try:
+                res = runtime.act(msg)
+            except Exception as e:
+                res = {"ok": False, "error": repr(e)}
+            await ws.send_text(json.dumps({"type": "ack", "for": msg.get("type"), "kind": msg.get("kind"),
+                                           "req": msg.get("req"), **res}))
+    except WebSocketDisconnect:
+        pass
+    finally:
+        runtime.clients.pop(ws, None)
+
+
+app.mount("/", StaticFiles(directory=WEB), name="web")

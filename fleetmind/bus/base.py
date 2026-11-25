@@ -107,6 +107,7 @@ class MqttBus(MessageBus):
         import paho.mqtt.client as mqtt
 
         self.host, self.port = host, port
+        self._roots: set[str] = set()
         self._connected = threading.Event()
         self._client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=client_id, clean_session=True)
         self._client.on_connect = self._on_connect
@@ -118,8 +119,8 @@ class MqttBus(MessageBus):
             raise ConnectionError(f"MQTT broker at {host}:{port} did not accept the connection")
 
     def _on_connect(self, client, userdata, flags, reason_code, properties=None):
-        for pattern, _ in self._subs:
-            client.subscribe(pattern, qos=0)
+        for root in self._roots:
+            client.subscribe(root, qos=0)
         self._connected.set()
 
     def _on_message(self, client, userdata, msg):
@@ -129,7 +130,12 @@ class MqttBus(MessageBus):
             pass
 
     def _on_subscribe(self, pattern: str) -> None:
-        self._client.subscribe(pattern, qos=0)
+        # One broker subscription per namespace; handlers are matched locally. Overlapping broker
+        # subscriptions would make the broker deliver the same message more than once.
+        root = pattern.split("/")[0] + "/#"
+        if root not in self._roots:
+            self._roots.add(root)
+            self._client.subscribe(root, qos=0)
 
     def publish(self, topic: str, payload: dict) -> None:
         self.published += 1

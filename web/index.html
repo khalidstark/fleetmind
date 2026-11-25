@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FleetMind control room</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23F2B705'/%3E%3Cpath d='M8 22V10h6v12M14 16h5l3 3v3h-8M22 9v13' fill='none' stroke='%231C2430' stroke-width='2.6'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="bar">
+  <div class="brand">
+    <svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true">
+      <rect x="1" y="1" width="30" height="30" rx="5" fill="#F2B705"/>
+      <path d="M8 22V10h6v12M14 16h5l3 3v3h-8M22 9v13M22 22h4" fill="none" stroke="#1C2430" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+    <div>
+      <div class="brand-name">FleetMind</div>
+      <div class="brand-sub" id="siteDesc">Connecting…</div>
+    </div>
+  </div>
+
+  <label class="field">
+    <span>Warehouse</span>
+    <select id="layoutSel" aria-label="Warehouse layout"></select>
+  </label>
+
+  <div class="clock" title="Warehouse time (one step = 10 seconds)">
+    <span id="clock">--:--</span>
+  </div>
+
+  <div class="seg" role="group" aria-label="Simulation speed">
+    <button id="pauseBtn" class="icon" title="Pause or resume the simulation">Pause</button>
+    <button data-speed="1" class="speed on">1×</button>
+    <button data-speed="2" class="speed">2×</button>
+    <button data-speed="4" class="speed">4×</button>
+  </div>
+  <button id="resetBtn" class="ghost" title="Restart this warehouse from the beginning">Restart</button>
+
+  <div class="spacer"></div>
+  <div class="badge" id="busBadge" title="How robots and FleetMind exchange messages">bus</div>
+  <div class="badge" id="llmBadge" title="What turns your sentences into structured commands">language</div>
+  <button id="demoBtn" class="primary">Play guided demo</button>
+</header>
+
+<main class="grid">
+  <aside class="left">
+    <section>
+      <h2>Dock board</h2>
+      <div id="trucks" class="trucks"></div>
+    </section>
+    <section>
+      <h2>Forklifts</h2>
+      <div id="fleet" class="fleet"></div>
+    </section>
+    <section>
+      <h2>This shift</h2>
+      <div id="kpis" class="kpis"></div>
+    </section>
+  </aside>
+
+  <section class="centre">
+    <div class="toolbar">
+      <div class="tools" role="group" aria-label="What a click on the map does">
+        <span class="tools-label">Click on the map to</span>
+        <button class="tool on" data-tool="select" title="Select a forklift">Select</button>
+        <button class="tool" data-tool="obstacle" title="Drop or remove an obstacle. FleetMind is not told: a forklift has to find it.">Drop obstacle</button>
+        <button class="tool" data-tool="shelf" title="Permanent map edit: add a shelf square">Add shelf</button>
+        <button class="tool" data-tool="aisle" title="Permanent map edit: remove a shelf square">Remove shelf</button>
+      </div>
+      <div class="spacer"></div>
+      <div class="surprises" role="group" aria-label="Surprise events">
+        <button id="evBlock" title="Put an obstacle in an aisle a forklift is about to use">Block an aisle</button>
+        <button id="evBreak" title="Break down the selected forklift (or a busy one)">Break a forklift</button>
+        <button id="evSilent" title="Cut the radio link of the selected forklift (or a busy one)">Cut a connection</button>
+        <button id="evDrain" title="Drain the battery of the selected forklift (or a busy one)">Drain a battery</button>
+        <button id="evClear" class="ghost" title="Remove all obstacles and repair everything">Fix everything</button>
+      </div>
+    </div>
+
+    <div class="mapwrap" id="mapwrap">
+      <canvas id="map" tabindex="0" aria-label="Live warehouse map"></canvas>
+      <div id="caption" class="caption" hidden></div>
+      <div id="hint" class="hint"></div>
+      <div class="legend">
+        <span><i class="lg shelf"></i>Shelf</span>
+        <span><i class="lg dock"></i>Truck door</span>
+        <span><i class="lg charger"></i>Charger</span>
+        <span><i class="lg obst"></i>Obstacle, not yet found</span>
+        <span><i class="lg obst known"></i>Obstacle on FleetMind's map</span>
+        <span><i class="lg route"></i>Planned route</span>
+      </div>
+    </div>
+
+    <ol class="loop" id="loop" aria-label="The agent loop">
+      <li data-step="understand"><b>Understand</b><span>Command Agent</span></li>
+      <li data-step="plan"><b>Plan</b><span>Planner + OR-Tools</span></li>
+      <li data-step="act"><b>Act</b><span>Orders over MQTT</span></li>
+      <li data-step="watch"><b>Watch</b><span>Monitor Agent</span></li>
+      <li data-step="replan"><b>Re-plan</b><span>Orchestrator</span></li>
+    </ol>
+  </section>
+
+  <aside class="right">
+    <section class="chat">
+      <h2>Supervisor chat</h2>
+      <div id="chatLog" class="chatlog" aria-live="polite"></div>
+      <div id="chips" class="chips"></div>
+      <form id="chatForm" class="chatform" autocomplete="off">
+        <input id="chatInput" type="text" placeholder="Tell the fleet what to do, in plain words" aria-label="Message to FleetMind">
+        <button class="primary" type="submit">Send</button>
+      </form>
+    </section>
+    <section class="feed">
+      <div class="tabs" role="tablist">
+        <button class="tab on" data-tab="activity" role="tab">Agent activity</button>
+        <button class="tab" data-tab="bus" role="tab">Robot messages <span id="busCount" class="count">0</span></button>
+        <label class="check" id="routineWrap"><input type="checkbox" id="showRoutine"> routine routes</label>
+        <label class="check" id="stateWrap" hidden><input type="checkbox" id="showState"> position reports</label>
+      </div>
+      <div id="activity" class="activity"></div>
+      <div id="bus" class="bus" hidden></div>
+    </section>
+  </aside>
+</main>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

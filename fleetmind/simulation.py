@@ -120,12 +120,15 @@ class Simulation:
         best = None
         for r in s.robots.values():
             cells = r.remaining_cells()
-            for k, c in enumerate(cells[3:], start=3):
-                if s.aisle_of(c) and w.static_free(c) and w.robot_at(c) is None and c not in s.known_obstacles:
-                    is_goal = k in r.order_actions or k == len(cells) - 1
-                    if not is_goal and (best is None or k < best[0]):
-                        best = (k, c)
-                    break
+            goals = {cells[k] for k in r.order_actions if k < len(cells)} | ({cells[-1]} if cells else set())
+            for k, c in enumerate(cells[2:-1], start=2):
+                if c in goals or not w.static_free(c) or w.robot_at(c) or c in s.known_obstacles:
+                    continue
+                if any(abs(c[0] - g[0]) + abs(c[1] - g[1]) <= 1 for g in goals):
+                    continue
+                score = (0 if s.aisle_of(c) else 1, k)
+                if best is None or score < best[0]:
+                    best = (score, c)
         return best[1] if best else None
 
     def edit(self, cell, kind: str) -> dict:

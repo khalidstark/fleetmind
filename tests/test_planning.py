@@ -59,4 +59,5 @@ def test_assignment_respects_allowed_vehicles():
     vehicles = [Vehicle("A", (20, 2)), Vehicle("B", (20, 6)), Vehicle("C", (22, 9))]
     work = [Work(f"t{i}", (1, 3), (3, 13), allowed={"A"}) for i in range(3)]
     res = solve(vehicles, work, nav.dist, time_limit_ms=80)
+    assert res.solver == "OR-Tools", res.note
     assert len(res.routes["A"]) == 3 and not res.routes["B"] and not res.routes["C"]

@@ -35,7 +35,8 @@ class Assignment:
     routes: dict[str, list[str]] = field(default_factory=dict)
     finish: dict[str, int] = field(default_factory=dict)  # task id -> ticks from now
     unassigned: list[str] = field(default_factory=list)
-    solver: str = "ortools"
+    solver: str = "OR-Tools"
+    note: str = ""
     cost: int = 0
 
 
@@ -61,7 +62,10 @@ def solve(vehicles: list[Vehicle], work: list[Work], dist: Callable[[Cell, Cell]
         return out
     try:
         return _solve_ortools(vehicles, work, service, d, time_limit_ms, out)
-    except Exception:
+    except Exception as e:
+        out.routes = {v.id: [] for v in vehicles}
+        out.finish = {}
+        out.note = f"OR-Tools unavailable ({type(e).__name__}: {e}); used the greedy fallback"
         return _solve_greedy(vehicles, work, service, d, out)
 
 
@@ -97,7 +101,7 @@ def _solve_ortools(vehicles, work, service, d, time_limit_ms, out: Assignment) -
         if w.allowed is not None:
             allowed = [v for v, vid in enumerate(ids) if vid in w.allowed]
             if allowed:
-                routing.SetAllowedVehiclesForIndex(allowed, index)
+                routing.VehicleVar(index).SetValues([-1] + allowed)  # -1 = left for later
 
     params = pywrapcp.DefaultRoutingSearchParameters()
     params.first_solution_strategy = routing_enums_pb2.FirstSolutionStrategy.PARALLEL_CHEAPEST_INSERTION

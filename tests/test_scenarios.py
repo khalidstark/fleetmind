@@ -179,6 +179,7 @@ def test_other_layouts_work_unchanged(layout):
         need = sum(t.needed for t in s.fleet.s.trucks.values())
         assert need > 0
         await run_until(s, lambda: s.fleet.s.kpi["delivered"] == need, limit=1500)
+        assert not [e for e in s.fleet.s.timeline if e["title"] == "Solver fallback"], "OR-Tools must do the planning"
     asyncio.run(go())
 
 

@@ -35,6 +35,8 @@ class ReporterAgent:
 
     def eta_lines(self, only: str | None = None) -> list[str]:
         trucks = [t for t in self.s.trucks_by_priority() if t.needed and (only is None or t.id == only)]
+        if only is None and any(t.remaining for t in trucks):
+            trucks = [t for t in trucks if t.remaining]
         return [self.truck_line(t) for t in trucks]
 
     def robot_line(self, r: RobotView) -> str:

@@ -244,9 +244,15 @@ class Orchestrator:
         if not run.get("quiet"):
             s.kpi["replans"] += 1
             routes = "; ".join(f"{s.robots[rid].short}: {len(q)}" for rid, q in plan["routes"].items()) or "none"
-            s.log("planner", f"Plan solved with {plan['solver']} in {plan['ms']} ms",
-                  f"{plan['tasks']} pallets over {plan['vehicles']} forklifts. Queue sizes: {routes}",
-                  "action", run["run"])
+            if plan["note"]:
+                s.log("planner", "Solver fallback", plan["note"], "warn", run["run"])
+            if plan["tasks"]:
+                s.log("planner", f"Plan solved with {plan['solver']} in {plan['ms']} ms",
+                      f"{plan['tasks']} pallets over {plan['vehicles']} forklifts. Queue sizes: {routes}",
+                      "action", run["run"])
+            else:
+                s.log("planner", "Plan checked", "No unassigned pallets; forklifts keep their current jobs",
+                      "action", run["run"])
         return {"plan": plan}
 
     async def _n_act(self, run: Run) -> dict:
@@ -618,8 +624,9 @@ class Orchestrator:
             s.log("monitor", f"{r.name} broke down", f"{inc.get('error')} at {s.place(r.pos)}", "alert", run)
             s.log("orchestrator", "Monitor -> Planner", f"{n} pallet(s) released for reassignment", "action", run)
             out["headline"].append(f"{r.name} has broken down ({inc.get('error')}) at {s.place(r.pos)}. "
-                                   f"I gave its {n} pallet{'s' if n != 1 else ''} to the other forklifts "
-                                   "and they route around it.")
+                                   + (f"I gave its {n} pallet{'s' if n != 1 else ''} to the other forklifts and "
+                                      "they route around it." if n or carried else
+                                      "It had no pallets queued; the others route around it."))
             out["post"].append(("eta", None))
             out.update(replan=True, commit=True)
         elif kind == "offline":
@@ -631,8 +638,9 @@ class Orchestrator:
                   f"(last seen at {s.place(r.pos)})", "alert", run)
             s.log("orchestrator", "Monitor -> Planner", f"tasks paused, {n} reassigned", "action", run)
             out["headline"].append(f"{r.name} has gone silent (no report for {inc['silent_for'] * 10} s, last seen at "
-                                   f"{s.place(r.pos)}). I paused its tasks, reassigned {n} pallet"
-                                   f"{'s' if n != 1 else ''} and keep the others clear of it. Please check it.")
+                                   f"{s.place(r.pos)}). I paused its tasks"
+                                   + (f", reassigned {n} pallet{'s' if n != 1 else ''}" if n else "")
+                                   + " and keep the others clear of it. Please check it.")
             out["post"].append(("eta", None))
             out.update(replan=True, commit=True)
         elif kind in ("online", "recovered"):
@@ -649,8 +657,8 @@ class Orchestrator:
             s.log("monitor", f"{r.name} battery low", f"{round(inc['battery'])}%", "warn", run)
             s.log("orchestrator", "Monitor -> Planner", f"send to charger, {n} pallet(s) reassigned", "action", run)
             tail = " after it drops its pallet" if r.load else ""
-            out["headline"].append(f"{r.name} is down to {round(inc['battery'])}% battery: it goes to charge{tail} "
-                                   f"and I reassigned {n} pallet{'s' if n != 1 else ''}.")
+            out["headline"].append(f"{r.name} is down to {round(inc['battery'])}% battery: it goes to charge{tail}"
+                                   + (f" and I reassigned {n} pallet{'s' if n != 1 else ''}." if n else "."))
             out["post"].append(("eta", None))
             out.update(replan=True, commit=True)
         elif kind == "charged":

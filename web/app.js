@@ -80,7 +80,8 @@ function renderTrucks(fleet) {
     else if (t.eta) note = `<b>${t.loaded}/${t.needed}</b> loaded, ready by <b>${t.eta}</b>`;
     else note = `<b>${t.loaded}/${t.needed}</b> loaded, waiting for a forklift`;
     return `<div class="truck"><div class="truck-head"><span class="truck-prio" title="Loading order">${t.priority}</span>
-      <span class="truck-name">${esc(t.id)}</span>${tags}<span class="truck-dep">departs ${t.departs}</span></div>
+      <span class="truck-name">${esc(t.id)}</span><span class="truck-dep">departs ${t.departs}</span></div>
+      ${tags ? `<div class="tags">${tags}</div>` : ""}
       <div class="pips">${pips}</div><div class="truck-note">${note}</div></div>`;
   }).join("");
 }
@@ -328,43 +329,44 @@ async function runDemo() {
   $("demoBtn").textContent = "Stop demo";
   send({ type: "control", action: "layout", value: "crossdock" });
   await until((s) => s.fleet.tick < 3 && st.init && st.init.id === "crossdock", 4000);
-  send({ type: "control", action: "speed", value: 2 });
+  send({ type: "control", action: "speed", value: 1 });
   caption(1, "The supervisor types two orders in plain English. No routing software, no engineer.");
-  if (!(await pause(2200))) return;
-  say("Move 6 pallets from shelf A to Truck 2 with 2 forklifts");
-  if (!(await pause(2600))) return;
-  say("Load 4 pallets from shelf H onto Truck 3");
-  await until((s) => s.fleet.kpi.delivered >= 2, 30000);
+  if (!(await pause(2000))) return;
+  say("Move 8 pallets from shelf A to Truck 2 with 2 forklifts");
+  if (!(await pause(2400))) return;
+  say("Load 5 pallets from shelf H onto Truck 3");
+  await until((s) => s.fleet.kpi.delivered >= 1, 25000);
   if (!alive()) return;
   caption(2, "Plans change: Truck 2's driver is stuck in traffic. One sentence re-plans the whole fleet.");
-  if (!(await pause(2000))) return;
+  if (!(await pause(1800))) return;
   say("Truck 2 is late, prioritize Truck 3");
-  if (!(await pause(7500))) return;
+  if (!(await pause(7000))) return;
   caption(3, "Someone leaves a pallet in an aisle. Nobody tells FleetMind. Watch a forklift find it and the plan change.");
-  if (!(await pause(1500))) return;
+  if (!(await pause(1200))) return;
   send({ type: "event", kind: "block_route" });
   const before = st.snap.fleet.known_obstacles.length;
-  await until((s) => s.fleet.known_obstacles.length > before, 22000);
-  if (!(await pause(6500))) return;
+  await until((s) => s.fleet.known_obstacles.length > before, 20000);
+  if (!(await pause(6000))) return;
   caption(4, "A forklift breaks down mid-shift. Its pallets are shared out and the others drive around it.");
-  if (!(await pause(1500))) return;
+  if (!(await pause(1200))) return;
   const victim = busyRobot((r) => !r.broken && !r.load) || busyRobot((r) => !r.broken);
   if (victim) send({ type: "event", kind: "breakdown", robot: victim });
   if (!(await pause(8000))) return;
   caption(5, "The supervisor can simply ask.");
+  if (!(await pause(800))) return;
   say("When will Truck 3 be ready?");
-  await until((s) => s.fleet.trucks.find((t) => t.id === "Truck 3").loaded >= 4, 30000);
-  if (!(await pause(3500))) return;
+  if (!(await pause(8000))) return;
   caption(6, "A completely different warehouse: only the map file changes. Same agents, no code changes.");
-  if (!(await pause(2500))) return;
+  if (!(await pause(2200))) return;
   send({ type: "control", action: "layout", value: "megahub" });
   await until(() => st.init && st.init.id === "megahub", 4000);
-  send({ type: "control", action: "speed", value: 2 });
-  if (!(await pause(1800))) return;
-  for (const c of st.init.scenario.commands.slice(0, 3)) { say(c); if (!(await pause(2400))) return; }
+  if (!(await pause(1500))) return;
+  for (const c of st.init.scenario.commands.slice(0, 3)) { say(c); if (!(await pause(1600))) return; }
   if (!(await pause(9000))) return;
   say(st.init.scenario.commands[3]);
-  if (!(await pause(9000))) return;
+  if (!(await pause(5000))) return;
+  send({ type: "event", kind: "block_route" });
+  if (!(await pause(14000))) return;
   if (alive()) stopDemo();
 }
 $("demoBtn").addEventListener("click", () => (st.demo ? stopDemo() : runDemo()));

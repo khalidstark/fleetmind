@@ -98,7 +98,7 @@ class PlannerAgent:
         ms = (time.perf_counter() - t_start) * 1000
         s.kpi["plan_ms"].append(ms)
         return {"solver": result.solver, "tasks": len(work), "vehicles": len(vehicles), "ms": round(ms, 1),
-                "unassigned": result.unassigned,
+                "unassigned": result.unassigned, "note": result.note,
                 "routes": {rid: list(r.queue) for rid, r in s.robots.items() if r.queue}}
 
     def _job_teams(self, available: set[str]) -> dict[str, set[str]]:

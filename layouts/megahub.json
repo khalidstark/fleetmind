@@ -530,9 +530,9 @@
  "scenario": {
   "clock": "13:30",
   "commands": [
-   "Move 8 pallets from shelf B to Truck 2",
-   "Load 6 pallets from shelf K onto Truck 3 with 2 forklifts",
-   "Move 5 pallets from shelf O to Truck 4",
+   "Move 12 pallets from shelf B to Truck 2",
+   "Load 8 pallets from shelf K onto Truck 3 with 2 forklifts",
+   "Move 8 pallets from shelf O to Truck 4",
    "Truck 2 is late, prioritize Truck 4"
   ]
  }

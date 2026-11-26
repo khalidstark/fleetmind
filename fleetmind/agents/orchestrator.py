@@ -259,12 +259,27 @@ class Orchestrator:
     async def _n_act(self, run: Run) -> dict:
         t0 = time.perf_counter()
         sent = self.planner.dispatch()
+        route_ms = (time.perf_counter() - t0) * 1000
         for o in sent:
             self._log_order(o, run["run"])
         if sent and not run.get("quiet"):
+            # Stopwatch for this decision, in real milliseconds: what the supervisor waited for, and for how long.
+            trig, plan = run["trigger"], run.get("plan") or {}
+            trace = {"trigger": trig["kind"],
+                     "understand_ms": trig["parsed"]["ms"] if trig["kind"] == "command" else None,
+                     "understand_by": trig["parsed"]["source"] if trig["kind"] == "command" else None,
+                     "assign_ms": plan.get("ms") if plan.get("tasks") else None,
+                     "solver": plan.get("solver"), "options": plan.get("options"),
+                     "tasks": plan.get("tasks"), "vehicles": plan.get("vehicles"),
+                     "routes_ms": round(route_ms, 1), "orders": len(sent), "tick": self.s.tick}
+            parts = [f"understanding {trace['understand_ms']} ms"] if trace["understand_ms"] is not None else []
+            if trace["assign_ms"] is not None:
+                parts.append(f"assignment {trace['assign_ms']} ms")
+            parts.append(f"routes {trace['routes_ms']} ms")
             self.s.log("orchestrator", f"{len(sent)} order(s) sent over the bus",
-                       ", ".join(self.s.robots[o["robot"]].name for o in sent), "action", run["run"])
-        self.s.kpi["plan_ms"].append((time.perf_counter() - t0) * 1000)
+                       ", ".join(self.s.robots[o["robot"]].name for o in sent) + ". Time spent: " + ", ".join(parts)
+                       + ". Forklifts start on the next clock step.", "action", run["run"], {"trace": trace})
+        self.s.kpi["plan_ms"].append(route_ms)
         return {"sent": sent}
 
     async def _n_report(self, run: Run) -> dict:

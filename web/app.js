@@ -10,7 +10,7 @@ try {
   views["3d"] = new MapView3D($("map3d"));
 } catch (err) { console.warn("3D view unavailable, using 2D:", err); }
 let view = views["2d"];
-window.fleetmindViews = views;        // handy from the browser console
+window.fleetmindViews = views; window.fleetmindState = () => st;        // handy from the browser console
 const eachView = (fn) => Object.values(views).forEach(fn);
 function setSelected(id) { eachView((v) => (v.selected = id)); if (st.snap) renderFleet(st.snap); }
 function setView(name) {

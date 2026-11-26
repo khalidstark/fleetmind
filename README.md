@@ -10,7 +10,10 @@ the person who watches the fleet, decides and re-plans: **Understand â†’ Plan â†
 
 The warehouse is shown in 3D (drag to turn, scroll to zoom) with a 2D top-down view one click away.
 [`docs/fleetmind-3d-demo.mp4`](docs/fleetmind-3d-demo.mp4) is a recording of the guided demo in the
-3D view, as a backup if the live demo cannot run. The two older recordings in `docs/` show the
+3D view, as a backup if the live demo cannot run. [`docs/fleetmind-explained.mp4`](docs/fleetmind-explained.mp4) is a 2-minute explainer that pauses the
+warehouse between steps and shows, with times measured in that run, when the language model,
+OR-Tools and the path-finder each finish and when the orders go out
+(`tools/record_explainer.mjs` re-records it; it needs `puppeteer-core`). The two older recordings in `docs/` show the
 earlier 2D screen.
 
 ## Run it
@@ -88,7 +91,8 @@ OR-Tools does not try every possible plan: 14 pallets over 3 forklifts already a
 10^13 of them. It builds a reasonable plan at once (cheapest insertion), then keeps improving it
 by swapping and moving pallets between forklifts until a fixed time limit, 90 ms in the control
 room, and returns the best plan found so far. So the answer is good rather than proven optimal,
-and it always arrives in about a tenth of a second. The Plan step under the map shows the time of
+and it always arrives in about a tenth of a second. Every "orders sent" line in **How it decided**
+carries a stopwatch for that decision: understanding, assignment and routes in milliseconds. The Plan step under the map shows the time of
 the last plan, and **How it decided** shows the number of possible plans next to it. Paths are
 then found per forklift with space-time A*, which takes a few milliseconds.
 

@@ -103,6 +103,22 @@ class PlannerAgent:
                 "unassigned": result.unassigned, "note": result.note,
                 "routes": {rid: list(r.queue) for rid, r in s.robots.items() if r.queue}}
 
+    def warm_up(self) -> None:
+        """Load the solver and fill the distance cache once at start-up, so the first real plan is not slower."""
+        s = self.s
+        try:
+            trucks = list(s.trucks)
+            work = []
+            for i, shelf in enumerate(s.grid.shelf_names()):
+                slots = s.grid.shelf_slots(shelf)
+                if slots and trucks:
+                    pick = slots[0][1]
+                    work.append(assignment.Work(f"warm{i}", pick, self._nearest_drop(pick, trucks[i % len(trucks)]), 1, None))
+            vehicles = [assignment.Vehicle(r.id, r.pos, 0) for r in s.robots.values()]
+            assignment.solve(vehicles, work, lambda a, b: s.nav.dist(a, b), HANDLE_TICKS, 30)
+        except Exception:
+            pass                                    # warm-up is only a speed-up
+
     def _job_teams(self, available: set[str]) -> dict[str, set[str]]:
         """Honour 'with N forklifts': pick a team per job, keeping earlier members when possible."""
         s = self.s

@@ -40,6 +40,7 @@ class Runtime:
         self.generation += 1
         self.sim = Simulation(layout_id, prefer_mqtt=os.environ.get("FLEETMIND_BUS", "auto") != "memory",
                               seed=7 + self.generation, time_limit_ms=90)
+        self.sim.fleet.planner.warm_up()
         self.running = True
         self._next = time.monotonic() + 0.5
         for cur in self.clients.values():

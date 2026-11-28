@@ -35,6 +35,8 @@ class Runtime:
         self.start(os.environ.get("FLEETMIND_LAYOUT", "crossdock"))
 
     def start(self, layout_id: str) -> None:
+        if layout_id not in {l["id"] for l in list_layouts()}:
+            raise ValueError("unknown warehouse")
         if self.sim:
             self.sim.close()
         self.generation += 1
@@ -202,7 +204,8 @@ async def ws_endpoint(ws: WebSocket):
             try:
                 res = runtime.act(msg)
             except Exception as e:
-                res = {"ok": False, "error": repr(e)}
+                print("action error:", repr(e))
+                res = {"ok": False, "error": str(e) if isinstance(e, ValueError) else "that did not work"}
             await ws.send_text(json.dumps({"type": "ack", "for": msg.get("type"), "kind": msg.get("kind"),
                                            "req": msg.get("req"), **res}))
     except WebSocketDisconnect:

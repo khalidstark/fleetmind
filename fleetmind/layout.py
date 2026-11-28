@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import copy
 import json
+import re
 from pathlib import Path
 
 LAYOUT_DIR = Path(__file__).resolve().parent.parent / "layouts"
@@ -26,6 +27,8 @@ def list_layouts() -> list[dict]:
 
 
 def load_layout(layout_id: str) -> dict:
+    if not re.fullmatch(r"[a-z0-9_-]+", str(layout_id)):     # ids come from the browser: never a path
+        raise ValueError("unknown warehouse")
     return json.loads((LAYOUT_DIR / f"{layout_id}.json").read_text())
 
 

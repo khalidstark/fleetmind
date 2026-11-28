@@ -8,6 +8,9 @@ the person who watches the fleet, decides and re-plans: **Understand → Plan �
 
 ![FleetMind control room](docs/screenshot.png)
 
+The screenshot is the **Footwear DC** warehouse: its rack rows, aisles and pick rates come from a
+published survey of a real footwear manufacturer's site (see [A real site](#a-real-site)).
+
 The warehouse is shown in 3D (drag to turn, scroll to zoom) with a 2D top-down view one click away.
 [`docs/fleetmind-3d-demo.mp4`](docs/fleetmind-3d-demo.mp4) is a recording of the guided demo in the
 3D view, as a backup if the live demo cannot run. [`docs/fleetmind-explained.mp4`](docs/fleetmind-explained.mp4) is a 2-minute explainer that pauses the
@@ -80,21 +83,52 @@ FleetMind never reads the World. It learns positions from robot state messages a
 | Agent | File | Job |
 |---|---|---|
 | Command | `agents/command.py` | Sentence → structured intent (Muse Spark or Claude, rule parser as fallback). Asks when unsure. |
-| Planner | `agents/planner.py` | OR-Tools decides who carries what in which order; space-time A* gives each forklift a path that avoids the others, including head-on meetings in narrow aisles. |
+| Planner | `agents/planner.py` | Two solvers (OR-Tools and FleetMind's own) decide who carries what in which order, and the cheaper plan is used; space-time A* gives each forklift a path that avoids the others, including head-on meetings in narrow aisles. |
 | Monitor | `agents/monitor.py` | Reads every report. Raises: obstacle, traffic jam, breakdown, silent robot, low battery, truck at risk. |
 | Orchestrator | `agents/orchestrator.py` | A LangGraph graph: `understand → decide → plan → act → report`. Commands enter at `understand`, Monitor incidents at `decide`. |
 | Reporter | `agents/reporter.py` | Explains each decision in plain words with times. |
 
-### How fast is planning?
+### The solver, and what sits above it
 
-OR-Tools does not try every possible plan: 14 pallets over 3 forklifts already allow about
-10^13 of them. It builds a reasonable plan at once (cheapest insertion), then keeps improving it
-by swapping and moving pallets between forklifts until a fixed time limit, 90 ms in the control
-room, and returns the best plan found so far. So the answer is good rather than proven optimal,
-and it always arrives in about a tenth of a second. Every "orders sent" line in **How it decided**
-carries a stopwatch for that decision: understanding, assignment and routes in milliseconds. The Plan step under the map shows the time of
-the last plan, and **How it decided** shows the number of possible plans next to it. Paths are
-then found per forklift with space-time A*, which takes a few milliseconds.
+Deciding who carries what is a routing problem with one cost: each pallet's finish time multiplied
+by its truck's priority, plus how long every forklift works, plus when the last one finishes.
+14 pallets over 3 forklifts already allow about 10^13 plans, so nobody tries them all.
+
+Two solvers answer it, each with part of a fixed time limit (90 ms in the control room):
+
+- **OR-Tools routing** builds a plan by cheapest insertion and improves it with guided local search.
+- **FleetMind LNS** (`_solve_lns` in `planning/assignment.py`) is written for exactly this cost. It
+  inserts the most urgent pallets first, then keeps pulling a few pallets out and putting each back
+  at its cheapest place. The cost of any insertion is found in constant time, so it tries
+  thousands of changes inside the limit.
+
+The layer above them is a **portfolio**: both plans are scored by the same `plan_cost` and the
+cheaper one is used. **How it decided** shows both costs for every plan. Paths are then found per
+forklift with space-time A*, which takes a few milliseconds. `FLEETMIND_SOLVER` picks one solver
+or the portfolio.
+
+`tools/bench_solvers.py` compares the solvers on orders built from real picking waves of the
+footwear site (the racks one wave visited, one truck per wave, six forklifts). The figures are the
+mean extra cost over the best plan any solver found for the same case, at the 90 ms limit:
+
+| Pallets in the order | Greedy | OR-Tools | FleetMind LNS | Portfolio |
+|---|---|---|---|---|
+| 14 | +7.3% | +0.03% | +0.01% | +0.01% |
+| 28 | +7.9% | +0.67% | +0.03% | +0.03% |
+| 52 | +4.7% | +114% | +0.00% | +0.04% |
+| 60 | +6.1% | +170% | +0.00% | +0.05% |
+
+OR-Tools alone is fine up to about 28 pallets and runs out of time above that; given 250 ms it is
+still +51% at 60 pallets. The same script with `--exact` runs two exact solvers for 15 s each on
+small orders: CP-SAT proved the optimum on 5 of 15 cases (all with 6 or 8 pallets) and always
+found the best plan; SCIP, solving the same model as a mixed-integer program, proved it only at
+6 pallets and was up to 4% worse from 8 pallets on. Each 90 ms solver matched CP-SAT's best plan
+in 14 of the 15 cases; the misses were 0.3% (OR-Tools) and 0.01% (FleetMind LNS). Exact solvers
+are therefore a yardstick here, not something to run live. Full numbers are in
+[`docs/solver-benchmark.json`](docs/solver-benchmark.json).
+
+Every "orders sent" line in **How it decided** carries a stopwatch for that decision:
+understanding, assignment and routes in milliseconds.
 
 ### Messages (shaped after VDA 5050)
 
@@ -115,6 +149,24 @@ If no broker is reachable, an in-process bus with the same topics and payloads t
 `c` charger) plus trucks, forklifts and named aisles. Add a file and it appears in the
 warehouse list. `tools/make_layouts.py` regenerates the three samples.
 
+### A real site
+
+`layouts/footwear.json` is not drawn by us. `tools/build_real_layout.py` builds it from the
+[Order Picking Dataset from a Warehouse of a Footwear Manufacturing Company](https://data.mendeley.com/datasets/pf2w725pw3/1)
+(Mendeley Data, doi:10.17632/pf2w725pw3.1, CC BY 4.0), which was exported from that company's
+warehouse management system.
+
+| From the dataset | Added by us |
+|---|---|
+| The position of all 2,292 storage positions, so every rack row and all 16 aisles | Four truck doors, six chargers and six forklifts, placed in the floor area the real drawing leaves open |
+| The shape of the building: two rack blocks, three cross aisles, about 150 m by 70 m | The grid: one square is about 3.0 m by 2.5 m, and one tick is 2 s, so a forklift drives at about 5 km/h |
+| How often each rack was picked from in 2023 (215,192 pick lines), shown as the coloured bar on each rack | Pallets and trucks: the real site picks shoe boxes by hand, so its picks stand in for pallet moves |
+
+Urgent orders and the soak test draw their racks in proportion to the real pick counts, and the
+solver benchmark uses the real picking waves. The dataset gives its coordinates as metres; the
+spacing only makes sense as decimetres, so that is how they are read. The files used are in
+`data/footwear/`; the 9.7 MB raw pick file is downloaded on demand by `--profile`.
+
 ### Realism
 
 Battery drains and forklifts go to charge; loading takes a variable time and wheels occasionally
@@ -127,9 +179,9 @@ management; one clock tick is 10 seconds of warehouse time.
 .venv/bin/python -m pytest
 ```
 
-51 tests: the robot loop, routing, OR-Tools assignment, the rule parser, and full scenarios
+56 tests: the robot loop, routing, both assignment solvers and the portfolio, the rule parser, and full scenarios
 (re-prioritise, blocked aisle, breakdown, silent robot, low battery, urgent order, fleet stop,
-truck hold, map edit, all three layouts)
+truck hold, map edit, all four layouts)
 that assert every pallet is delivered and no two forklifts ever share a square. Two tests run
 over a real MQTT broker and are skipped when none is running.
 
@@ -147,6 +199,7 @@ layout and reports any run that does not finish.
 | `FLEETMIND_REASONING` | `minimal` | Muse reasoning effort; higher is slower |
 | `FLEETMIND_LLM` | `auto` | `off` forces the rule parser |
 | `FLEETMIND_BUS` | `auto` | `memory` forces the in-process bus |
+| `FLEETMIND_SOLVER` | `portfolio` | `ortools` or `fleetmind` to use one solver alone |
 | `FLEETMIND_LAYOUT` | `crossdock` | Warehouse loaded at start |
 | `PORT` | first free from 8790 | Web server port |
 
@@ -156,5 +209,10 @@ layout and reports any run that does not finish.
   been run with a real key. If any model call fails, the rule parser answers and the activity
   feed says so.
 - The Reporter uses templates, not an LLM.
-- The viewer is a web page rather than Pygame. The 3D models are simple boxes built in code, not
-  imported assets. In 3D, map editing is one click per square (dragging turns the camera).
+- The viewer is a web page rather than Pygame. The 3D racks, trucks and forklifts are built in
+  code from boxes and cylinders, not imported assets. In 3D, map editing is one click per square
+  (dragging turns the camera).
+- On the real site only the building is real. Forklifts, doors and pallet moves are simulated,
+  and the guided demo still runs on the two hand-drawn warehouses.
+- The solver benchmark measures plan cost on one site's orders. It does not measure delivered
+  pallets per hour in the running simulation.

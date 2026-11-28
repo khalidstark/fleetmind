@@ -128,10 +128,12 @@ def build() -> dict:
 
     letters: dict[tuple[int, int], Counter] = defaultdict(Counter)
     racks: dict[tuple[int, int], dict] = {}
+    where: dict[str, list[int]] = {}          # storage position -> grid square, kept for the solver benchmark
     for name, (x, y, z) in locs.items():
         if x == CENTRE_X:
             continue
         cell = (col_of[y], row_of(x))
+        where[name] = list(cell)
         letters[cell][name.split("-")[0]] += 1
         r = racks.setdefault(cell, {"bay": name.rsplit("-", 1)[0], "positions": 0, "levels": 0, "picks": 0})
         r["positions"] += 1
@@ -162,6 +164,8 @@ def build() -> dict:
         g[r][1] = "c"
     park = [(3 + 2 * (i % 3), right_top + 1 + 3 * (i // 3)) for i in range(6)]
     staging = [1, right_top, wide - 1, h - 2]
+
+    (DATA / "location_cells.json").write_text(json.dumps(where, separators=(",", ":")) + "\n")
 
     demand = Counter()
     for (cx, cy), r in racks.items():

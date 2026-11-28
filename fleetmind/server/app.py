@@ -115,8 +115,15 @@ class Runtime:
             s = sim.fleet.s
             trucks = sorted(s.trucks.values(), key=lambda t: (t.needed, t.id))
             shelves = s.grid.shelf_names()
-            text = (f"Urgent: move 3 pallets from shelf {shelves[(s.tick * 7 + 3) % len(shelves)]} "
-                    f"to {trucks[0].id} right now")
+            shelf = shelves[(s.tick * 7 + 3) % len(shelves)]
+            demand = {k: v for k, v in s.layout.get("demand", {}).items() if v > 0 and k in shelves}
+            if demand:                      # a real site: urgent orders come from racks as often as they really did
+                mark, acc = (s.tick * 37 + 11) % 1000 / 1000 * sum(demand.values()), 0.0
+                for shelf, share in demand.items():
+                    acc += share
+                    if acc >= mark:
+                        break
+            text = f"Urgent: move 3 pallets from shelf {shelf} to {trucks[0].id} right now"
             asyncio.get_running_loop().create_task(sim.fleet.handle_command(text))
             return {"ok": True, "text": text}
         if kind == "event":

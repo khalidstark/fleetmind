@@ -1,3 +1,5 @@
+import pytest
+
 from fleetmind.layout import GridMap, load_layout
 from fleetmind.planning.assignment import Vehicle, Work, solve
 from fleetmind.planning.nav import Nav
@@ -41,23 +43,50 @@ def test_spacetime_routes_around_parked_robot():
     assert p and (4, 3) not in p
 
 
-def test_assignment_prefers_urgent_and_balances():
+SOLVERS = [("ortools", "OR-Tools"), ("fleetmind", "FleetMind LNS")]
+
+
+@pytest.mark.parametrize("solver,label", SOLVERS)
+def test_assignment_prefers_urgent_and_balances(solver, label):
     nav = nav_for()
     vehicles = [Vehicle("A", (20, 2)), Vehicle("B", (20, 6))]
     work = [Work(f"low{i}", (1, 3), (3, 13), weight=1) for i in range(3)]
     work += [Work(f"hot{i}", (10, 9), (17, 13), weight=144) for i in range(2)]
-    res = solve(vehicles, work, nav.dist, time_limit_ms=100)
-    assert res.solver == "OR-Tools"
+    res = solve(vehicles, work, nav.dist, time_limit_ms=100, solver=solver)
+    assert res.solver == label
     assert not res.unassigned
     assert sum(len(r) for r in res.routes.values()) == 5
     assert max(res.finish[f"hot{i}"] for i in range(2)) < min(res.finish[f"low{i}"] for i in range(3))
     assert all(res.routes[v] for v in ("A", "B"))
 
 
-def test_assignment_respects_allowed_vehicles():
+@pytest.mark.parametrize("solver,label", SOLVERS)
+def test_assignment_respects_allowed_vehicles(solver, label):
     nav = nav_for()
     vehicles = [Vehicle("A", (20, 2)), Vehicle("B", (20, 6)), Vehicle("C", (22, 9))]
     work = [Work(f"t{i}", (1, 3), (3, 13), allowed={"A"}) for i in range(3)]
-    res = solve(vehicles, work, nav.dist, time_limit_ms=80)
-    assert res.solver == "OR-Tools", res.note
+    res = solve(vehicles, work, nav.dist, time_limit_ms=80, solver=solver)
+    assert res.solver == label, res.note
     assert len(res.routes["A"]) == 3 and not res.routes["B"] and not res.routes["C"]
+
+
+def test_portfolio_keeps_the_cheaper_plan_and_reports_both():
+    nav = nav_for("megahub")
+    vehicles = [Vehicle(f"v{i}", (28 + 2 * (i % 2), 2 + 3 * (i // 2))) for i in range(4)]
+    work = [Work(f"t{i}", (1 + 3 * (i % 8), 3 + i % 4), (4, 17), weight=(144, 12, 1)[i % 3]) for i in range(18)]
+    res = solve(vehicles, work, nav.dist, time_limit_ms=120, solver="portfolio")
+    assert set(res.tried) == {"ortools", "fleetmind"}
+    assert res.cost == min(res.tried.values())
+    assert sorted(t for r in res.routes.values() for t in r) == sorted(w.id for w in work)
+
+
+def test_unreachable_trip_is_left_out_not_priced():
+    """A forklift walled in by obstacles must not be given work it cannot drive to."""
+    grid = GridMap(load_layout("crossdock"))
+    boxed = (20, 2)
+    blocked = {n for n in grid.neighbours(boxed) if grid.drivable(n)}
+    nav = Nav(grid, blocked)
+    vehicles = [Vehicle("A", boxed), Vehicle("B", (20, 8))]
+    work = [Work(f"t{i}", (1, 3), (3, 13)) for i in range(4)]
+    res = solve(vehicles, work, nav.dist, time_limit_ms=60, solver="fleetmind")
+    assert not res.routes["A"] and len(res.routes["B"]) == 4

@@ -11,7 +11,9 @@ async def one(layout: str, seed: int, limit: int = 2600) -> tuple[bool, str]:
     s = Simulation(layout, use_llm=False, delays=True, seed=seed, time_limit_ms=30)
     shelves, trucks, robots = s.world.grid.shelf_names(), list(s.fleet.s.trucks), list(s.world.robots)
     for _ in range(rng.randint(2, 3)):
-        await s.say(f"Move {rng.randint(3, 8)} pallets from shelf {rng.choice(shelves)} to {rng.choice(trucks)}")
+        demand = s.layout.get("demand")     # on a real site, order from racks as often as they were really picked
+        shelf = rng.choices(list(demand), weights=list(demand.values()))[0] if demand else rng.choice(shelves)
+        await s.say(f"Move {rng.randint(3, 8)} pallets from shelf {shelf} to {rng.choice(trucks)}")
     need = lambda: sum(t.needed for t in s.fleet.s.trucks.values())
     log = []
     for tick in range(limit):

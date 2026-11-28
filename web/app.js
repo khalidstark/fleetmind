@@ -62,7 +62,7 @@ function applyInit(init) {
   st.timeline = []; st.bus = [];
   $("chatLog").innerHTML = ""; $("activity").innerHTML = ""; $("bus").innerHTML = "";
   eachView((v) => v.setLayout(init));
-  $("planNote").textContent = "Planner + OR-Tools";
+  $("planNote").textContent = "Planner + two solvers";
   const sel = $("layoutSel");
   sel.innerHTML = init.layouts.map((l) => `<option value="${l.id}" ${l.id === init.id ? "selected" : ""}>${esc(l.name)}</option>`).join("");
   sel.title = init.description;

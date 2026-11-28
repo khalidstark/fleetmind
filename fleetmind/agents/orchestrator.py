@@ -249,7 +249,8 @@ class Orchestrator:
             if plan["tasks"]:
                 s.log("planner", f"Plan solved with {plan['solver']} in {plan['ms']} ms",
                       f"{plan['tasks']} pallets over {plan['vehicles']} forklifts: about {plan['options']} possible "
-                      f"plans. Searched until the time limit and kept the best found. Queue sizes: {routes}",
+                      f"plans. Searched until the time limit and kept the best found. {_tried(plan)}"
+                      f"Queue sizes: {routes}",
                       "action", run["run"])
             else:
                 s.log("planner", "Plan checked", "No unassigned pallets; forklifts keep their current jobs",
@@ -704,3 +705,13 @@ class Orchestrator:
             s.log("monitor", "Obstacle cleared", f"staff report: {s.place(inc['cell'])} is free again", "good", run)
             out["headline"].append(f"{s.place(inc['cell'])} is clear again; routes may use it.")
             out["replan"] = True
+
+
+def _tried(plan: dict) -> str:
+    """One sentence on the solvers that competed for this plan, when more than one did."""
+    tried = plan.get("tried") or {}
+    if len(tried) < 2:
+        return ""
+    names = {"ortools": "OR-Tools", "fleetmind": "FleetMind LNS"}
+    parts = ", ".join(f"{names.get(k, k)} cost {v:,}" for k, v in tried.items())
+    return f"Two solvers ran on the same cost ({parts}); the cheaper plan was used. "

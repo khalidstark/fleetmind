@@ -1,0 +1,571 @@
+{
+ "note": "Gap = mean extra cost over the best plan any listed solver found for the same case.",
+ "heuristics": [
+  {
+   "pallets_median": 14,
+   "limit_ms": 30,
+   "cases": 30,
+   "solvers": {
+    "greedy": {
+     "gap_pct": 7.28,
+     "best_in": 3,
+     "ms": 0.0
+    },
+    "ortools": {
+     "gap_pct": 0.96,
+     "best_in": 21,
+     "ms": 36.6
+    },
+    "fleetmind": {
+     "gap_pct": 0.02,
+     "best_in": 21,
+     "ms": 30.1
+    },
+    "portfolio": {
+     "gap_pct": 0.04,
+     "best_in": 17,
+     "ms": 30.9
+    }
+   }
+  },
+  {
+   "pallets_median": 14,
+   "limit_ms": 90,
+   "cases": 30,
+   "solvers": {
+    "greedy": {
+     "gap_pct": 7.32,
+     "best_in": 3,
+     "ms": 0.0
+    },
+    "ortools": {
+     "gap_pct": 0.03,
+     "best_in": 26,
+     "ms": 91.5
+    },
+    "fleetmind": {
+     "gap_pct": 0.01,
+     "best_in": 21,
+     "ms": 90.1
+    },
+    "portfolio": {
+     "gap_pct": 0.01,
+     "best_in": 25,
+     "ms": 90.9
+    }
+   }
+  },
+  {
+   "pallets_median": 14,
+   "limit_ms": 250,
+   "cases": 30,
+   "solvers": {
+    "greedy": {
+     "gap_pct": 7.32,
+     "best_in": 3,
+     "ms": 0.0
+    },
+    "ortools": {
+     "gap_pct": 0.03,
+     "best_in": 27,
+     "ms": 251.5
+    },
+    "fleetmind": {
+     "gap_pct": 0.01,
+     "best_in": 21,
+     "ms": 250.1
+    },
+    "portfolio": {
+     "gap_pct": 0.0,
+     "best_in": 27,
+     "ms": 250.9
+    }
+   }
+  },
+  {
+   "pallets_median": 28,
+   "limit_ms": 30,
+   "cases": 30,
+   "solvers": {
+    "greedy": {
+     "gap_pct": 7.8,
+     "best_in": 0,
+     "ms": 0.0
+    },
+    "ortools": {
+     "gap_pct": 49.28,
+     "best_in": 7,
+     "ms": 31.8
+    },
+    "fleetmind": {
+     "gap_pct": 0.01,
+     "best_in": 26,
+     "ms": 30.1
+    },
+    "portfolio": {
+     "gap_pct": 0.03,
+     "best_in": 12,
+     "ms": 31.2
+    }
+   }
+  },
+  {
+   "pallets_median": 28,
+   "limit_ms": 90,
+   "cases": 30,
+   "solvers": {
+    "greedy": {
+     "gap_pct": 7.85,
+     "best_in": 0,
+     "ms": 0.0
+    },
+    "ortools": {
+     "gap_pct": 0.67,
+     "best_in": 19,
+     "ms": 91.1
+    },
+    "fleetmind": {
+     "gap_pct": 0.03,
+     "best_in": 15,
+     "ms": 90.2
+    },
+    "portfolio": {
+     "gap_pct": 0.03,
+     "best_in": 11,
+     "ms": 90.7
+    }
+   }
+  },
+  {
+   "pallets_median": 28,
+   "limit_ms": 250,
+   "cases": 30,
+   "solvers": {
+    "greedy": {
+     "gap_pct": 7.87,
+     "best_in": 0,
+     "ms": 0.1
+    },
+    "ortools": {
+     "gap_pct": 0.01,
+     "best_in": 25,
+     "ms": 251.1
+    },
+    "fleetmind": {
+     "gap_pct": 0.02,
+     "best_in": 9,
+     "ms": 250.2
+    },
+    "portfolio": {
+     "gap_pct": 0.01,
+     "best_in": 16,
+     "ms": 250.9
+    }
+   }
+  },
+  {
+   "pallets_median": 52,
+   "limit_ms": 30,
+   "cases": 20,
+   "solvers": {
+    "greedy": {
+     "gap_pct": 4.59,
+     "best_in": 0,
+     "ms": 0.1
+    },
+    "ortools": {
+     "gap_pct": 316.07,
+     "best_in": 0,
+     "ms": 33.1
+    },
+    "fleetmind": {
+     "gap_pct": 0.0,
+     "best_in": 20,
+     "ms": 30.2
+    },
+    "portfolio": {
+     "gap_pct": 0.09,
+     "best_in": 4,
+     "ms": 33.6
+    }
+   }
+  },
+  {
+   "pallets_median": 52,
+   "limit_ms": 90,
+   "cases": 20,
+   "solvers": {
+    "greedy": {
+     "gap_pct": 4.65,
+     "best_in": 0,
+     "ms": 0.1
+    },
+    "ortools": {
+     "gap_pct": 113.87,
+     "best_in": 0,
+     "ms": 92.4
+    },
+    "fleetmind": {
+     "gap_pct": 0.0,
+     "best_in": 20,
+     "ms": 90.4
+    },
+    "portfolio": {
+     "gap_pct": 0.04,
+     "best_in": 0,
+     "ms": 93.1
+    }
+   }
+  },
+  {
+   "pallets_median": 52,
+   "limit_ms": 250,
+   "cases": 20,
+   "solvers": {
+    "greedy": {
+     "gap_pct": 4.69,
+     "best_in": 0,
+     "ms": 0.1
+    },
+    "ortools": {
+     "gap_pct": 9.4,
+     "best_in": 4,
+     "ms": 251.4
+    },
+    "fleetmind": {
+     "gap_pct": 0.01,
+     "best_in": 16,
+     "ms": 250.4
+    },
+    "portfolio": {
+     "gap_pct": 0.03,
+     "best_in": 0,
+     "ms": 252.0
+    }
+   }
+  },
+  {
+   "pallets_median": 60,
+   "limit_ms": 30,
+   "cases": 12,
+   "solvers": {
+    "greedy": {
+     "gap_pct": 6.08,
+     "best_in": 0,
+     "ms": 0.1
+    },
+    "ortools": {
+     "gap_pct": 331.29,
+     "best_in": 0,
+     "ms": 31.6
+    },
+    "fleetmind": {
+     "gap_pct": 0.0,
+     "best_in": 12,
+     "ms": 30.3
+    },
+    "portfolio": {
+     "gap_pct": 0.08,
+     "best_in": 1,
+     "ms": 34.1
+    }
+   }
+  },
+  {
+   "pallets_median": 60,
+   "limit_ms": 90,
+   "cases": 12,
+   "solvers": {
+    "greedy": {
+     "gap_pct": 6.14,
+     "best_in": 0,
+     "ms": 0.1
+    },
+    "ortools": {
+     "gap_pct": 170.46,
+     "best_in": 0,
+     "ms": 93.4
+    },
+    "fleetmind": {
+     "gap_pct": 0.0,
+     "best_in": 12,
+     "ms": 90.2
+    },
+    "portfolio": {
+     "gap_pct": 0.05,
+     "best_in": 0,
+     "ms": 93.1
+    }
+   }
+  },
+  {
+   "pallets_median": 60,
+   "limit_ms": 250,
+   "cases": 12,
+   "solvers": {
+    "greedy": {
+     "gap_pct": 6.2,
+     "best_in": 0,
+     "ms": 0.1
+    },
+    "ortools": {
+     "gap_pct": 50.52,
+     "best_in": 0,
+     "ms": 251.4
+    },
+    "fleetmind": {
+     "gap_pct": 0.0,
+     "best_in": 12,
+     "ms": 250.4
+    },
+    "portfolio": {
+     "gap_pct": 0.03,
+     "best_in": 0,
+     "ms": 252.3
+    }
+   }
+  }
+ ],
+ "exact": [
+  {
+   "pallets": 6,
+   "best_cost": 52698,
+   "cpsat": {
+    "cost": 52698,
+    "proved": true,
+    "s": 2.49
+   },
+   "scip": {
+    "cost": 52698,
+    "proved": true,
+    "s": 4.89
+   },
+   "ortools_90ms": 52698,
+   "fleetmind_90ms": 52698
+  },
+  {
+   "pallets": 6,
+   "best_cost": 59389,
+   "cpsat": {
+    "cost": 59389,
+    "proved": true,
+    "s": 0.09
+   },
+   "scip": {
+    "cost": 59389,
+    "proved": true,
+    "s": 7.29
+   },
+   "ortools_90ms": 59389,
+   "fleetmind_90ms": 59389
+  },
+  {
+   "pallets": 6,
+   "best_cost": 65182,
+   "cpsat": {
+    "cost": 65182,
+    "proved": true,
+    "s": 2.63
+   },
+   "scip": {
+    "cost": 65182,
+    "proved": true,
+    "s": 3.31
+   },
+   "ortools_90ms": 65182,
+   "fleetmind_90ms": 65187
+  },
+  {
+   "pallets": 8,
+   "best_cost": 85980,
+   "cpsat": {
+    "cost": 85980,
+    "proved": true,
+    "s": 0.9
+   },
+   "scip": {
+    "cost": 88451,
+    "proved": false,
+    "s": 15.0
+   },
+   "ortools_90ms": 85980,
+   "fleetmind_90ms": 85980
+  },
+  {
+   "pallets": 8,
+   "best_cost": 96597,
+   "cpsat": {
+    "cost": 96597,
+    "proved": true,
+    "s": 0.3
+   },
+   "scip": {
+    "cost": 96597,
+    "proved": false,
+    "s": 15.0
+   },
+   "ortools_90ms": 96597,
+   "fleetmind_90ms": 96597
+  },
+  {
+   "pallets": 8,
+   "best_cost": 102808,
+   "cpsat": {
+    "cost": 102808,
+    "proved": false,
+    "s": 15.01
+   },
+   "scip": {
+    "cost": 102818,
+    "proved": false,
+    "s": 15.0
+   },
+   "ortools_90ms": 102808,
+   "fleetmind_90ms": 102808
+  },
+  {
+   "pallets": 10,
+   "best_cost": 130384,
+   "cpsat": {
+    "cost": 130384,
+    "proved": false,
+    "s": 15.0
+   },
+   "scip": {
+    "cost": 132155,
+    "proved": false,
+    "s": 14.99
+   },
+   "ortools_90ms": 130384,
+   "fleetmind_90ms": 130386
+  },
+  {
+   "pallets": 10,
+   "best_cost": 146635,
+   "cpsat": {
+    "cost": 146635,
+    "proved": false,
+    "s": 15.0
+   },
+   "scip": {
+    "cost": 148092,
+    "proved": false,
+    "s": 15.0
+   },
+   "ortools_90ms": 146635,
+   "fleetmind_90ms": 146636
+  },
+  {
+   "pallets": 10,
+   "best_cost": 141395,
+   "cpsat": {
+    "cost": 141395,
+    "proved": false,
+    "s": 15.08
+   },
+   "scip": {
+    "cost": 144869,
+    "proved": false,
+    "s": 15.0
+   },
+   "ortools_90ms": 141396,
+   "fleetmind_90ms": 141396
+  },
+  {
+   "pallets": 12,
+   "best_cost": 170286,
+   "cpsat": {
+    "cost": 170286,
+    "proved": false,
+    "s": 15.06
+   },
+   "scip": {
+    "cost": 170595,
+    "proved": false,
+    "s": 15.0
+   },
+   "ortools_90ms": 170288,
+   "fleetmind_90ms": 170289
+  },
+  {
+   "pallets": 12,
+   "best_cost": 202198,
+   "cpsat": {
+    "cost": 202198,
+    "proved": false,
+    "s": 15.01
+   },
+   "scip": {
+    "cost": 208862,
+    "proved": false,
+    "s": 15.0
+   },
+   "ortools_90ms": 202198,
+   "fleetmind_90ms": 202198
+  },
+  {
+   "pallets": 12,
+   "best_cost": 181855,
+   "cpsat": {
+    "cost": 181855,
+    "proved": false,
+    "s": 15.06
+   },
+   "scip": {
+    "cost": 187913,
+    "proved": false,
+    "s": 15.0
+   },
+   "ortools_90ms": 181855,
+   "fleetmind_90ms": 181856
+  },
+  {
+   "pallets": 14,
+   "best_cost": 217650,
+   "cpsat": {
+    "cost": 217650,
+    "proved": false,
+    "s": 15.1
+   },
+   "scip": {
+    "cost": 224324,
+    "proved": false,
+    "s": 15.0
+   },
+   "ortools_90ms": 217650,
+   "fleetmind_90ms": 217650
+  },
+  {
+   "pallets": 14,
+   "best_cost": 275215,
+   "cpsat": {
+    "cost": 275215,
+    "proved": false,
+    "s": 15.13
+   },
+   "scip": {
+    "cost": 286380,
+    "proved": false,
+    "s": 15.0
+   },
+   "ortools_90ms": 276059,
+   "fleetmind_90ms": 275215
+  },
+  {
+   "pallets": 14,
+   "best_cost": 309480,
+   "cpsat": {
+    "cost": 309480,
+    "proved": false,
+    "s": 15.01
+   },
+   "scip": {
+    "cost": 312962,
+    "proved": false,
+    "s": 15.0
+   },
+   "ortools_90ms": 309480,
+   "fleetmind_90ms": 309480
+  }
+ ]
+}

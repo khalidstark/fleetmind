@@ -1,17 +1,28 @@
-"""Task assignment and sequencing with Google OR-Tools.
+"""Task assignment and sequencing: which forklift carries which pallet, in which order.
 
-Which forklift carries which pallet, in which order. Modelled as a multi-vehicle routing
-problem: every pallet task is a node whose service time is the full shelf -> truck trip, and
-the cost is priority-weighted completion time, so urgent trucks are finished first while no
-forklift is left idle. The route-planning maths already exists; FleetMind just calls it.
+Modelled as a multi-vehicle routing problem: every pallet task is a node whose service time is
+the full shelf -> truck trip, and the cost is priority-weighted completion time, so urgent trucks
+are finished first while no forklift is left idle.
+
+Three solvers answer the same question and are scored by the same `plan_cost`:
+  "ortools"   - Google OR-Tools routing (cheapest insertion, then guided local search)
+  "fleetmind" - a large-neighbourhood search written for exactly this cost (see _solve_lns)
+  "portfolio" - both, each with part of the time budget; the cheaper plan wins
+`tools/bench_solvers.py` compares them, and two exact solvers, on orders from a real warehouse.
 """
 from __future__ import annotations
 
+import os
+import random
+import time
 from dataclasses import dataclass, field
 from typing import Callable
 
 Cell = tuple[int, int]
 BIG = 10_000
+DROP_PENALTY = 50_000_000      # cost of leaving a pallet for later
+SOLVERS = ("ortools", "fleetmind", "portfolio", "greedy")
+LABELS = {"ortools": "OR-Tools", "fleetmind": "FleetMind LNS", "greedy": "greedy"}
 
 
 @dataclass
@@ -38,10 +49,16 @@ class Assignment:
     solver: str = "OR-Tools"
     note: str = ""
     cost: int = 0
+    tried: dict[str, int] = field(default_factory=dict)   # solver -> cost of its plan, when more than one ran
+
+
+def default_solver() -> str:
+    s = os.environ.get("FLEETMIND_SOLVER", "portfolio").lower()
+    return s if s in SOLVERS else "portfolio"
 
 
 def solve(vehicles: list[Vehicle], work: list[Work], dist: Callable[[Cell, Cell], int | None],
-          handle_ticks: int = 4, time_limit_ms: int = 150) -> Assignment:
+          handle_ticks: int = 4, time_limit_ms: int = 150, solver: str | None = None) -> Assignment:
     out = Assignment(routes={v.id: [] for v in vehicles})
     if not work:
         return out
@@ -60,30 +77,95 @@ def solve(vehicles: list[Vehicle], work: list[Work], dist: Callable[[Cell, Cell]
     service = [service[i] for i in ok]
     if not work:
         return out
-    try:
-        return _solve_ortools(vehicles, work, service, d, time_limit_ms, out)
-    except Exception as e:
-        out.routes = {v.id: [] for v in vehicles}
-        out.finish = {}
-        out.note = f"OR-Tools unavailable ({type(e).__name__}: {e}); used the greedy fallback"
-        return _solve_greedy(vehicles, work, service, d, out)
+    solver = solver or default_solver()
+    first, link = _matrices(vehicles, work, service, d)
+    allowed = _allowed(vehicles, work)
+    weights = [max(1, w.weight) for w in work]
+    t0 = time.perf_counter()
+    plans: list[tuple[int, str, list[list[int]]]] = []      # (cost, solver, routes as task indexes)
+    if solver in ("fleetmind", "portfolio"):
+        share = time_limit_ms * (0.45 if solver == "portfolio" else 1.0)
+        routes = _solve_lns(first, link, weights, allowed, share)
+        plans.append((plan_cost(first, link, weights, routes)[0], "fleetmind", routes))
+    if solver in ("ortools", "portfolio"):
+        left = time_limit_ms - (time.perf_counter() - t0) * 1000
+        try:
+            routes = _solve_ortools(first, link, weights, allowed, max(10, left))
+            plans.append((plan_cost(first, link, weights, routes)[0], "ortools", routes))
+        except Exception as e:
+            out.note = f"OR-Tools unavailable ({type(e).__name__}: {e})"
+    if not plans:
+        if out.note:
+            out.note += "; used the greedy fallback"
+        plans.append((0, "greedy", _solve_greedy(first, link, weights, allowed)))
+    elif out.note:
+        out.note += "; used the FleetMind solver alone"
+    out.tried = {name: cost for cost, name, _ in plans}
+    cost, name, routes = min(plans, key=lambda p: p[0])
+    _, finish = plan_cost(first, link, weights, routes)
+    seen = set()
+    for v, seq in enumerate(routes):
+        out.routes[vehicles[v].id] = [work[j].id for j in seq]
+        seen.update(seq)
+    out.finish = {work[j].id: finish[j] for j in seen}
+    out.unassigned += [w.id for j, w in enumerate(work) if j not in seen]
+    out.cost = plan_cost(first, link, weights, routes)[0]
+    out.solver = LABELS[name]
+    return out
 
 
-def _solve_ortools(vehicles, work, service, d, time_limit_ms, out: Assignment) -> Assignment:
+def _matrices(vehicles, work, service, d) -> tuple[list[list[int]], list[list[int]]]:
+    """first[v][j]: ticks until vehicle v has finished task j if it does j first.
+    link[i][j]: ticks from finishing task i to finishing task j on the same vehicle."""
+    first = [[min(BIG, veh.offset + d(veh.start, w.pick) + service[j]) for j, w in enumerate(work)] for veh in vehicles]
+    link = [[0 if i == j else min(BIG, d(prev.drop, w.pick) + service[j]) for j, w in enumerate(work)]
+            for i, prev in enumerate(work)]
+    return first, link
+
+
+def _allowed(vehicles, work) -> list[list[int] | None]:
+    """Per task: the vehicles that may carry it, or None for any ("with N forklifts" names a team)."""
+    ids = [v.id for v in vehicles]
+    out: list[list[int] | None] = []
+    for w in work:
+        team = [v for v, vid in enumerate(ids) if vid in w.allowed] if w.allowed is not None else None
+        out.append(team or None)
+    return out
+
+
+def plan_cost(first, link, weights, routes: list[list[int]]) -> tuple[int, list[int]]:
+    """The one cost every solver is judged by: priority-weighted completion times, plus how long
+    every forklift works, plus when the last one finishes, plus a penalty per pallet left out."""
+    n = len(weights)
+    finish = [0] * n
+    cost = makespan = done = 0
+    for v, seq in enumerate(routes):
+        t = 0
+        for k, j in enumerate(seq):
+            t = first[v][j] if k == 0 else t + link[seq[k - 1]][j]
+            finish[j] = t
+            cost += weights[j] * t
+        cost += t
+        makespan = max(makespan, t)
+        done += len(seq)
+    return cost + makespan + DROP_PENALTY * (n - done), finish
+
+
+# ============================================================ OR-Tools routing
+def _solve_ortools(first, link, weights, allowed, time_limit_ms) -> list[list[int]]:
     from ortools.constraint_solver import pywrapcp, routing_enums_pb2
 
-    n, nv = len(work), len(vehicles)
+    n, nv = len(weights), len(first)
     end = n + nv
     manager = pywrapcp.RoutingIndexManager(n + nv + 1, nv, [n + v for v in range(nv)], [end] * nv)
     routing = pywrapcp.RoutingModel(manager)
 
     matrix = [[0] * (n + nv + 1) for _ in range(n + nv + 1)]
-    for j, w in enumerate(work):
-        for i, prev in enumerate(work):
-            if i != j:
-                matrix[i][j] = min(BIG, d(prev.drop, w.pick) + service[j])
-        for v, veh in enumerate(vehicles):
-            matrix[n + v][j] = min(BIG, veh.offset + d(veh.start, w.pick) + service[j])
+    for j in range(n):
+        for i in range(n):
+            matrix[i][j] = link[i][j]
+        for v in range(nv):
+            matrix[n + v][j] = first[v][j]
 
     def transit(i, j):
         return matrix[manager.IndexToNode(i)][manager.IndexToNode(j)]
@@ -91,17 +173,14 @@ def _solve_ortools(vehicles, work, service, d, time_limit_ms, out: Assignment) -
     cb = routing.RegisterTransitCallback(transit)
     routing.SetArcCostEvaluatorOfAllVehicles(cb)
     routing.AddDimension(cb, 0, 200_000, True, "Time")
-    time = routing.GetDimensionOrDie("Time")
-    time.SetGlobalSpanCostCoefficient(1)
-    ids = [v.id for v in vehicles]
-    for j, w in enumerate(work):
+    time_dim = routing.GetDimensionOrDie("Time")
+    time_dim.SetGlobalSpanCostCoefficient(1)
+    for j in range(n):
         index = manager.NodeToIndex(j)
-        time.SetCumulVarSoftUpperBound(index, 0, max(1, w.weight))
-        routing.AddDisjunction([index], 50_000_000)
-        if w.allowed is not None:
-            allowed = [v for v, vid in enumerate(ids) if vid in w.allowed]
-            if allowed:
-                routing.VehicleVar(index).SetValues([-1] + allowed)  # -1 = left for later
+        time_dim.SetCumulVarSoftUpperBound(index, 0, weights[j])
+        routing.AddDisjunction([index], DROP_PENALTY)
+        if allowed[j] is not None:
+            routing.VehicleVar(index).SetValues([-1] + allowed[j])  # -1 = left for later
 
     params = pywrapcp.DefaultRoutingSearchParameters()
     params.first_solution_strategy = routing_enums_pb2.FirstSolutionStrategy.PARALLEL_CHEAPEST_INSERTION
@@ -111,42 +190,153 @@ def _solve_ortools(vehicles, work, service, d, time_limit_ms, out: Assignment) -
     if solution is None:
         raise RuntimeError("no solution")
 
-    seen = set()
-    for v, veh in enumerate(vehicles):
-        index = routing.Start(v)
-        index = solution.Value(routing.NextVar(index))
+    routes = []
+    for v in range(nv):
+        seq = []
+        index = solution.Value(routing.NextVar(routing.Start(v)))
         while not routing.IsEnd(index):
-            j = manager.IndexToNode(index)
-            out.routes[veh.id].append(work[j].id)
-            out.finish[work[j].id] = solution.Min(time.CumulVar(index))
-            seen.add(j)
+            seq.append(manager.IndexToNode(index))
             index = solution.Value(routing.NextVar(index))
-    out.unassigned += [w.id for j, w in enumerate(work) if j not in seen]
-    out.cost = solution.ObjectiveValue()
-    out.solver = "OR-Tools"
-    return out
+        routes.append(seq)
+    return routes
 
 
-def _solve_greedy(vehicles, work, service, d, out: Assignment) -> Assignment:
-    """Fallback: give the most important task to whichever forklift can finish it first."""
-    free_at = {v.id: v.offset for v in vehicles}
-    pos = {v.id: v.start for v in vehicles}
-    order = sorted(range(len(work)), key=lambda j: -work[j].weight)
-    for j in order:
-        w = work[j]
-        best = None
-        for v in vehicles:
-            if w.allowed is not None and v.id not in w.allowed:
-                continue
-            t = free_at[v.id] + d(pos[v.id], w.pick) + service[j]
-            if t < BIG and (best is None or t < best[0]):
-                best = (t, v.id)
-        if best is None:
-            out.unassigned.append(w.id)
+# ============================================================ FleetMind's own solver
+LNS_REMOVE = 0.3        # largest share of the tasks pulled out in one move
+LNS_HEAT = 0.0          # how much worse a plan may be and still be explored; tuning on real waves chose none
+
+
+def _solve_lns(first, link, weights, allowed, time_limit_ms, seed: int = 11,
+               remove: float | None = None, heat: float | None = None) -> list[list[int]]:
+    """Large-neighbourhood search built around this problem's cost.
+
+    Start: insert pallets, most urgent first, wherever they add least cost. Then, until the time
+    is up: pull a few pallets out (at random, the costliest ones, or a stretch of one forklift's
+    list), put each back at its cheapest place, and keep the plan if it is better (or, early on,
+    only slightly worse). The trick that makes it fast is that the cost of putting a pallet at
+    any place in any list is found in constant time from two running sums per list: when each
+    pallet finishes, and how much priority weight comes after it.
+    """
+    remove = LNS_REMOVE if remove is None else remove
+    heat = LNS_HEAT if heat is None else heat
+    n, nv = len(weights), len(first)
+    rng = random.Random(seed + 131 * n + nv)
+    deadline = time.perf_counter() + time_limit_ms / 1000
+    can = [allowed[j] if allowed[j] is not None else list(range(nv)) for j in range(n)]
+
+    def insert_all(routes: list[list[int]], todo: list[int]) -> bool:
+        """Put every task of `todo` into `routes` at its cheapest feasible place. False if one has none."""
+        fin, tail, ends = [], [], []                        # per route: finish times, weight after each place, end
+        for v, seq in enumerate(routes):
+            t, f = 0, []
+            for k, j in enumerate(seq):
+                t = first[v][j] if k == 0 else t + link[seq[k - 1]][j]
+                f.append(t)
+            sw, acc = [0] * (len(seq) + 1), 0
+            for k in range(len(seq) - 1, -1, -1):
+                acc += weights[seq[k]]
+                sw[k] = acc
+            fin.append(f); tail.append(sw); ends.append(t)
+        for j in todo:
+            wj, best = weights[j], None
+            top = max(ends) if ends else 0
+            for v in can[j]:
+                seq, f, sw, fv = routes[v], fin[v], tail[v], first[v]
+                size = len(seq)
+                rest = max((e for u, e in enumerate(ends) if u != v), default=0)
+                for p in range(size + 1):
+                    tj = fv[j] if p == 0 else f[p - 1] + link[seq[p - 1]][j]
+                    if tj >= BIG:
+                        continue
+                    if p < size:
+                        hop = link[j][seq[p]]
+                        if hop >= BIG:
+                            continue
+                        shift = tj + hop - f[p]
+                        end = ends[v] + shift
+                    else:
+                        shift, end = 0, tj
+                    delta = wj * tj + shift * sw[p] + (end - ends[v]) + (max(end, rest) - top)
+                    if best is None or delta < best[0]:
+                        best = (delta, v, p)
+            if best is None:
+                return False
+            _, v, p = best
+            seq = routes[v]
+            seq.insert(p, j)
+            t, f = 0, []
+            for k, x in enumerate(seq):
+                t = first[v][x] if k == 0 else t + link[seq[k - 1]][x]
+                f.append(t)
+            sw, acc = [0] * (len(seq) + 1), 0
+            for k in range(len(seq) - 1, -1, -1):
+                acc += weights[seq[k]]
+                sw[k] = acc
+            fin[v], tail[v], ends[v] = f, sw, t
+        return True
+
+    cur: list[list[int]] = [[] for _ in range(nv)]
+    left_out: list[int] = []
+    for j in sorted(range(n), key=lambda j: (-weights[j], min(first[v][j] for v in can[j]))):
+        if not insert_all(cur, [j]):
+            left_out.append(j)
+    todo_all = [j for j in range(n) if j not in left_out]
+    if len(todo_all) < 2:
+        return cur
+    cur_cost = plan_cost(first, link, weights, cur)[0]
+    best, best_cost = [r[:] for r in cur], cur_cost
+    start = time.perf_counter()
+    most = max(2, min(len(todo_all), int(remove * len(todo_all)) + 1))
+    while True:
+        now = time.perf_counter()
+        if now >= deadline:
+            break
+        cool = 1 - min(1.0, (now - start) / max(1e-6, deadline - start))
+        cand = [r[:] for r in cur]
+        k = rng.randint(1, most)
+        mode = rng.random()
+        if mode < 0.45:                                      # any k pallets
+            out = rng.sample(todo_all, k)
+        elif mode < 0.75:                                    # the k that cost the most where they are
+            _, finish = plan_cost(first, link, weights, cand)
+            ranked = sorted(todo_all, key=lambda j: -weights[j] * finish[j] * (0.6 + 0.8 * rng.random()))
+            out = ranked[:k]
+        else:                                                # a stretch of one forklift's list
+            busy = [v for v, r in enumerate(cand) if r]
+            r = cand[rng.choice(busy)]
+            a = rng.randrange(len(r))
+            out = r[a:a + k]
+        gone = set(out)
+        cand = [[j for j in r if j not in gone] for r in cand]
+        if rng.random() < 0.5:
+            out.sort(key=lambda j: -weights[j])
+        else:
+            rng.shuffle(out)
+        if not insert_all(cand, out):
             continue
-        t, vid = best
-        free_at[vid], pos[vid] = t, w.drop
-        out.routes[vid].append(w.id)
-        out.finish[w.id] = t
-    out.solver = "greedy"
-    return out
+        cost = plan_cost(first, link, weights, cand)[0]
+        if cost < cur_cost * (1 + heat * cool):
+            cur, cur_cost = cand, cost
+            if cost < best_cost:
+                best, best_cost = [r[:] for r in cand], cost
+    return best
+
+
+# ============================================================ greedy fallback
+def _solve_greedy(first, link, weights, allowed) -> list[list[int]]:
+    """Give the most important task to whichever forklift can finish it first."""
+    nv = len(first)
+    routes: list[list[int]] = [[] for _ in range(nv)]
+    free_at = [0] * nv
+    for j in sorted(range(len(weights)), key=lambda j: -weights[j]):
+        best = None
+        for v in (allowed[j] if allowed[j] is not None else range(nv)):
+            t = first[v][j] if not routes[v] else free_at[v] + link[routes[v][-1]][j]
+            if t < BIG and (best is None or t < best[0]):
+                best = (t, v)
+        if best is None:
+            continue
+        t, v = best
+        routes[v].append(j)
+        free_at[v] = t
+    return routes

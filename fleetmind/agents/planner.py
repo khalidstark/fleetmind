@@ -1,7 +1,7 @@
 """Planner Agent: turns tasks + map + fleet status into routes for every forklift.
 
 Two steps, both delegated to established algorithms:
-  assign()   - which forklift does which pallet, in which order  (Google OR-Tools)
+  assign()   - which forklift does which pallet, in which order  (OR-Tools and FleetMind's own solver)
   dispatch() - the exact collision-free path for each forklift    (space-time A*)
 Routes leave FleetMind as VDA 5050-style order messages on the bus.
 """
@@ -98,7 +98,8 @@ class PlannerAgent:
 
         ms = (time.perf_counter() - t_start) * 1000
         s.kpi["plan_ms"].append(ms)
-        return {"solver": result.solver, "tasks": len(work), "vehicles": len(vehicles), "ms": round(ms, 1),
+        return {"solver": result.solver, "tried": result.tried, "tasks": len(work), "vehicles": len(vehicles),
+                "ms": round(ms, 1),
                 "options": _plan_count(len(work), len(vehicles)),
                 "unassigned": result.unassigned, "note": result.note,
                 "routes": {rid: list(r.queue) for rid, r in s.robots.items() if r.queue}}

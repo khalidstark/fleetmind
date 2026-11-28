@@ -28,7 +28,7 @@ class ReporterAgent:
         if t.eta is None:
             return f"{t.id} has {t.remaining} pallets waiting for a free forklift."
         line = f"{t.id} will be fully loaded by {s.clock.at(t.eta)} ({t.loaded}/{t.needed} now, departs {t.departs})"
-        late = round((t.eta - t.departs_tick) / 6)
+        late = self.s.clock.minutes(t.eta - t.departs_tick)
         if late > 0:
             line += f", about {late} min after its departure time"
         return line + "."

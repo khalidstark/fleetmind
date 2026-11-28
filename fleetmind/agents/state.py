@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from ..layout import GridMap, SimClock
+from ..layout import SECONDS_PER_TICK, GridMap, SimClock
 from ..planning.nav import Nav
 
 Cell = tuple[int, int]
@@ -116,7 +116,8 @@ class FleetState:
         self.grid = GridMap(layout)
         self.known_obstacles: set[Cell] = set()
         self.nav = Nav(self.grid, self.known_obstacles)
-        self.clock = SimClock(layout.get("scenario", {}).get("clock", "13:30"))
+        self.clock = SimClock(layout.get("scenario", {}).get("clock", "13:30"),
+                              layout.get("seconds_per_tick", SECONDS_PER_TICK))
         self.tick = 0
         self.robots: dict[str, RobotView] = {
             f["id"]: RobotView(f["id"], f.get("name", f["id"]), tuple(f["pos"]), tuple(f["pos"]),

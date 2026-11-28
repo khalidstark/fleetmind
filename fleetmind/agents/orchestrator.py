@@ -658,7 +658,7 @@ class Orchestrator:
             s.log("monitor", f"{r.name} went silent", f"no report for {inc['silent_for']} ticks "
                   f"(last seen at {s.place(r.pos)})", "alert", run)
             s.log("orchestrator", "Monitor -> Planner", f"tasks paused, {n} reassigned", "action", run)
-            out["headline"].append(f"{r.name} has gone silent (no report for {inc['silent_for'] * 10} s, last seen at "
+            out["headline"].append(f"{r.name} has gone silent (no report for {round(inc['silent_for'] * s.clock.seconds)} s, last seen at "
                                    f"{s.place(r.pos)}). I paused its tasks"
                                    + (f", reassigned {n} pallet{'s' if n != 1 else ''}" if n else "")
                                    + " and keep the others clear of it. Please check it.")
@@ -687,7 +687,7 @@ class Orchestrator:
             out["replan"] = True
         elif kind == "deadline_risk":
             t = s.trucks[inc["truck"]]
-            mins = round(inc["late_by"] / 6)
+            mins = s.clock.minutes(inc["late_by"])
             s.log("monitor", f"{t.id} at risk", f"expected {s.clock.at(t.eta)}, departs {t.departs}", "warn", run)
             out["headline"].append(f"Heads up: {t.id} is now expected at {s.clock.at(t.eta)}, about {mins} min after "
                                    f"its {t.departs} departure. Say \"prioritize {t.id}\" if it must leave on time.")

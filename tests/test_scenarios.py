@@ -238,7 +238,7 @@ def test_eta_question_and_cancel_with_confirmation():
     asyncio.run(go())
 
 
-@pytest.mark.parametrize("layout", ["compact", "megahub"])
+@pytest.mark.parametrize("layout", ["compact", "megahub", "footwear"])
 def test_other_layouts_work_unchanged(layout):
     async def go():
         s = sim(layout, delays=True)

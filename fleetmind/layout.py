@@ -21,7 +21,7 @@ def list_layouts() -> list[dict]:
     for p in sorted(LAYOUT_DIR.glob("*.json")):
         d = json.loads(p.read_text())
         out.append({"id": d["id"], "name": d["name"], "description": d.get("description", "")})
-    order = {"crossdock": 0, "compact": 1, "megahub": 2}
+    order = {"crossdock": 0, "compact": 1, "megahub": 2, "footwear": 3}
     return sorted(out, key=lambda d: order.get(d["id"], 9))
 
 
@@ -111,14 +111,22 @@ SECONDS_PER_TICK = 10
 
 
 class SimClock:
-    """Maps simulation ticks to warehouse wall-clock time (one tick = 10 s)."""
+    """Maps simulation ticks to warehouse wall-clock time.
 
-    def __init__(self, start: str = "13:30"):
+    One tick is one grid square of travel. It is 10 s unless the layout says otherwise: a site
+    drawn to scale sets "seconds_per_tick" so that a square per tick is a real forklift speed.
+    """
+
+    def __init__(self, start: str = "13:30", seconds_per_tick: float = SECONDS_PER_TICK):
         self.start_s = clock_to_minutes(start) * 60
+        self.seconds = seconds_per_tick
 
     def at(self, tick: float) -> str:
-        s = int(self.start_s + tick * SECONDS_PER_TICK)
+        s = int(self.start_s + tick * self.seconds)
         return f"{(s // 3600) % 24:02d}:{(s % 3600) // 60:02d}"
 
     def tick_of(self, hhmm: str) -> int:
-        return int((clock_to_minutes(hhmm) * 60 - self.start_s) / SECONDS_PER_TICK)
+        return int((clock_to_minutes(hhmm) * 60 - self.start_s) / self.seconds)
+
+    def minutes(self, ticks: float) -> int:
+        return round(ticks * self.seconds / 60)

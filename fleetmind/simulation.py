@@ -146,6 +146,7 @@ class Simulation:
         return {"id": self.layout_id, "name": self.layout["name"], "description": self.layout.get("description", ""),
                 "grid": g.grid_strings(), "w": g.w, "h": g.h, "aisles": self.layout.get("aisles", []),
                 "trucks": self.layout["trucks"], "scenario": self.layout.get("scenario", {}),
+                **{k: self.layout[k] for k in ("source", "scale", "staging", "racks", "demand") if k in self.layout},
                 "bus": self.bus_label, "llm": self.fleet.command.label, "llm_mode": self.fleet.command.mode}
 
     def snapshot(self) -> dict:

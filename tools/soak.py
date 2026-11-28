@@ -51,15 +51,18 @@ async def one(layout: str, seed: int, limit: int = 2600) -> tuple[bool, str]:
                    + f" | obst={sorted(s.world.obstacles)} known={sorted(st.known_obstacles)} events={log[-6:]}")
 
 
+LAYOUTS = ("crossdock", "compact", "megahub", "footwear")
+
+
 async def main():
     n = int(sys.argv[1]) if len(sys.argv) > 1 else 6
     bad = 0
-    for layout in ("crossdock", "compact", "megahub"):
+    for layout in LAYOUTS:
         for seed in range(n):
             ok, msg = await one(layout, seed)
             if not ok:
                 bad += 1
                 print(f"FAIL {layout} seed {seed}: {msg}")
-    print(f"{bad} failures out of {3 * n} runs")
+    print(f"{bad} failures out of {len(LAYOUTS) * n} runs")
 
 asyncio.run(main())

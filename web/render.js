@@ -5,6 +5,24 @@ export const ROBOT_COLOURS = ["#F2B705", "#1FA3A3", "#E0589A", "#8B6CF6", "#F276
 const INK = "#1c2430", RACK = "#24508f", RACK_BEAM = "#e9792b", WOOD = "#c9a26b", WOOD_D = "#9a7848";
 const FLOOR = "#d3d0c8", FLOOR_AISLE = "#c8c5bc", WALL = "#3a4350", ORANGE = "#e4572e", GREEN = "#2e8b57";
 
+export function shelfBlocks(grid) {
+  const at = (x, y) => (grid[y] || "")[x] || "#", seen = new Set(), out = [];
+  grid.forEach((row, y) => [...row].forEach((ch, x) => {
+    if (ch < "A" || ch > "Z" || seen.has(x + "," + y)) return;
+    const b = { ch, x0: x, x1: x, y0: y, y1: y }, todo = [[x, y]];
+    seen.add(x + "," + y);
+    while (todo.length) {
+      const [cx, cy] = todo.pop();
+      b.x0 = Math.min(b.x0, cx); b.x1 = Math.max(b.x1, cx); b.y0 = Math.min(b.y0, cy); b.y1 = Math.max(b.y1, cy);
+      for (const [nx, ny] of [[cx + 1, cy], [cx - 1, cy], [cx, cy + 1], [cx, cy - 1]]) {
+        if (at(nx, ny) === ch && !seen.has(nx + "," + ny)) { seen.add(nx + "," + ny); todo.push([nx, ny]); }
+      }
+    }
+    out.push(b);
+  }));
+  return out;
+}
+
 export class MapView {
   constructor(canvas) {
     this.canvas = canvas;
@@ -104,15 +122,9 @@ export class MapView {
     });
   }
 
+  // One label per connected block of the same letter, so a letter used in two places gets two labels.
   findShelfLabels() {
-    const box = {};
-    this.grid.forEach((row, y) => [...row].forEach((c, x) => {
-      if (c >= "A" && c <= "Z") {
-        const b = (box[c] ||= { x0: x, x1: x, y0: y, y1: y });
-        b.x0 = Math.min(b.x0, x); b.x1 = Math.max(b.x1, x); b.y0 = Math.min(b.y0, y); b.y1 = Math.max(b.y1, y);
-      }
-    }));
-    return box;
+    return shelfBlocks(this.grid);
   }
 
   // ------------------------------------------------------------ drawing
@@ -156,8 +168,8 @@ export class MapView {
     c.stroke();
     // shelf letters
     c.textAlign = "center"; c.textBaseline = "middle";
-    for (const [ch, b] of Object.entries(this.shelfLabels)) {
-      const cx = (b.x0 + b.x1 + 1) / 2 * cs, cy = (b.y0 + b.y1 + 1) / 2 * cs;
+    for (const b of this.shelfLabels) {
+      const ch = b.ch, cx = (b.x0 + b.x1 + 1) / 2 * cs, cy = (b.y0 + b.y1 + 1) / 2 * cs;
       const s = Math.min(cs * 1.25, 30);
       c.font = `700 ${s}px "Barlow Condensed", sans-serif`;
       c.fillStyle = "rgba(255,255,255,.95)";

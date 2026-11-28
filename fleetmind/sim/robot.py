@@ -22,11 +22,12 @@ CHARGE_FULL = 97.0
 
 class RobotController:
     def __init__(self, rid: str, name: str, pos: Cell, battery: float, bus: MessageBus,
-                 topics: Topics, rng: random.Random, delays: bool = True):
+                 topics: Topics, rng: random.Random, delays: bool = True, drain: float = 1.0):
         self.id, self.name = rid, name
         self.pos: Cell = tuple(pos)
         self.heading: Cell = (0, 1)
         self.battery = float(battery)
+        self.drain = drain                  # battery use per tick, scaled when a tick is shorter than 10 s
         self.bus, self.topics, self.rng, self.delays = bus, topics, rng, delays
 
         self.order_id: str | None = None
@@ -150,7 +151,7 @@ class RobotController:
                 self.heading = (moved_to[0] - self.pos[0], moved_to[1] - self.pos[1])
                 self.pos = moved_to
                 self.idx += 1
-                self.battery = max(0.0, self.battery - MOVE_DRAIN)
+                self.battery = max(0.0, self.battery - MOVE_DRAIN * self.drain)
                 self.status = "moving"
                 self.queue = list(self.nodes[self.idx].get("actions", []))
             elif self._skip:
@@ -164,7 +165,7 @@ class RobotController:
                 self._clear_order()
             self.status = "idle"
         if not self.broken:
-            self.battery = max(0.0, self.battery - IDLE_DRAIN)
+            self.battery = max(0.0, self.battery - IDLE_DRAIN * self.drain)
         self.publish_state(tick)
 
     def _start_action(self, action: dict) -> None:
@@ -185,7 +186,7 @@ class RobotController:
                 self.events.append({"type": "charged"})
             return
         self.status = "loading" if kind == "pick" else "unloading"
-        self.battery = max(0.0, self.battery - ACTION_DRAIN)
+        self.battery = max(0.0, self.battery - ACTION_DRAIN * self.drain)
         self.action_left -= 1
         if self.action_left > 0:
             return

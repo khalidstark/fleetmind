@@ -29,7 +29,8 @@ class World:
         for f in layout["forklifts"]:
             self.robots[f["id"]] = RobotController(
                 f["id"], f.get("name", f["id"]), tuple(f["pos"]), f.get("battery", 100),
-                bus, self.topics, random.Random(self.rng.random()), delays)
+                bus, self.topics, random.Random(self.rng.random()), delays,
+                drain=layout.get("seconds_per_tick", 10) / 10)
 
     def announce(self) -> None:
         """Robots come online and report where they are."""

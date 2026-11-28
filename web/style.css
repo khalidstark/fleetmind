@@ -149,6 +149,13 @@ button.on { background: var(--ink); color: #fff; }
   position: absolute; left: 50%; top: 12px; transform: translateX(-50%); background: rgba(28, 36, 48, .88); color: #fff;
   border-radius: 99px; padding: 4px 13px; font-size: 13px; max-width: 46%; text-align: center; pointer-events: none;
 }
+.sourcenote {
+  position: absolute; right: 12px; bottom: 10px; max-width: 46%; background: rgba(255, 255, 255, .9); color: var(--ink);
+  border: 1px solid rgba(28, 36, 48, .25); border-radius: 5px; padding: 5px 9px; font-size: 12px; line-height: 1.35;
+}
+.sourcenote a { color: inherit; }
+.sourcenote i { display: inline-block; width: 46px; height: 7px; border-radius: 2px; vertical-align: middle; margin: 0 4px;
+  background: linear-gradient(90deg, #8a929c 0 14%, #ffe58a 14%, #f08c1a 60%, #c2161f); }
 .hint { display: none; }
 .hint.show { display: block; }
 .viewhint { transition: opacity .6s; }

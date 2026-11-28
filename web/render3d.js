@@ -2,13 +2,22 @@
 // Positions come from the World, routes and known obstacles from FleetMind.
 import * as THREE from "three";
 import { OrbitControls } from "./vendor/OrbitControls.js";
-import { ROBOT_COLOURS } from "./render.js";
+import { ROBOT_COLOURS, shelfBlocks } from "./render.js";
 
 const INK = "#1c2430", RACK = "#24508f", BEAM = "#e9792b", WOOD = "#c9a26b", WOOD_D = "#9a7848";
-const FLOOR = "#d3d0c8", FLOOR_AISLE = "#c6c2b8", WALL = "#5d6775", ORANGE = "#e4572e", GREEN = "#2e8b57";
-const WALL_H = 0.6, RACK_H = 1.6, TRAILER = 2.75, FONT = '"Barlow Condensed", "Arial Narrow", sans-serif';
+const FLOOR = "#cdcac2", WALL = "#d9dcde", WALL_CAP = "#3d4652", ORANGE = "#e4572e", GREEN = "#2e8b57", YELLOW = "#f2b705";
+const STEEL = "#59626e", DARK = "#252c36", YARD = "#8d8f8e";
+const CARTONS = ["#c9a26b", "#b98f5a", "#d6b27e", "#c4a373", "#e8e4da", "#5f87b8"];
+const WALL_H = 0.95, FONT = '"Barlow Condensed", "Arial Narrow", sans-serif';
 const isShelf = (c) => c >= "A" && c <= "Z", isDock = (c) => c >= "1" && c <= "9";
 const hash = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
+// Real pick rate -> colour of the bar on top of a rack: grey (never picked), then amber to red.
+function heat(k) {
+  if (k <= 0) return "#8a929c";
+  const c = k < 0.5 ? new THREE.Color("#ffe58a").lerp(new THREE.Color("#f08c1a"), k * 2)
+    : new THREE.Color("#f08c1a").lerp(new THREE.Color("#c2161f"), k * 2 - 2 + 1);
+  return "#" + c.getHexString();
+}
 
 function dispose(obj) {
   obj.traverse((o) => {
@@ -44,15 +53,17 @@ export class MapView3D {
     this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 1.12;
+    this.rackH = 1.5; this.levels = 2; this.pitch = 0.8; this.trailerL = 2.75; this.trailerW = null;
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color("#b9b6ae");
-    this.camera = new THREE.PerspectiveCamera(38, 1, 0.5, 400);
+    this.scene.background = new THREE.Color("#aeb3b7");
+    this.camera = new THREE.PerspectiveCamera(38, 1, 0.5, 600);
     this.controls = new OrbitControls(this.camera, canvas);
     Object.assign(this.controls, { enableDamping: true, dampingFactor: 0.12, maxPolarAngle: Math.PI * 0.46, minDistance: 6, zoomSpeed: 0.8 });
     this.controls.addEventListener("start", () => { this.moved = true; });
-    this.scene.add(new THREE.HemisphereLight("#ffffff", "#8d8a84", 1.55));
-    this.sun = new THREE.DirectionalLight("#fff4e0", 1.9);
-    this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048); this.sun.shadow.bias = -0.0006; this.sun.shadow.normalBias = 0.03;
+    this.scene.add(new THREE.HemisphereLight("#ffffff", "#8a8c8e", 1.7));
+    this.sun = new THREE.DirectionalLight("#fff1d6", 2.3);
+    this.sun.castShadow = true; this.sun.shadow.mapSize.set(4096, 4096); this.sun.shadow.bias = -0.0006; this.sun.shadow.normalBias = 0.03;
     this.scene.add(this.sun, this.sun.target);
     this.root = new THREE.Group(); this.scene.add(this.root);       // everything in grid coordinates
     this.gStatic = new THREE.Group(); this.gTrucks = new THREE.Group(); this.gRobots = new THREE.Group();
@@ -73,6 +84,13 @@ export class MapView3D {
     dispose(this.gRobots); this.robots.clear();
     dispose(this.gObst); this.obst.clear();
     this.docks = this.findDocks();
+    // A site drawn to scale brings its own rack height and lets trailers be drawn at their real size.
+    const sc = init.scale;
+    this.levels = sc ? sc.rack_levels : 2;
+    this.pitch = sc ? 1.5 / ((sc.cell_m[0] + sc.cell_m[1]) / 2) : 0.8;         // one storage level is about 1.5 m
+    this.rackH = this.levels * this.pitch - 0.1;
+    this.trailerL = sc ? 13.6 / Math.min(...sc.cell_m) * 0.86 : 2.75;          // a 13.6 m trailer, slightly shortened to keep it in frame
+    this.trailerW = sc ? 2.55 / Math.max(...sc.cell_m) + 0.1 : null;
     this.root.position.set(-init.w / 2, 0, -init.h / 2);
     this.buildStatic(); this.buildTrucks(); this.moved = false; this.resize();
   }
@@ -126,14 +144,14 @@ export class MapView3D {
   // Pull the camera back along a fixed direction until the whole site, trucks included, is in view.
   frame() {
     const { w, h } = this.layout, pad = { l: 0.6, r: 0.6, t: 0.6, b: 0.6 };
-    for (const d of this.docks) pad[d.side] = TRAILER + 1.2;
+    for (const d of this.docks) pad[d.side] = this.trailerL + 1.6;
     const x0 = -w / 2 - pad.l, x1 = w / 2 + pad.r, z0 = -h / 2 - pad.t, z1 = h / 2 + pad.b;
     const target = new THREE.Vector3((x0 + x1) / 2, 0, (z0 + z1) / 2);
     const dir = new THREE.Vector3(0.07, 0.8, 0.6).normalize(), v = new THREE.Vector3();
     const corners = [];
-    for (const x of [x0, x1]) for (const z of [z0, z1]) for (const y of [0, RACK_H]) corners.push([x, y, z]);
+    for (const x of [x0, x1]) for (const z of [z0, z1]) for (const y of [0, this.rackH]) corners.push([x, y, z]);
     let d = 8;
-    for (; d < 400; d *= 1.04) {
+    for (; d < 560; d *= 1.04) {
       this.camera.position.copy(target).addScaledVector(dir, d);
       this.camera.lookAt(target); this.camera.updateMatrixWorld();
       if (corners.every((c) => { v.set(...c).project(this.camera); return Math.abs(v.x) < 0.96 && v.y < 0.94 && v.y > -0.84; })) break;
@@ -170,9 +188,9 @@ export class MapView3D {
       const x = Math.floor(origin.x + direction.x * t + w / 2), y = Math.floor(origin.z + direction.z * t + h / 2);
       return x >= 0 && y >= 0 && x < w && y < h ? [x, y] : null;
     };
-    let c = at(RACK_H); if (c && isShelf(this.ch(...c))) return c;
+    let c = at(this.rackH); if (c && isShelf(this.ch(...c))) return c;
     c = at(0.55); if (c && this.robotAt(c)) return c;
-    c = at(RACK_H / 2); if (c && isShelf(this.ch(...c))) return c;
+    c = at(this.rackH / 2); if (c && isShelf(this.ch(...c))) return c;
     return at(0);
   }
 
@@ -182,22 +200,37 @@ export class MapView3D {
   }
 
   // ------------------------------------------------------------ static scene
+  shelfAt(x, y) { return isShelf(this.ch(x, y)); }
+  free(x, y) { const c = this.ch(x, y); return c === "." || c === "c"; }
+
+  // Concrete slab with what a real floor has painted on it: safety lines along the rack faces,
+  // marked lanes inside each truck door, the staging area, charger bays and aisle numbers.
   floorTexture() {
     const { w, h } = this.layout, T = Math.max(24, Math.min(64, Math.floor(4096 / Math.max(w, h))));
     const cv = document.createElement("canvas"); cv.width = w * T; cv.height = h * T;
     const c = cv.getContext("2d");
-    const aisle = new Set();
-    for (const a of this.layout.aisles) for (const [x, y] of a.cells) aisle.add(x + "," + y);
+    c.fillStyle = FLOOR; c.fillRect(0, 0, cv.width, cv.height);
+    for (let i = 0; i < w * h * 5; i++) {                      // speckle and wear, the same every time
+      const px = hash(i, 1.7) * cv.width, py = hash(2.3, i) * cv.height, r = hash(i, i * 0.37);
+      c.fillStyle = r > 0.5 ? "rgba(255,255,255,.05)" : "rgba(40,44,50,.045)";
+      c.beginPath(); c.arc(px, py, T * (0.05 + r * 0.28), 0, 6.3); c.fill();
+    }
+    c.strokeStyle = "rgba(28,36,48,.10)"; c.lineWidth = Math.max(1, T / 32); c.beginPath();   // slab joints
+    for (let x = 2; x < w; x += 2) { c.moveTo(x * T, T); c.lineTo(x * T, (h - 1) * T); }
+    for (let y = 2; y < h; y += 2) { c.moveTo(T, y * T); c.lineTo((w - 1) * T, y * T); }
+    c.stroke();
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       const ch = this.ch(x, y), px = x * T, py = y * T;
-      c.fillStyle = ch === "#" ? WALL : isDock(ch) ? "#f1eee6" : aisle.has(x + "," + y) ? FLOOR_AISLE : FLOOR;
-      c.fillRect(px, py, T, T);
+      if (ch === "#") { c.fillStyle = WALL_CAP; c.fillRect(px, py, T, T); continue; }
+      if (isShelf(ch)) { c.fillStyle = "rgba(28,36,48,.16)"; c.fillRect(px, py, T, T); continue; }
       if (isDock(ch)) {                       // hazard stripes on the door sill
+        c.fillStyle = "#e9e6dd"; c.fillRect(px, py, T, T);
         c.save(); c.beginPath(); c.rect(px, py, T, T); c.clip();
-        c.strokeStyle = "rgba(242,183,5,.75)"; c.lineWidth = T * 0.13;
+        c.strokeStyle = "rgba(242,183,5,.85)"; c.lineWidth = T * 0.13;
         for (let i = -T; i < T * 2; i += T * 0.42) { c.beginPath(); c.moveTo(px + i, py + T); c.lineTo(px + i + T, py); c.stroke(); }
-        c.restore();
-      } else if (ch === "c") {
+        c.restore(); continue;
+      }
+      if (ch === "c") {
         c.fillStyle = "#9bd3b1"; c.fillRect(px + 2, py + 2, T - 4, T - 4);
         c.strokeStyle = GREEN; c.lineWidth = 3; c.strokeRect(px + 3, py + 3, T - 6, T - 6);
         c.fillStyle = "#14532d"; c.beginPath();
@@ -206,13 +239,42 @@ export class MapView3D {
         c.lineTo(cx - u, cy + 3 * u); c.lineTo(cx + 2 * u, cy - 0.5 * u); c.lineTo(cx + 0.2 * u, cy - 0.5 * u);
         c.closePath(); c.fill();
       }
+      c.fillStyle = "rgba(236,178,8,.9)";      // yellow line where the floor meets a rack face
+      const t = Math.max(2, T * 0.07), m = T * 0.03;
+      if (this.shelfAt(x - 1, y)) c.fillRect(px + m, py, t, T);
+      if (this.shelfAt(x + 1, y)) c.fillRect(px + T - m - t, py, t, T);
+      if (this.shelfAt(x, y - 1)) c.fillRect(px, py + m, T, t);
+      if (this.shelfAt(x, y + 1)) c.fillRect(px, py + T - m - t, T, t);
     }
-    c.strokeStyle = "rgba(28,36,48,.08)"; c.lineWidth = 1.5; c.beginPath();
-    for (let x = 1; x < w; x++) { c.moveTo(x * T, T); c.lineTo(x * T, (h - 1) * T); }
-    for (let y = 1; y < h; y++) { c.moveTo(T, y * T); c.lineTo((w - 1) * T, y * T); }
-    c.stroke();
-    c.font = `700 ${T * 0.62}px ${FONT}`; c.textAlign = "center"; c.textBaseline = "middle"; c.fillStyle = "rgba(28,36,48,.4)";
-    for (const a of this.layout.aisles) { const [x, y] = a.cells[0]; c.fillText(a.name.replace("Aisle ", ""), (x + 0.5) * T, (y + 0.55) * T); }
+    const st = this.layout.staging;
+    if (st) {                                                   // staging floor in front of the doors
+      const [x0, y0, x1, y1] = st;
+      c.strokeStyle = "rgba(255,255,255,.8)"; c.lineWidth = T * 0.09; c.setLineDash([T * 0.6, T * 0.35]);
+      c.strokeRect((x0 + 0.3) * T, (y0 + 0.3) * T, (x1 - x0 + 0.4) * T, (y1 - y0 + 0.4) * T);
+      c.setLineDash([]);
+      c.font = `700 ${T * 1.5}px ${FONT}`; c.textAlign = "center"; c.textBaseline = "middle"; c.fillStyle = "rgba(28,36,48,.2)";
+      c.fillText("STAGING", (x0 + x1 + 1) / 2 * T, (y0 + (y1 - y0) * 0.36) * T);
+    }
+    c.textAlign = "center"; c.textBaseline = "middle";
+    for (const d of this.docks) {                               // a marked lane inside each door
+      const xs = d.cells.map((p) => p[0]), ys = d.cells.map((p) => p[1]);
+      const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+      const [dx, dy] = { b: [0, -1], t: [0, 1], l: [1, 0], r: [-1, 0] }[d.side];
+      let depth = 0;
+      while (depth < 3 && d.cells.every(([x, y]) => this.free(x + dx * (depth + 1), y + dy * (depth + 1)))) depth++;
+      if (!depth) continue;
+      const ax = dx ? (dx > 0 ? x1 + 1 : x0 - depth) : x0, ay = dy ? (dy > 0 ? y1 + 1 : y0 - depth) : y0;
+      const aw = dx ? depth : x1 - x0 + 1, ah = dy ? depth : y1 - y0 + 1;
+      c.strokeStyle = "rgba(236,178,8,.95)"; c.lineWidth = T * 0.1;
+      c.strokeRect((ax + 0.08) * T, (ay + 0.08) * T, (aw - 0.16) * T, (ah - 0.16) * T);
+      c.font = `700 ${T * Math.min(aw, ah) * 0.62}px ${FONT}`; c.fillStyle = "rgba(28,36,48,.3)";
+      c.fillText(d.dock, (ax + aw / 2) * T, (ay + ah / 2 + 0.04) * T);
+    }
+    c.font = `700 ${T * 0.62}px ${FONT}`; c.fillStyle = "rgba(28,36,48,.48)";
+    for (const a of this.layout.aisles) {
+      const ends = a.cells.length > 5 ? [a.cells[0], a.cells[a.cells.length - 1]] : [a.cells[0]];
+      for (const [x, y] of ends) c.fillText(a.name.replace("Aisle ", ""), (x + 0.5) * T, (y + 0.55) * T);
+    }
     const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
     return tex;
   }
@@ -231,50 +293,85 @@ export class MapView3D {
 
   buildStatic() {
     dispose(this.gStatic);
-    const { w, h } = this.layout, box = new THREE.BoxGeometry(1, 1, 1);
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(w + 60, h + 60), new THREE.MeshLambertMaterial({ color: "#a7a49c" }));
+    const { w, h } = this.layout, box = new THREE.BoxGeometry(1, 1, 1), H = this.rackH, pitch = this.pitch;
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(w + 90, h + 90), new THREE.MeshLambertMaterial({ color: YARD }));
     ground.rotation.x = -Math.PI / 2; ground.position.set(w / 2, -0.03, h / 2); ground.receiveShadow = true;
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshLambertMaterial({ map: this.floorTexture() }));
     floor.rotation.x = -Math.PI / 2; floor.position.set(w / 2, 0, h / 2); floor.receiveShadow = true;
     this.gStatic.add(ground, floor);
 
-    const walls = [], posts = [], decks = [], crates = [], chargers = [], boxes = {};
+    const racks = this.layout.racks || null;
+    let hottest = 1;
+    if (racks) for (const r of Object.values(racks)) hottest = Math.max(hottest, r.picks);
+    const walls = [], caps = [], posts = [], ties = [], beams = [], pallets = [], loads = [], guards = [], bars = [], chargers = [];
+    const D = 0.74;                                             // rack depth, front post to back post
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       const ch = this.ch(x, y), cx = x + 0.5, cz = y + 0.5;
-      if (ch === "#") walls.push({ x: cx, y: WALL_H / 2, z: cz, sy: WALL_H });
-      else if (ch === "c") chargers.push({ x: x + 0.13, y: 0.4, z: y + 0.13, sx: 0.16, sy: 0.8, sz: 0.16 });
-      else if (isShelf(ch)) {
-        const b = (boxes[ch] ||= { x0: x, x1: x, y0: y, y1: y });
-        b.x0 = Math.min(b.x0, x); b.x1 = Math.max(b.x1, x); b.y0 = Math.min(b.y0, y); b.y1 = Math.max(b.y1, y);
-        for (const [dx, dz] of [[0.05, 0.05], [0.95, 0.05], [0.05, 0.95], [0.95, 0.95]])
-          posts.push({ x: x + dx, y: RACK_H / 2, z: y + dz, sx: 0.07, sy: RACK_H, sz: 0.07 });
-        for (const lvl of [0.06, 0.92]) {
-          decks.push({ x: cx, y: lvl, z: cz, sx: 0.98, sy: 0.07, sz: 0.98 });
-          const r = hash(x + lvl * 7, y);
-          if (lvl > 0.5 && r < 0.12) continue;                       // some upper bays are empty
-          const s = 0.68 + r * 0.16, hgt = 0.42 + hash(y, x + lvl) * 0.2;
-          crates.push({ x: cx, y: lvl + 0.035 + hgt / 2, z: cz, sx: s, sy: hgt, sz: s,
-            c: r > 0.72 ? "#b98f5a" : r > 0.4 ? WOOD : "#d6b27e" });
+      if (ch === "#") {
+        walls.push({ x: cx, y: WALL_H / 2, z: cz, sy: WALL_H });
+        caps.push({ x: cx, y: WALL_H + 0.03, z: cz, sy: 0.06 });
+      } else if (ch === "c") {
+        chargers.push({ x: x + 0.14, y: 0.42, z: y + 0.14, sx: 0.18, sy: 0.84, sz: 0.18 });
+      } else if (isShelf(ch)) {
+        // Which way does this rack row run? Along the longer run of shelf squares.
+        let runX = 1, runZ = 1;
+        for (let k = 1; this.shelfAt(x + k, y); k++) runX++;
+        for (let k = 1; this.shelfAt(x - k, y); k++) runX++;
+        for (let k = 1; this.shelfAt(x, y + k); k++) runZ++;
+        for (let k = 1; this.shelfAt(x, y - k); k++) runZ++;
+        const alongX = runX > runZ, U = alongX ? [1, 0] : [0, 1], V = alongX ? [0, 1] : [1, 0];
+        const back = (s) => this.shelfAt(x + V[0] * s, y + V[1] * s);
+        const lean = back(1) && !back(-1) ? -0.08 : back(-1) && !back(1) ? 0.08 : 0;   // back-to-back rows leave a gap between them
+        const P = (u, v, yy, su, sy, sv, c) => ({
+          x: cx + U[0] * u + V[0] * (v + lean), y: yy, z: cz + U[1] * u + V[1] * (v + lean),
+          sx: alongX ? su : sv, sy, sz: alongX ? sv : su, c });
+        const first = !this.shelfAt(x - U[0], y - U[1]), last = !this.shelfAt(x + U[0], y + U[1]);
+        const frames = [first ? -0.46 : -0.5]; if (last) frames.push(0.46);
+        for (const u of frames) {                               // upright frames: two posts and the ties between them
+          for (const v of [-D / 2, D / 2]) posts.push(P(u, v, H / 2, 0.055, H, 0.055));
+          for (let yy = 0.14; yy < H; yy += pitch * 0.5) ties.push(P(u, 0, yy, 0.03, 0.03, D));
+          if (u !== -0.5) for (const v of [-D / 2, D / 2]) guards.push(P(u, v, 0.13, 0.1, 0.26, 0.1));
+        }
+        for (let L = 1; L < this.levels; L++) for (const v of [-D / 2, D / 2]) beams.push(P(0, v, L * pitch - 0.04, 1, 0.075, 0.045));
+        for (let L = 0; L < this.levels; L++) for (const u of [-0.25, 0.25]) {
+          const r = hash(x * 3.1 + u * 9 + L * 7.7, y * 1.9 + L);
+          if (r < 0.05 + L * 0.07) continue;                    // empty pallet positions, more of them higher up
+          const y0 = L * pitch, room = pitch - 0.19, hgt = room * (0.5 + 0.5 * hash(y + L * 3.3, x + u));
+          pallets.push(P(u, 0, y0 + 0.03, 0.42, 0.05, 0.62));
+          loads.push(P(u, 0, y0 + 0.055 + hgt / 2, 0.4, hgt, 0.58, CARTONS[Math.floor(hash(x + u * 5, y + L * 2.2) * CARTONS.length)]));
+        }
+        if (racks) {                                            // real pick rate of this rack, as a bar along its top
+          const info = racks[x + "," + y], k = info ? Math.min(1, info.picks / (hottest * 0.6)) : 0;
+          const side = lean < 0 ? -1 : lean > 0 ? 1 : 0;
+          bars.push(P(0, side * (D / 2 + 0.02), H + 0.02, 1, 0.07, 0.14, heat(k)));
         }
       }
     }
-    this.instanced(box, new THREE.MeshLambertMaterial({ color: WALL }), walls);
-    this.instanced(box, new THREE.MeshLambertMaterial({ color: RACK }), posts);
-    this.instanced(box, new THREE.MeshLambertMaterial({ color: BEAM }), decks);
-    this.instanced(box, new THREE.MeshLambertMaterial({ color: "#ffffff" }), crates);
-    this.instanced(box, new THREE.MeshLambertMaterial({ color: GREEN, emissive: "#1d6a40", emissiveIntensity: 0.5 }), chargers);
-    for (const [ch, b] of Object.entries(boxes)) {
-      const sp = sized(label(ch, { bg: RACK, size: 72, pad: 34, round: 18 }), 0.95);
-      sp.position.set((b.x0 + b.x1 + 1) / 2, RACK_H + 0.75, (b.y0 + b.y1 + 1) / 2);
+    const lam = (color, extra) => new THREE.MeshLambertMaterial({ color, ...extra });
+    this.instanced(box, lam(WALL), walls);
+    this.instanced(box, lam(WALL_CAP), caps, false);
+    this.instanced(box, lam(RACK), posts);
+    this.instanced(box, lam("#3d6db0"), ties, false);
+    this.instanced(box, lam(BEAM), beams);
+    this.instanced(box, lam(WOOD_D), pallets, false);
+    this.instanced(box, lam("#ffffff"), loads);
+    this.instanced(box, lam(YELLOW), guards, false);
+    this.instanced(box, new THREE.MeshBasicMaterial({ color: "#ffffff" }), bars, false);
+    this.instanced(box, lam(GREEN, { emissive: "#1d6a40", emissiveIntensity: 0.5 }), chargers);
+    for (const b of shelfBlocks(this.grid)) {
+      const sp = sized(label(b.ch, { bg: RACK, size: 72, pad: 34, round: 18 }), racks ? 0.7 : 0.95);
+      sp.position.set((b.x0 + b.x1 + 1) / 2, H + 0.75, (b.y0 + b.y1 + 1) / 2);
       this.gStatic.add(sp);
     }
   }
 
-  // ------------------------------------------------------------ trucks
+  // ------------------------------------------------------------ trucks and dock doors
   buildTrucks() {
     dispose(this.gTrucks); this.trucks = [];
-    const box = new THREE.BoxGeometry(1, 1, 1);
+    const box = new THREE.BoxGeometry(1, 1, 1), tyre = new THREE.CylinderGeometry(0.2, 0.2, 0.14, 16), L = this.trailerL;
     const white = new THREE.MeshLambertMaterial({ color: "#f7f5ef" }), dark = new THREE.MeshLambertMaterial({ color: "#2a323d" });
+    const frame = new THREE.MeshLambertMaterial({ color: WALL_CAP }), yellow = new THREE.MeshLambertMaterial({ color: YELLOW });
+    const glass = new THREE.MeshLambertMaterial({ color: "#16202c" });
     for (const d of this.docks) {
       const xs = d.cells.map((p) => p[0]), ys = d.cells.map((p) => p[1]);
       const x0 = Math.min(...xs), x1 = Math.max(...xs) + 1, y0 = Math.min(...ys), y1 = Math.max(...ys) + 1;
@@ -286,28 +383,46 @@ export class MapView3D {
       else if (d.side === "t") { g.position.set((x0 + x1) / 2, 0, y0); g.rotation.y = Math.PI; }
       else if (d.side === "r") { g.position.set(x1, 0, (y0 + y1) / 2); g.rotation.y = Math.PI / 2; }
       else { g.position.set(x0, 0, (y0 + y1) / 2); g.rotation.y = -Math.PI / 2; }
-      const part = (mat, sx, sy, sz, x, y, z) => {
-        const m = new THREE.Mesh(box, mat); m.scale.set(sx, sy, sz); m.position.set(x, y, z);
+      const part = (mat, sx, sy, sz, x, y, z, geo = box) => {
+        const m = new THREE.Mesh(geo, mat); m.scale.set(sx, sy, sz); m.position.set(x, y, z);
         m.castShadow = true; m.receiveShadow = true; g.add(m); return m;
       };
-      const bw = width - 0.16, bedY = 0.34;
-      part(white, bw, 0.12, TRAILER, 0, bedY, TRAILER / 2 + 0.04);
-      part(white, 0.07, 0.62, TRAILER, -bw / 2, bedY + 0.31, TRAILER / 2 + 0.04);
-      part(white, 0.07, 0.62, TRAILER, bw / 2, bedY + 0.31, TRAILER / 2 + 0.04);
-      part(white, bw, 0.62, 0.07, 0, bedY + 0.31, TRAILER + 0.04);
-      for (const sx of [-1, 1]) for (const z of [0.6, TRAILER - 0.5]) part(dark, 0.2, 0.3, 0.5, sx * (bw / 2 - 0.16), 0.15, z);
-      const cab = part(new THREE.MeshLambertMaterial({ color: "#2f6fb5" }), Math.min(bw, 2.1), 1.25, 0.95, 0, 0.72, TRAILER + 0.62);
-      part(dark, Math.min(bw, 2.1) * 0.86, 0.42, 0.05, 0, 0.98, TRAILER + 1.1);
+      // the door itself: a portal through the wall, a rolled-up shutter, bollards and rubber bumpers
+      for (const sx of [-1, 1]) {
+        part(frame, 0.14, 1.7, 1.02, sx * (width / 2 + 0.03), 0.85, -0.5);
+        part(yellow, 0.1, 0.5, 0.1, sx * (width / 2 - 0.14), 0.25, -1.08);
+        part(dark, 0.16, 0.26, 0.1, sx * (width / 2 - 0.3), 0.42, 0.05);
+      }
+      part(frame, width + 0.2, 0.16, 1.02, 0, 1.7, -0.5);
+      part(new THREE.MeshLambertMaterial({ color: "#aab2ba" }), width - 0.1, 0.2, 0.2, 0, 1.52, -0.12);
+
+      const bw = this.trailerW ? Math.min(this.trailerW, width - 0.16) : width - 0.16, bedY = 0.42, z0 = 0.12;
+      part(white, bw, 0.1, L, 0, bedY, L / 2 + z0);
+      part(white, 0.06, 0.6, L, -bw / 2, bedY + 0.3, L / 2 + z0);
+      part(white, 0.06, 0.6, L, bw / 2, bedY + 0.3, L / 2 + z0);
+      part(white, bw, 0.6, 0.06, 0, bedY + 0.3, L + z0);
+      part(dark, bw * 0.9, 0.08, L * 0.9, 0, bedY - 0.1, L / 2 + z0);
+      const axles = L > 4 ? [L * 0.2, L * 0.2 + 0.46, L * 0.2 + 0.92] : [0.6, L - 0.5];
+      for (const z of axles) for (const sx of [-1, 1]) {
+        const m = part(dark, 1, 1, 1, sx * (bw / 2 - 0.09), 0.2, z + z0, tyre); m.rotation.z = Math.PI / 2;
+      }
+      const cw = Math.min(bw, 2.1) * (this.trailerW ? 0.98 : 1), cz = L + z0 + 0.6;
+      const cab = part(new THREE.MeshLambertMaterial({ color: "#2f6fb5" }), cw, 1.2, 0.95, 0, 0.82, cz);
+      part(glass, cw * 0.88, 0.42, 0.05, 0, 1.06, cz + 0.47);
+      part(dark, cw * 0.96, 0.14, 0.1, 0, 0.3, cz + 0.46);
+      for (const z of [cz - 0.2, cz + 0.25]) for (const sx of [-1, 1]) {
+        const m = part(dark, 1, 1, 1, sx * (cw / 2 - 0.06), 0.2, z, tyre); m.rotation.z = Math.PI / 2;
+      }
       const pallets = new THREE.Group(); g.add(pallets);
       this.gTrucks.add(g);
-      this.trucks.push({ d, g, pallets, cab, bw, bedY, key: "", sprite: null });
+      this.trucks.push({ d, g, pallets, cab, bw, bedY, z0, key: "", sprite: null });
     }
     this.palletGeo = new THREE.BoxGeometry(1, 1, 1);
     this.palletMat = new THREE.MeshLambertMaterial({ color: WOOD });
   }
 
   updateTrucks() {
-    const list = this.snap ? this.snap.fleet.trucks : [];
+    const list = this.snap ? this.snap.fleet.trucks : [], L = this.trailerL;
     for (const T of this.trucks) {
       const t = list.find((t) => t.id === T.d.id) || {};
       const active = t.needed > 0, done = active && t.loaded >= t.needed;
@@ -317,51 +432,72 @@ export class MapView3D {
       if (key === T.key) continue;
       T.key = key;
       if (T.sprite) { T.g.remove(T.sprite); T.sprite.material.map.dispose(); T.sprite.material.dispose(); }
-      T.sprite = sized(label(text, { bg, size: 60 }), active ? 0.72 : 0.58);
-      T.sprite.position.set(0, 1.9, TRAILER / 2 + 0.3);
+      T.sprite = sized(label(text, { bg, size: 60 }), active ? 0.9 : 0.72);
+      T.sprite.position.set(0, 2.1, Math.min(L / 2, 2.2) + 0.3);
       T.g.add(T.sprite);
       T.pallets.clear();
-      const s = 0.44, gap = 0.08, per = Math.max(1, Math.floor((T.bw - 0.2) / (s + gap))), rows = Math.floor((TRAILER - 0.2) / (s + gap));
+      // pallets go in from the cab end, two abreast in a real-size trailer
+      const gap = 0.06, s = T.bw < 1.3 ? (T.bw - 0.12 - gap) / 2 : 0.44, sz = 0.42;
+      const per = Math.max(1, Math.floor((T.bw - 0.1) / (s + gap))), rows = Math.max(1, Math.floor((L - 0.2) / (sz + gap)));
       const startX = -((per - 1) * (s + gap)) / 2;
       for (let i = 0; i < (t.loaded || 0); i++) {
         const layer = Math.floor(i / (per * rows)), j = i % (per * rows);
         const m = new THREE.Mesh(this.palletGeo, this.palletMat);
-        m.scale.set(s, 0.36, s);
-        m.position.set(startX + (j % per) * (s + gap), T.bedY + 0.06 + 0.18 + layer * 0.38, TRAILER - 0.3 - Math.floor(j / per) * (s + gap));
+        m.scale.set(s, 0.36, sz);
+        m.position.set(startX + (j % per) * (s + gap), T.bedY + 0.05 + 0.18 + layer * 0.38, T.z0 + L - 0.3 - Math.floor(j / per) * (sz + gap));
         m.castShadow = true; T.pallets.add(m);
       }
     }
   }
 
   // ------------------------------------------------------------ forklifts
+  // A counterbalance truck: chassis, rounded counterweight, overhead guard, seat, two-stage mast and forks.
   addRobot(r) {
     const col = this.colours[r.id], g = new THREE.Group(), box = new THREE.BoxGeometry(1, 1, 1);
-    const body = new THREE.MeshLambertMaterial({ color: col }), dark = new THREE.MeshLambertMaterial({ color: "#252c36" });
-    const steel = new THREE.MeshLambertMaterial({ color: "#59626e" });
-    const turn = new THREE.Group(); turn.scale.setScalar(1.22); g.add(turn);                     // forward is +x
+    const body = new THREE.MeshLambertMaterial({ color: col }), dark = new THREE.MeshLambertMaterial({ color: DARK });
+    const steel = new THREE.MeshLambertMaterial({ color: STEEL });
+    const turn = new THREE.Group(); turn.scale.setScalar(1.2); g.add(turn);                      // forward is +x
     const part = (mat, sx, sy, sz, x, y, z, parent = turn) => {
       const m = new THREE.Mesh(box, mat); m.scale.set(sx, sy, sz); m.position.set(x, y, z); m.castShadow = true; parent.add(m); return m;
     };
-    part(body, 0.6, 0.3, 0.5, -0.08, 0.3, 0);
-    part(dark, 0.2, 0.36, 0.5, -0.32, 0.36, 0);                       // counterweight
-    part(dark, 0.14, 0.2, 0.3, -0.08, 0.54, 0);                       // seat
-    for (const [x, z] of [[-0.3, -0.22], [-0.3, 0.22], [0.12, -0.22], [0.12, 0.22]]) part(dark, 0.035, 0.52, 0.035, x, 0.7, z);
-    part(body, 0.5, 0.04, 0.5, -0.09, 0.97, 0);                       // roof
-    for (const z of [-0.14, 0.14]) part(steel, 0.05, 1.15, 0.05, 0.25, 0.62, z);   // mast
-    const wheel = new THREE.CylinderGeometry(0.11, 0.11, 0.09, 14);
-    for (const [x, z] of [[-0.24, -0.25], [-0.24, 0.25], [0.14, -0.25], [0.14, 0.25]]) {
-      const m = new THREE.Mesh(wheel, dark); m.rotation.x = Math.PI / 2; m.position.set(x, 0.11, z); turn.add(m);
+    part(body, 0.52, 0.26, 0.5, -0.04, 0.3, 0);                       // chassis
+    part(dark, 0.5, 0.05, 0.52, -0.04, 0.16, 0);                      // skirt
+    const cw = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.34, 20, 1, false, Math.PI, Math.PI), body);
+    cw.position.set(-0.3, 0.33, 0); cw.castShadow = true; turn.add(cw);                           // rounded counterweight
+    part(dark, 0.16, 0.06, 0.3, -0.12, 0.47, 0);                      // seat
+    part(dark, 0.05, 0.22, 0.28, -0.2, 0.56, 0);                      // seat back
+    part(dark, 0.03, 0.2, 0.03, 0.08, 0.52, 0);                       // steering column
+    const wheelRim = new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.014, 6, 14), dark);
+    wheelRim.rotation.y = Math.PI / 2; wheelRim.rotation.z = 0.5; wheelRim.position.set(0.07, 0.63, 0); turn.add(wheelRim);
+    for (const [x, z] of [[-0.28, -0.22], [-0.28, 0.22], [0.14, -0.22], [0.14, 0.22]]) part(dark, 0.03, 0.56, 0.03, x, 0.7, z);
+    part(dark, 0.48, 0.03, 0.5, -0.07, 0.99, 0);                      // overhead guard
+    for (const z of [-0.12, 0, 0.12]) part(dark, 0.44, 0.015, 0.02, -0.07, 1.01, z);
+    for (const z of [-0.14, 0.14]) part(steel, 0.05, 1.2, 0.05, 0.25, 0.64, z);   // mast channels
+    for (const y of [0.3, 0.75, 1.2]) part(steel, 0.04, 0.04, 0.3, 0.25, y, 0);   // mast cross-members
+    const tyre = new THREE.CylinderGeometry(1, 1, 1, 16), hub = new THREE.MeshLambertMaterial({ color: "#d9a514" });
+    for (const [x, z, rad] of [[-0.26, -0.24, 0.1], [-0.26, 0.24, 0.1], [0.14, -0.25, 0.13], [0.14, 0.25, 0.13]]) {
+      const m = new THREE.Mesh(tyre, dark); m.rotation.x = Math.PI / 2; m.scale.set(rad, 0.1, rad); m.position.set(x, rad, z); m.castShadow = true; turn.add(m);
+      const k = new THREE.Mesh(tyre, hub); k.rotation.x = Math.PI / 2; k.scale.set(rad * 0.5, 0.11, rad * 0.5); k.position.set(x, rad, z); turn.add(k);
+    }
+    for (const z of [-0.18, 0.18]) {                                  // head lamps
+      const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), new THREE.MeshBasicMaterial({ color: "#fff6cf" }));
+      lamp.position.set(0.2, 0.9, z); turn.add(lamp);
     }
     const lift = new THREE.Group(); turn.add(lift);
-    for (const z of [-0.13, 0.13]) part(steel, 0.42, 0.03, 0.08, 0.48, 0, z, lift);
-    part(steel, 0.04, 0.3, 0.38, 0.29, 0.14, 0, lift);
-    const load = part(new THREE.MeshLambertMaterial({ color: WOOD }), 0.4, 0.36, 0.44, 0.5, 0.2, 0, lift);
+    for (const z of [-0.13, 0.13]) { part(steel, 0.44, 0.025, 0.07, 0.5, 0, z, lift); part(steel, 0.03, 0.2, 0.07, 0.295, 0.09, z, lift); }
+    part(steel, 0.03, 0.04, 0.4, 0.29, 0.2, 0, lift);                 // carriage
+    for (const z of [-0.16, -0.05, 0.05, 0.16]) part(steel, 0.02, 0.34, 0.02, 0.29, 0.38, z, lift);   // load backrest
+    part(steel, 0.02, 0.02, 0.36, 0.29, 0.55, 0, lift);
+    const load = new THREE.Group(); lift.add(load);
+    part(new THREE.MeshLambertMaterial({ color: WOOD_D }), 0.42, 0.05, 0.44, 0.52, 0.04, 0, load);
+    part(new THREE.MeshLambertMaterial({ color: WOOD }), 0.4, 0.32, 0.42, 0.52, 0.225, 0, load);
+    part(new THREE.MeshLambertMaterial({ color: "#e8e4da" }), 0.401, 0.04, 0.421, 0.52, 0.3, 0, load);
     const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.07, 12, 8), new THREE.MeshBasicMaterial({ color: ORANGE }));
-    beacon.position.set(-0.09, 1.05, 0); turn.add(beacon);
+    beacon.position.set(-0.09, 1.07, 0); turn.add(beacon);
     const ring = new THREE.Mesh(new THREE.RingGeometry(0.56, 0.68, 40), new THREE.MeshBasicMaterial({ color: INK, transparent: true, depthWrite: false }));
     ring.rotation.x = -Math.PI / 2; ring.position.y = 0.035; g.add(ring);
     const tag = sized(label(r.name.split(" ").pop(), { bg: col, fg: INK, size: 64, pad: 30, round: 47 }), 0.62);
-    tag.position.y = 1.55; g.add(tag);
+    tag.position.y = 1.62; g.add(tag);
     g.position.set(r.pos[0] + 0.5, 0, r.pos[1] + 0.5);
     this.gRobots.add(g);
     this.robots.set(r.id, { g, turn, lift, load, beacon, ring, body, col, yaw: Math.atan2(-r.heading[1], r.heading[0]) });
@@ -404,7 +540,7 @@ export class MapView3D {
     };
     this.pDash = pool(new THREE.BoxGeometry(1, 0.02, 1), new THREE.MeshBasicMaterial(), 4000);
     this.pEnd = pool(new THREE.CylinderGeometry(0.2, 0.2, 0.03, 20), new THREE.MeshBasicMaterial(), 64);
-    this.pSlot = pool(new THREE.BoxGeometry(1.04, RACK_H + 0.06, 1.04),
+    this.pSlot = pool(new THREE.BoxGeometry(1.04, 1, 1.04),
       new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.42, depthWrite: false }), 256);
     this.hoverMesh = new THREE.Mesh(new THREE.RingGeometry(0.54, 0.7, 4), new THREE.MeshBasicMaterial({ color: INK, depthTest: false, transparent: true }));
     this.hoverMesh.rotation.x = -Math.PI / 2; this.hoverMesh.rotation.z = Math.PI / 4; this.hoverMesh.renderOrder = 5;
@@ -413,6 +549,7 @@ export class MapView3D {
 
   updateDynamic(now) {
     const o = new THREE.Object3D(), col = new THREE.Color(), fade = new THREE.Color(FLOOR);
+    o.scale.set(1, 1, 1);
     let n = 0, e = 0;
     this.snap.fleet.robots.forEach((r, idx) => {
       if (!r.route || r.route.length < 2 || !r.online) return;
@@ -439,7 +576,7 @@ export class MapView3D {
     for (const t of this.snap.fleet.tasks) {
       if (t.status === "picked" || s >= 256) continue;
       const k = t.slot.join(","); if (seen.has(k)) continue; seen.add(k);
-      o.position.set(t.slot[0] + 0.5, RACK_H / 2, t.slot[1] + 0.5); o.scale.set(1, 1, 1); o.updateMatrix();
+      o.position.set(t.slot[0] + 0.5, this.rackH / 2 + 0.05, t.slot[1] + 0.5); o.scale.set(1, this.rackH + 0.12, 1); o.updateMatrix();
       this.pSlot.setMatrixAt(s, o.matrix); this.pSlot.setColorAt(s++, col.set(t.robot ? this.colours[t.robot] : "#ffffff"));
     }
     this.pSlot.count = s;
@@ -484,7 +621,7 @@ export class MapView3D {
     this.hoverMesh.visible = !!this.hover;
     if (this.hover) {
       const tall = isShelf(this.ch(...this.hover));
-      this.hoverMesh.position.set(this.hover[0] + 0.5, tall ? RACK_H + 0.03 : 0.05, this.hover[1] + 0.5);
+      this.hoverMesh.position.set(this.hover[0] + 0.5, tall ? this.rackH + 0.09 : 0.05, this.hover[1] + 0.5);
       this.hoverMesh.material.color.set({ obstacle: ORANGE, shelf: RACK, aisle: "#ffffff", select: INK }[this.tool]);
     }
     this.renderer.render(this.scene, this.camera);

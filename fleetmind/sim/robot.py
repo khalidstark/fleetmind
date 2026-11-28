@@ -125,8 +125,11 @@ class RobotController:
             return nxt
         return None
 
-    def step(self, tick: int, moved_to: Cell | None, blocked_by: Cell | None) -> None:
-        """Advance one tick. The World tells us whether the sensor saw the next square free."""
+    def step(self, tick: int, moved_to: Cell | None, blocked_by: Cell | None, giving_way: bool = False) -> None:
+        """Advance one tick. The World tells us whether the sensor saw the next square free.
+
+        giving_way: the square ahead is being left by a truck turning out of it, so we hold one
+        tick for it to clear. That is normal driving, not a blockage to report."""
         if self.offline:
             return  # silent
         self.obstacle = None
@@ -154,7 +157,7 @@ class RobotController:
                 self.battery = max(0.0, self.battery - MOVE_DRAIN * self.drain)
                 self.status = "moving"
                 self.queue = list(self.nodes[self.idx].get("actions", []))
-            elif self._skip:
+            elif self._skip or giving_way:
                 self.status = "moving"
             else:
                 self.status = "blocked"

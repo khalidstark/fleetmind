@@ -17,9 +17,16 @@ def sim(layout="crossdock", delays=False):
 async def run_until(s: Simulation, cond, limit=900):
     seen = set()
     for _ in range(limit):
+        before = [r.pos for r in s.world.robots.values()]
         await s.step()
         pos = [r.pos for r in s.world.robots.values()]
         assert len(pos) == len(set(pos)), "two forklifts in one square"
+        # half-way through the step, no two trucks are closer than one square centre to centre
+        mid = [((a[0] + b[0]) / 2, (a[1] + b[1]) / 2) for a, b in zip(before, pos)]
+        for i in range(len(mid)):
+            for j in range(i):
+                assert abs(mid[i][0] - mid[j][0]) + abs(mid[i][1] - mid[j][1]) >= 1 and \
+                    (mid[i][0] - mid[j][0]) ** 2 + (mid[i][1] - mid[j][1]) ** 2 >= 0.999, "two forklifts clipped a corner"
         assert all(s.world.grid.drivable(p) and p not in s.world.obstacles for p in pos)
         if cond():
             return s.world.tick

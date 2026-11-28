@@ -35,6 +35,17 @@ def test_spacetime_avoids_head_on_in_narrow_aisle():
                 assert not (c == down[k - 1] and p[k - 1] == down[k]), "swapped head-on"
 
 
+def test_spacetime_does_not_cut_the_corner_behind_a_turning_truck():
+    nav = nav_for()
+    res = Reservations()
+    res.add_timeline("other", [(18, 6), (19, 6), (20, 6), (21, 6)], 0)   # leaves (18,6) sideways at tick 0
+    p = plan_path(nav, (18, 7), (18, 5), 0, res)
+    assert p is not None and p[-1] == (18, 5)
+    assert p[1] != (18, 6), "entered the square while its occupant was still turning out of it"
+    follow = plan_path(nav, (17, 6), (19, 6), 0, res)
+    assert follow[:3] == [(17, 6), (18, 6), (19, 6)], "nose-to-tail in a straight line is still allowed"
+
+
 def test_spacetime_routes_around_parked_robot():
     nav = nav_for()
     res = Reservations()

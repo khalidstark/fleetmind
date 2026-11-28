@@ -82,6 +82,33 @@ def test_robots_never_share_a_cell_head_on():
     assert a.status == "blocked" and b.status == "blocked"
 
 
+def test_robot_gives_way_when_the_truck_ahead_turns_out_sideways():
+    world, bus, fleet_bus = make_world()
+    a, b = world.robots["forkliftA"], world.robots["forkliftB"]
+    a.pos, b.pos = (18, 6), (18, 7)
+    t = Topics()
+    fleet_bus.publish(t.order(a.id), make_order("oa", a.id, [(18, 6), (19, 6), (20, 6)], {}))   # leaves to the side
+    fleet_bus.publish(t.order(b.id), make_order("ob", b.id, [(18, 7), (18, 6), (18, 5)], {}))   # drives into A's square
+    bus.pump(); fleet_bus.pump()
+    world.step()
+    assert a.pos == (19, 6) and b.pos == (18, 7), "B must hold while A clears the corner"
+    assert b.status == "moving" and b.obstacle is None, "giving way is not a blockage"
+    world.step()
+    assert b.pos == (18, 6)
+
+
+def test_robot_follows_nose_to_tail_in_a_straight_line():
+    world, bus, fleet_bus = make_world()
+    a, b = world.robots["forkliftA"], world.robots["forkliftB"]
+    a.pos, b.pos = (19, 6), (18, 6)
+    t = Topics()
+    fleet_bus.publish(t.order(a.id), make_order("oa", a.id, [(19, 6), (20, 6), (21, 6)], {}))
+    fleet_bus.publish(t.order(b.id), make_order("ob", b.id, [(18, 6), (19, 6), (20, 6)], {}))
+    bus.pump(); fleet_bus.pump()
+    world.step()
+    assert a.pos == (20, 6) and b.pos == (19, 6)
+
+
 def test_offline_robot_is_silent():
     world, bus, fleet_bus = make_world()
     n = []

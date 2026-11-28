@@ -332,7 +332,8 @@ export class MapView {
       if (sel) { c.strokeStyle = INK; c.lineWidth = 2; c.setLineDash([5, 4]); c.lineDashOffset = -now / 50;
         c.beginPath(); c.arc(0, 0, cs * 0.78, 0, 7); c.stroke(); c.setLineDash([]); }
       c.rotate(ang);
-      const b = cs * 0.4;
+      // sized and centred so the whole truck, forks and load included, turns inside its own square
+      const b = cs * 0.28; c.translate(-b * 0.26, 0);
       // forks and carried pallet
       c.fillStyle = "#4b5563"; c.fillRect(b * 0.5, -b * 0.62, b * 1.05, b * 0.22); c.fillRect(b * 0.5, b * 0.4, b * 1.05, b * 0.22);
       if (r.load) {
@@ -348,8 +349,8 @@ export class MapView {
       c.restore();
       // letter
       c.fillStyle = INK; c.textAlign = "center"; c.textBaseline = "middle";
-      c.font = `700 ${Math.max(10, cs * 0.52)}px "Barlow Condensed", sans-serif`;
-      const lx = cx - Math.cos(ang) * b * 0.36, ly = cy - Math.sin(ang) * b * 0.36;
+      c.font = `700 ${Math.max(9, cs * 0.42)}px "Barlow Condensed", sans-serif`;
+      const lx = cx - Math.cos(ang) * b * 0.48, ly = cy - Math.sin(ang) * b * 0.48;
       c.fillText(r.name.split(" ").pop(), lx, ly + 1);
       // status marks
       if (bad) this.mark(c, cx, cy, cs, ORANGE, "!", now, true);

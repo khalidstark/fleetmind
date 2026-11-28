@@ -1,8 +1,9 @@
 """Space-time A*: routes that avoid other robots' planned positions, not just walls.
 
 Every robot's remaining route is entered in a reservation table (cell, tick). A new route is
-searched in (cell, tick) space, so two forklifts never plan to be in the same square, or to
-swap squares head-on in a narrow aisle. Waiting in place is a legal move.
+searched in (cell, tick) space, so two forklifts never plan to be in the same square, to swap
+squares head-on in a narrow aisle, or to cut through the same corner. Waiting in place is a
+legal move.
 """
 from __future__ import annotations
 
@@ -41,6 +42,20 @@ class Reservations:
         q = self.cells.get((b, t))
         return q is not None and self.cells.get((a, t + 1)) == q
 
+    def cuts_corner(self, a: Cell, b: Cell, t: int) -> bool:
+        """Would moving a -> b during (t, t+1) come within a truck length of another robot?
+
+        Entering a square as its occupant leaves is only safe nose-to-tail, both driving the same
+        way. If the occupant leaves sideways, the two trucks pass diagonally through the same
+        corner. The same holds for whoever enters the square we are leaving.
+        """
+        d = (b[0] - a[0], b[1] - a[1])
+        q = self.cells.get((b, t))
+        if q is not None and self.cells.get(((b[0] + d[0], b[1] + d[1]), t + 1)) != q:
+            return True
+        q = self.cells.get((a, t + 1))
+        return q is not None and self.cells.get(((a[0] - d[0], a[1] - d[1]), t)) != q
+
     def parked_cells(self) -> set[Cell]:
         return set(self.parked)
 
@@ -70,7 +85,7 @@ def plan_path(nav: Nav, start: Cell, goal: Cell, t0: int, res: Reservations,
         for nxt in [c, *nav.neighbours(c)]:
             if nxt not in h or (nxt, t + 1) in came:
                 continue
-            if res.occupied(nxt, t + 1) or (nxt != c and res.swap(c, nxt, t)):
+            if res.occupied(nxt, t + 1) or (nxt != c and (res.swap(c, nxt, t) or res.cuts_corner(c, nxt, t))):
                 continue
             came[(nxt, t + 1)] = (c, t)
             g = t + 1 - t0

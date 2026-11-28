@@ -456,7 +456,11 @@ export class MapView3D {
     const col = this.colours[r.id], g = new THREE.Group(), box = new THREE.BoxGeometry(1, 1, 1);
     const body = new THREE.MeshLambertMaterial({ color: col }), dark = new THREE.MeshLambertMaterial({ color: DARK });
     const steel = new THREE.MeshLambertMaterial({ color: STEEL });
-    const turn = new THREE.Group(); turn.scale.setScalar(1.2); g.add(turn);                      // forward is +x
+    // The truck turns about the middle of its footprint, and every part of it (forks and load
+    // included) stays inside a circle 0.95 squares wide. Trucks are never closer than one square
+    // centre to centre, so they cannot touch, even while one of them spins on the spot.
+    const spin = new THREE.Group(); g.add(spin);
+    const turn = new THREE.Group(); turn.scale.setScalar(0.7); turn.position.x = -0.09 * 0.7; spin.add(turn);   // forward is +x
     const part = (mat, sx, sy, sz, x, y, z, parent = turn) => {
       const m = new THREE.Mesh(box, mat); m.scale.set(sx, sy, sz); m.position.set(x, y, z); m.castShadow = true; parent.add(m); return m;
     };
@@ -494,13 +498,13 @@ export class MapView3D {
     part(new THREE.MeshLambertMaterial({ color: "#e8e4da" }), 0.401, 0.04, 0.421, 0.52, 0.3, 0, load);
     const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.07, 12, 8), new THREE.MeshBasicMaterial({ color: ORANGE }));
     beacon.position.set(-0.09, 1.07, 0); turn.add(beacon);
-    const ring = new THREE.Mesh(new THREE.RingGeometry(0.56, 0.68, 40), new THREE.MeshBasicMaterial({ color: INK, transparent: true, depthWrite: false }));
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.6, 40), new THREE.MeshBasicMaterial({ color: INK, transparent: true, depthWrite: false }));
     ring.rotation.x = -Math.PI / 2; ring.position.y = 0.035; g.add(ring);
     const tag = sized(label(r.name.split(" ").pop(), { bg: col, fg: INK, size: 64, pad: 30, round: 47 }), 0.62);
-    tag.position.y = 1.62; g.add(tag);
+    tag.position.y = 1.3; g.add(tag);
     g.position.set(r.pos[0] + 0.5, 0, r.pos[1] + 0.5);
     this.gRobots.add(g);
-    this.robots.set(r.id, { g, turn, lift, load, beacon, ring, body, col, yaw: Math.atan2(-r.heading[1], r.heading[0]) });
+    this.robots.set(r.id, { g, turn: spin, lift, load, beacon, ring, body, col, yaw: Math.atan2(-r.heading[1], r.heading[0]) });
   }
 
   drawRobots(now) {

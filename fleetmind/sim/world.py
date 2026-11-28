@@ -16,6 +16,10 @@ from .robot import RobotController
 Cell = tuple[int, int]
 
 
+def _step(a: Cell, b: Cell) -> Cell:
+    return (b[0] - a[0], b[1] - a[1])
+
+
 class World:
     def __init__(self, layout: dict, bus: MessageBus, topics: Topics | None = None,
                  seed: int = 7, delays: bool = True):
@@ -73,7 +77,8 @@ class World:
                 result[rid] = False
             else:
                 claimed[c] = rid
-        # follow-the-leader: a square is free if its occupant is leaving it this tick
+        # follow-the-leader: a square is free if its occupant is leaving it this tick, straight ahead of us
+        giving_way: set[str] = set()
         progress = True
         while progress:
             progress = False
@@ -87,6 +92,9 @@ class World:
                     result[rid] = False
                 elif want[other] == self.robots[rid].pos:
                     result[rid] = False  # head-on swap
+                elif _step(self.robots[other].pos, want[other]) != _step(self.robots[rid].pos, c):
+                    result[rid] = False  # the occupant is leaving sideways: the trucks would clip at the corner
+                    giving_way.add(rid)   # a one-tick wait for the square to clear, not an obstacle
                 elif result.get(other) is True:
                     result[rid] = True
                 else:
@@ -99,7 +107,7 @@ class World:
             if c is not None and result[r.id]:
                 r.step(self.tick, c, None)
             else:
-                r.step(self.tick, None, c)
+                r.step(self.tick, None, c, giving_way=r.id in giving_way)
 
     # ------------------------------------------------------------ events
     def toggle_obstacle(self, c: Cell) -> str | None:

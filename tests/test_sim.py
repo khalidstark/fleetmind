@@ -86,6 +86,7 @@ def test_robot_gives_way_when_the_truck_ahead_turns_out_sideways():
     world, bus, fleet_bus = make_world()
     a, b = world.robots["forkliftA"], world.robots["forkliftB"]
     a.pos, b.pos = (18, 6), (18, 7)
+    a.heading, b.heading = (1, 0), (0, -1)
     t = Topics()
     fleet_bus.publish(t.order(a.id), make_order("oa", a.id, [(18, 6), (19, 6), (20, 6)], {}))   # leaves to the side
     fleet_bus.publish(t.order(b.id), make_order("ob", b.id, [(18, 7), (18, 6), (18, 5)], {}))   # drives into A's square
@@ -101,12 +102,29 @@ def test_robot_follows_nose_to_tail_in_a_straight_line():
     world, bus, fleet_bus = make_world()
     a, b = world.robots["forkliftA"], world.robots["forkliftB"]
     a.pos, b.pos = (19, 6), (18, 6)
+    a.heading = b.heading = (1, 0)
     t = Topics()
     fleet_bus.publish(t.order(a.id), make_order("oa", a.id, [(19, 6), (20, 6), (21, 6)], {}))
     fleet_bus.publish(t.order(b.id), make_order("ob", b.id, [(18, 6), (19, 6), (20, 6)], {}))
     bus.pump(); fleet_bus.pump()
     world.step()
     assert a.pos == (20, 6) and b.pos == (19, 6)
+
+
+def test_robot_stops_to_turn_before_driving_sideways():
+    world, bus, fleet_bus = make_world()
+    a = world.robots["forkliftA"]
+    a.pos, a.heading = (18, 6), (1, 0)
+    fleet_bus.publish(Topics().order(a.id), make_order("oa", a.id, [(18, 6), (19, 6), (19, 5), (19, 6)], {}))
+    bus.pump(); fleet_bus.pump()
+    seen = []
+    for _ in range(6):
+        world.step()
+        seen.append((a.pos, a.heading))
+    assert seen == [((19, 6), (1, 0)),                       # straight ahead
+                    ((19, 6), (0, -1)), ((19, 5), (0, -1)),  # a quarter turn costs one tick
+                    ((19, 5), (1, 0)), ((19, 5), (0, 1)),    # a U-turn costs two
+                    ((19, 6), (0, 1))]
 
 
 def test_offline_robot_is_silent():

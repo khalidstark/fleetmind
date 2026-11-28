@@ -13,6 +13,7 @@ import time
 from ..bus.base import MessageBus
 from ..bus.topics import Topics, make_order
 from ..planning import assignment
+from ..planning.nav import heading_after
 from ..planning.spacetime import Reservations, route
 from .state import FleetState, RobotView, Task
 
@@ -34,7 +35,7 @@ class PlannerAgent:
         nav = s.nav
 
         def d(a, b):
-            return nav.dist(a, b)
+            return nav.ticks(a, b)
 
         vehicles: list[assignment.Vehicle] = []
         committed: dict[str, tuple[str, int]] = {}  # task -> (robot, finish offset)
@@ -116,7 +117,7 @@ class PlannerAgent:
                     pick = slots[0][1]
                     work.append(assignment.Work(f"warm{i}", pick, self._nearest_drop(pick, trucks[i % len(trucks)]), 1, None))
             vehicles = [assignment.Vehicle(r.id, r.pos, 0) for r in s.robots.values()]
-            assignment.solve(vehicles, work, lambda a, b: s.nav.dist(a, b), HANDLE_TICKS, 30)
+            assignment.solve(vehicles, work, lambda a, b: s.nav.ticks(a, b), HANDLE_TICKS, 30)
         except Exception:
             pass                                    # warm-up is only a speed-up
 
@@ -292,13 +293,13 @@ class PlannerAgent:
             target = r.home
             if s.robot_at(target, exclude=r.id) or not nav.passable(target):
                 return None
-            p, how = route(nav, r.pos, target, t0, res)
+            p, how = route(nav, r.pos, target, t0, res, heading=r.heading)
             return (p, {}, how) if p and len(p) > 1 else None
         if key == "charge":
             target = self._charger_for(r)
             if target is None:
                 return None
-            p, how = route(nav, r.pos, target, t0, res)
+            p, how = route(nav, r.pos, target, t0, res, heading=r.heading)
             if not p:
                 return None
             return p, {len(p) - 1: [{"type": "charge"}]}, how
@@ -307,24 +308,24 @@ class PlannerAgent:
         cells: list[Cell] = [r.pos]
         actions: dict[int, list[dict]] = {}
         how = "coordinated"
-        start, t = r.pos, t0
+        start, t, facing = r.pos, t0, r.heading
         carrying = bool(r.load and r.load.get("taskId") == task.id)
         if not carrying:
             if not self._ensure_pick(task, r.pos):
                 return None
-            p1, how = route(nav, r.pos, task.pick, t0, res, dwell=HANDLE_TICKS)
+            p1, how = route(nav, r.pos, task.pick, t0, res, dwell=HANDLE_TICKS, heading=r.heading)
             if not p1:
                 return None
             cells = p1
             actions[len(cells) - 1] = [{"type": "pick", "taskId": task.id, "truck": task.truck,
                                         "shelf": task.shelf, "slot": list(task.slot),
                                         "duration": HANDLE_TICKS}]
-            start, t = task.pick, t0 + len(p1) - 1 + HANDLE_TICKS
+            start, t, facing = task.pick, t0 + len(p1) - 1 + HANDLE_TICKS, heading_after(p1, r.heading)
         best = None
         for dc in s.grid.drop_cells(s.trucks[task.truck].dock):
             if not nav.passable(dc):
                 continue
-            p2, how2 = route(nav, start, dc, t, res, dwell=HANDLE_TICKS)
+            p2, how2 = route(nav, start, dc, t, res, dwell=HANDLE_TICKS, heading=facing)
             if p2 and (best is None or len(p2) < len(best[0])):
                 best = (p2, how2)
         if best is None:

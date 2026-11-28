@@ -515,7 +515,9 @@ export class MapView3D {
       R.g.position.set(p[0] + 0.5, 0, p[1] + 0.5);
       const want = Math.atan2(-a.head[1], a.head[0]);
       let diff = want - R.yaw; diff = Math.atan2(Math.sin(diff), Math.cos(diff));
-      R.yaw += diff * 0.22; R.turn.rotation.y = R.yaw;
+      // a quarter turn takes one tick with the truck standing still, so finish the rotation within it
+      const dt = Math.min(200, now - (R.seen || now)); R.seen = now;
+      R.yaw += diff * (1 - Math.exp(-dt / Math.max(20, this.tickMs * 0.28))); R.turn.rotation.y = R.yaw;
       R.load.visible = !!r.load;
       const liftTo = r.load ? 0.3 : r.status === "loading" || r.status === "unloading" ? 0.22 : 0.07;
       R.lift.position.y += (liftTo - R.lift.position.y) * 0.15;

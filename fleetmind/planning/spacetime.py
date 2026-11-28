@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import heapq
 
-from .nav import Nav
+from .nav import HEADINGS, Nav, with_turns
 
 Cell = tuple[int, int]
 
@@ -60,45 +60,61 @@ class Reservations:
         return set(self.parked)
 
 
-def plan_path(nav: Nav, start: Cell, goal: Cell, t0: int, res: Reservations,
-              dwell: int = 0, horizon: int = 140, max_expand: int = 40000) -> list[Cell] | None:
-    """Return the cell for every tick from t0 until arrival at goal (waits appear as repeats)."""
+def plan_path(nav: Nav, start: Cell, goal: Cell, t0: int, res: Reservations, dwell: int = 0,
+              horizon: int = 200, max_expand: int = 60000, heading: Cell | None = None) -> list[Cell] | None:
+    """Return the cell for every tick from t0 until arrival at goal.
+
+    A repeated cell is a tick spent standing still: waiting for traffic, or turning on the spot
+    (one tick per quarter turn). With no heading given, the forklift may start facing any way.
+    """
     if not nav.passable(goal):
         return None
-    h = nav.dist_map(goal)
-    if start not in h:
+    h = nav.turn_map(goal)
+    starts = [hd for hd in ((heading,) if heading else HEADINGS) if (start, hd) in h]
+    if not starts:
         return None
-    open_: list[tuple[int, int, Cell, int]] = [(h[start], 0, start, t0)]
-    came: dict[tuple[Cell, int], tuple[Cell, int] | None] = {(start, t0): None}
+    open_: list[tuple[int, int, Cell, Cell, int]] = [(h[(start, hd)], 0, start, hd, t0) for hd in starts]
+    came: dict[tuple[Cell, Cell, int], tuple[Cell, Cell, int] | None] = {(start, hd, t0): None for hd in starts}
+    heapq.heapify(open_)
+    # A forklift that has not moved yet may always stay where it is (to turn, or to let others
+    # pass): it is physically there, whatever another forklift's older plan says about that square.
+    grounded = set(came)
     n = 0
     while open_ and n < max_expand:
-        _, _, c, t = heapq.heappop(open_)
+        _, _, c, hd, t = heapq.heappop(open_)
         n += 1
         if c == goal and all(not res.occupied(goal, t + k) for k in range(1, dwell + 1)):
-            out, key = [], (c, t)
+            out, key = [], (c, hd, t)
             while key is not None:
                 out.append(key[0])
                 key = came[key]
             return out[::-1]
         if t - t0 >= horizon:
             continue
-        for nxt in [c, *nav.neighbours(c)]:
-            if nxt not in h or (nxt, t + 1) in came:
+        ahead = (c[0] + hd[0], c[1] + hd[1])
+        for nxt, nh in ((c, hd), (c, (hd[1], hd[0])), (c, (-hd[1], -hd[0])), (ahead, hd)):
+            if (nxt, nh) not in h or (nxt, nh, t + 1) in came or (nxt != c and not nav.passable(nxt)):
                 continue
-            if res.occupied(nxt, t + 1) or (nxt != c and (res.swap(c, nxt, t) or res.cuts_corner(c, nxt, t))):
+            stays = nxt == c and (c, hd, t) in grounded and t - t0 < 6
+            if not stays and (res.occupied(nxt, t + 1) or
+                              (nxt != c and (res.swap(c, nxt, t) or res.cuts_corner(c, nxt, t)))):
                 continue
-            came[(nxt, t + 1)] = (c, t)
+            came[(nxt, nh, t + 1)] = (c, hd, t)
+            if stays:
+                grounded.add((nxt, nh, t + 1))
             g = t + 1 - t0
-            heapq.heappush(open_, (g + h[nxt], -g, nxt, t + 1))
+            heapq.heappush(open_, (g + h[(nxt, nh)], -g, nxt, nh, t + 1))
     return None
 
 
-def route(nav: Nav, start: Cell, goal: Cell, t0: int, res: Reservations, dwell: int = 0) -> tuple[list[Cell] | None, str]:
+def route(nav: Nav, start: Cell, goal: Cell, t0: int, res: Reservations, dwell: int = 0,
+          heading: Cell | None = None) -> tuple[list[Cell] | None, str]:
     """Best available route and how it was found: 'coordinated', 'detour' or 'direct'."""
-    p = plan_path(nav, start, goal, t0, res, dwell)
+    p = plan_path(nav, start, goal, t0, res, dwell, heading=heading)
     if p:
         return p, "coordinated"
     p = nav.path(start, goal, avoid=res.parked_cells() - {start})
     if p:
-        return p, "detour"
-    return nav.path(start, goal), "direct"
+        return with_turns(p, heading), "detour"
+    p = nav.path(start, goal)
+    return (with_turns(p, heading) if p else None), "direct"

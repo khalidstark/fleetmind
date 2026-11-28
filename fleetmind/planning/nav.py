@@ -1,4 +1,8 @@
-"""Static navigation on FleetMind's master map: distances and shortest paths."""
+"""Static navigation on FleetMind's master map: distances and shortest paths.
+
+A forklift drives one square per tick, straight ahead only. To change direction it stops and
+turns on the spot, one tick per quarter turn. `dist` counts squares; `ticks` counts squares
+and turns, which is what a trip really takes."""
 from __future__ import annotations
 
 from collections import deque
@@ -6,6 +10,32 @@ from collections import deque
 from ..layout import GridMap
 
 Cell = tuple[int, int]
+HEADINGS: tuple[Cell, ...] = ((1, 0), (0, 1), (-1, 0), (0, -1))
+
+
+def quarter_turns(h: Cell, d: Cell) -> int:
+    """How many quarter turns it takes to face d when facing h."""
+    return 0 if h == d else 2 if (h[0] + d[0], h[1] + d[1]) == (0, 0) else 1
+
+
+def with_turns(path: list[Cell], heading: Cell | None) -> list[Cell]:
+    """Add the ticks spent turning on the spot to a square-by-square path."""
+    out, h = [path[0]], heading
+    for a, b in zip(path, path[1:]):
+        if a != b:
+            d = (b[0] - a[0], b[1] - a[1])
+            out += [a] * (quarter_turns(h, d) if h else 0)
+            h = d
+        out.append(b)
+    return out
+
+
+def heading_after(path: list[Cell], heading: Cell | None) -> Cell | None:
+    """Which way a forklift faces after driving a path."""
+    for a, b in zip(reversed(path[:-1]), reversed(path[1:])):
+        if a != b:
+            return (b[0] - a[0], b[1] - a[1])
+    return heading
 
 
 class Nav:
@@ -13,9 +43,11 @@ class Nav:
         self.grid = grid
         self.blocked = blocked  # obstacles FleetMind knows about (shared set, mutated by the fleet)
         self._cache: dict[Cell, dict[Cell, int]] = {}
+        self._turn_cache: dict[Cell, dict[tuple[Cell, Cell], int]] = {}
 
     def invalidate(self) -> None:
         self._cache.clear()
+        self._turn_cache.clear()
 
     def passable(self, c: Cell) -> bool:
         return self.grid.drivable(c) and c not in self.blocked
@@ -42,6 +74,34 @@ class Nav:
 
     def dist(self, a: Cell, b: Cell) -> int | None:
         return self.dist_map(b).get(a) if self.passable(b) else None
+
+    def turn_map(self, goal: Cell) -> dict[tuple[Cell, Cell], int]:
+        """Ticks to reach goal from every (square, heading), counting squares and quarter turns."""
+        m = self._turn_cache.get(goal)
+        if m is None:
+            m = {(goal, h): 0 for h in HEADINGS}
+            q = deque(m)
+            while q:
+                c, h = q.popleft()
+                d = m[(c, h)] + 1
+                back = (c[0] - h[0], c[1] - h[1])          # the square it drove in from
+                before = [(c, (h[1], h[0])), (c, (-h[1], -h[0]))]   # or it turned here
+                if self.passable(back):
+                    before.append((back, h))
+                for k in before:
+                    if k not in m:
+                        m[k] = d
+                        q.append(k)
+            self._turn_cache[goal] = m
+        return m
+
+    def ticks(self, a: Cell, b: Cell, heading: Cell | None = None) -> int | None:
+        """Driving time a -> b including turns; with no heading given, the best case."""
+        if not self.passable(b):
+            return None
+        m = self.turn_map(b)
+        best = [m[(a, h)] for h in ((heading,) if heading else HEADINGS) if (a, h) in m]
+        return min(best) if best else None
 
     def path(self, a: Cell, b: Cell, avoid: set[Cell] | frozenset = frozenset()) -> list[Cell] | None:
         """Shortest path a -> b avoiding extra cells (e.g. parked robots)."""

@@ -31,6 +31,7 @@ export class MapView {
     this.grid = [];
     this.snap = null;
     this.anim = new Map();      // robot id -> {from, to, t0}
+    this.yaw = new Map();       // robot id -> {ang, t}: the direction it is drawn facing
     this.tickMs = 220;
     this.hover = null;
     this.selected = null;
@@ -326,7 +327,11 @@ export class MapView {
       const a = this.anim.get(r.id); if (!a) continue;
       const p = this.lerp(a, now), cx = (p[0] + 0.5) * cs, cy = (p[1] + 0.5) * cs;
       const col = this.colours[r.id], f = fleet[r.id] || {};
-      const ang = Math.atan2(a.head[1], a.head[0]);
+      // turn smoothly on the spot instead of snapping to the new direction
+      const want = Math.atan2(a.head[1], a.head[0]), last = this.yaw.get(r.id) ?? { ang: want, t: now };
+      const turn = Math.atan2(Math.sin(want - last.ang), Math.cos(want - last.ang));
+      const ang = last.ang + turn * (1 - Math.exp(-Math.min(200, now - last.t) / Math.max(20, this.tickMs * 0.28)));
+      this.yaw.set(r.id, { ang, t: now });
       const sel = this.selected === r.id;
       c.save(); c.translate(cx, cy);
       if (sel) { c.strokeStyle = INK; c.lineWidth = 2; c.setLineDash([5, 4]); c.lineDashOffset = -now / 50;

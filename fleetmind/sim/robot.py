@@ -48,6 +48,7 @@ class RobotController:
         self.paused = False
         self.header = 0
         self._skip = False
+        self._turning = False
 
         bus.subscribe(topics.order(rid), self._on_order)
         bus.subscribe(topics.instant(rid), self._on_instant)
@@ -112,18 +113,31 @@ class RobotController:
 
     def intent(self) -> Cell | None:
         """The square this robot wants to enter this tick, if any."""
-        self._skip = False
+        self._skip = self._turning = False
         if not self.operational() or self.action or self.queue:
             return None
         if self.nodes and self.idx < len(self.nodes) - 1:
             nxt = tuple(self.nodes[self.idx + 1]["pos"])
             if nxt == self.pos:
                 return None
+            if (nxt[0] - self.pos[0], nxt[1] - self.pos[1]) != self.heading:
+                self._turning = True     # it only drives straight ahead: stop and turn first
+                return None
             if self.delays and self.rng.random() < 0.02:  # wheel slip / hesitation
                 self._skip = True
                 return None
             return nxt
         return None
+
+    def _turn(self) -> None:
+        """Rotate a quarter turn towards the next square on the route, if it is not straight ahead."""
+        for n in self.nodes[self.idx + 1:]:
+            p = tuple(n["pos"])
+            if p != self.pos:
+                d, h = (p[0] - self.pos[0], p[1] - self.pos[1]), self.heading
+                if d != h:
+                    self.heading = (-h[1], h[0]) if (d[0] + h[0], d[1] + h[1]) == (0, 0) else d
+                return
 
     def step(self, tick: int, moved_to: Cell | None, blocked_by: Cell | None, giving_way: bool = False) -> None:
         """Advance one tick. The World tells us whether the sensor saw the next square free.
@@ -146,10 +160,14 @@ class RobotController:
             self._start_action(self.queue.pop(0))
         elif self.nodes and self.idx < len(self.nodes) - 1:
             nxt = tuple(self.nodes[self.idx + 1]["pos"])
-            if nxt == self.pos:          # planned wait
+            if nxt == self.pos:          # planned stop: waiting for traffic, or turning on the spot
                 self.idx += 1
+                self._turn()
                 self.status = "moving"
                 self.queue = list(self.nodes[self.idx].get("actions", []))
+            elif self._turning:          # a turn the route did not allow for: it costs a tick anyway
+                self._turn()
+                self.status = "moving"
             elif moved_to is not None:
                 self.heading = (moved_to[0] - self.pos[0], moved_to[1] - self.pos[1])
                 self.pos = moved_to

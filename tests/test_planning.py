@@ -46,6 +46,18 @@ def test_spacetime_does_not_cut_the_corner_behind_a_turning_truck():
     assert follow[:3] == [(17, 6), (18, 6), (19, 6)], "nose-to-tail in a straight line is still allowed"
 
 
+def test_route_allows_a_tick_for_every_quarter_turn():
+    nav = nav_for()
+    res = Reservations()
+    p = plan_path(nav, (18, 6), (20, 6), 0, res, heading=(1, 0))
+    assert p == [(18, 6), (19, 6), (20, 6)]
+    p = plan_path(nav, (18, 6), (20, 6), 0, res, heading=(0, 1))
+    assert p == [(18, 6), (18, 6), (19, 6), (20, 6)], "one tick to turn before setting off"
+    p = plan_path(nav, (18, 6), (20, 6), 0, res, heading=(-1, 0))
+    assert p == [(18, 6), (18, 6), (18, 6), (19, 6), (20, 6)], "two ticks for a U-turn"
+    assert nav.ticks((18, 6), (20, 6), (-1, 0)) == 4 and nav.dist((18, 6), (20, 6)) == 2
+
+
 def test_spacetime_routes_around_parked_robot():
     nav = nav_for()
     res = Reservations()

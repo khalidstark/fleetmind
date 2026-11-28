@@ -1,0 +1,21 @@
+# Render blueprint: one always-on web service, rebuilt on every push to main.
+# The language-model key is typed once into Render's dashboard and never enters the repo.
+services:
+  - type: web
+    name: fleetmind
+    runtime: python
+    plan: free
+    branch: main
+    autoDeploy: true
+    buildCommand: pip install -r requirements.txt
+    startCommand: python -m uvicorn fleetmind.server.app:app --host 0.0.0.0 --port $PORT --log-level warning
+    healthCheckPath: /
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.1
+      - key: FLEETMIND_BUS        # no MQTT broker on the host, so use the in-memory bus
+        value: memory
+      - key: FLEETMIND_LAYOUT
+        value: footwear
+      - key: MODEL_API_KEY        # asked for in the dashboard on first deploy
+        sync: false

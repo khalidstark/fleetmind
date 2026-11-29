@@ -1,12 +1,5 @@
 # FleetMind: 3-minute hackathon video script
 
-About 400 spoken words, which is just under 3 minutes at a calm pace. Each row is one shot: what
-is on screen, and what the voice says. Everything on screen is the running app (`./run.sh`),
-except the title cards.
-
-Before recording: choose **Footwear DC (real site)** in the top bar, press **Restart this
-warehouse** in **More**, and keep the speed at 2×.
-
 | # | Time | On screen | Voice |
 |---|---|---|---|
 | 1 | 0:00–0:18 | Title card: "The plan was fine. Then the day happened." Then the 3D warehouse, slow camera turn. | A warehouse plans its day in the morning. Then a truck arrives late, an aisle gets blocked, a forklift breaks down. Each time, a person stops the fleet, re-plans in specialist software, and starts it again. The robots wait. |

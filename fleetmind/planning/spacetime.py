@@ -2,8 +2,9 @@
 
 Every robot's remaining route is entered in a reservation table (cell, tick). A new route is
 searched in (cell, tick) space, so two forklifts never plan to be in the same square, to swap
-squares head-on in a narrow aisle, or to cut through the same corner. Waiting in place is a
-legal move.
+squares head-on in a narrow aisle, or to drive into a square another forklift has not left yet
+(the follower rule from Nagai and Okumura, "From Gridworlds to Warehouses", IJCAI 2026).
+Waiting in place is a legal move.
 """
 from __future__ import annotations
 
@@ -42,19 +43,25 @@ class Reservations:
         q = self.cells.get((b, t))
         return q is not None and self.cells.get((a, t + 1)) == q
 
-    def cuts_corner(self, a: Cell, b: Cell, t: int) -> bool:
-        """Would moving a -> b during (t, t+1) come within a truck length of another robot?
+    def too_close(self, a: Cell, b: Cell, t: int, since: int | None = None) -> bool:
+        """Would moving a -> b during (t, t+1) follow another robot too closely?
 
-        Entering a square as its occupant leaves is only safe nose-to-tail, both driving the same
-        way. If the occupant leaves sideways, the two trucks pass diagonally through the same
-        corner. The same holds for whoever enters the square we are leaving.
+        The follower rule of Nagai and Okumura (IJCAI 2026): a square another robot stood on at
+        the start of the step may not be entered during that step, in case that robot breaks down
+        and never leaves. So forklifts in a line keep one empty square between them, and nobody
+        passes through a corner another truck is still turning out of. The same holds for a robot
+        planning to enter the square we are leaving.
+
+        `since` is given when we have stood on `a` from that tick on. Another robot's plan to
+        enter `a` is then out of date: in reality it is held up one square short, on the way it
+        came. So we may drive off, but not into the squares that robot came through.
         """
-        d = (b[0] - a[0], b[1] - a[1])
-        q = self.cells.get((b, t))
-        if q is not None and self.cells.get(((b[0] + d[0], b[1] + d[1]), t + 1)) != q:
+        if (b, t) in self.cells:
             return True
-        q = self.cells.get((a, t + 1))
-        return q is not None and self.cells.get(((a[0] - d[0], a[1] - d[1]), t)) != q
+        if since is None:
+            return (a, t + 1) in self.cells
+        q = self.cells.get((a, t))
+        return q is not None and any(self.cells.get((b, u)) == q for u in range(since, t))
 
     def parked_cells(self) -> set[Cell]:
         return set(self.parked)
@@ -97,7 +104,7 @@ def plan_path(nav: Nav, start: Cell, goal: Cell, t0: int, res: Reservations, dwe
                 continue
             stays = nxt == c and (c, hd, t) in grounded and t - t0 < 6
             if not stays and (res.occupied(nxt, t + 1) or
-                              (nxt != c and (res.swap(c, nxt, t) or res.cuts_corner(c, nxt, t)))):
+                              (nxt != c and res.too_close(c, nxt, t, t0 if (c, hd, t) in grounded else None))):
                 continue
             came[(nxt, nh, t + 1)] = (c, hd, t)
             if stays:

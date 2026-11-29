@@ -16,10 +16,6 @@ from .robot import RobotController
 Cell = tuple[int, int]
 
 
-def _step(a: Cell, b: Cell) -> Cell:
-    return (b[0] - a[0], b[1] - a[1])
-
-
 class World:
     def __init__(self, layout: dict, bus: MessageBus, topics: Topics | None = None,
                  seed: int = 7, delays: bool = True):
@@ -77,29 +73,20 @@ class World:
                 result[rid] = False
             else:
                 claimed[c] = rid
-        # follow-the-leader: a square is free if its occupant is leaving it this tick, straight ahead of us
+        # follower rule (Nagai and Okumura, IJCAI 2026): a square that was occupied when the step
+        # began may not be entered during it, even if its occupant is driving away. If that truck
+        # broke down mid-move the follower would hit it, so trucks keep one empty square apart.
         giving_way: set[str] = set()
-        progress = True
-        while progress:
-            progress = False
-            for rid, c in want.items():
-                if rid in result:
-                    continue
-                other = occupied.get(c)
-                if other is None:
-                    result[rid] = True
-                elif other not in want or result.get(other) is False:
-                    result[rid] = False
-                elif want[other] == self.robots[rid].pos:
-                    result[rid] = False  # head-on swap
-                elif _step(self.robots[other].pos, want[other]) != _step(self.robots[rid].pos, c):
-                    result[rid] = False  # the occupant is leaving sideways: the trucks would clip at the corner
-                    giving_way.add(rid)   # a one-tick wait for the square to clear, not an obstacle
-                elif result.get(other) is True:
-                    result[rid] = True
-                else:
-                    continue
-                progress = True
+        for rid, c in want.items():
+            if rid in result:
+                continue
+            other = occupied.get(c)
+            if other is None:
+                result[rid] = True
+                continue
+            result[rid] = False
+            if other in want and result.get(other) is not False and want[other] != self.robots[rid].pos:
+                giving_way.add(rid)       # the occupant is leaving: a one-tick wait, not an obstacle
         for rid in want:
             result.setdefault(rid, False)  # unresolved cycles do not move
         for r in robots:

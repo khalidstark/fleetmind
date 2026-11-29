@@ -98,7 +98,7 @@ def test_robot_gives_way_when_the_truck_ahead_turns_out_sideways():
     assert b.pos == (18, 6)
 
 
-def test_robot_follows_nose_to_tail_in_a_straight_line():
+def test_robot_keeps_a_square_behind_the_truck_ahead():
     world, bus, fleet_bus = make_world()
     a, b = world.robots["forkliftA"], world.robots["forkliftB"]
     a.pos, b.pos = (19, 6), (18, 6)
@@ -108,7 +108,10 @@ def test_robot_follows_nose_to_tail_in_a_straight_line():
     fleet_bus.publish(t.order(b.id), make_order("ob", b.id, [(18, 6), (19, 6), (20, 6)], {}))
     bus.pump(); fleet_bus.pump()
     world.step()
-    assert a.pos == (20, 6) and b.pos == (19, 6)
+    assert a.pos == (20, 6) and b.pos == (18, 6), "B may not enter a square A had not left yet"
+    assert b.status == "moving" and b.obstacle is None, "keeping distance is not a blockage"
+    world.step()
+    assert a.pos == (21, 6) and b.pos == (19, 6)
 
 
 def test_robot_stops_to_turn_before_driving_sideways():

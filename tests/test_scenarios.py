@@ -21,6 +21,8 @@ async def run_until(s: Simulation, cond, limit=900):
         await s.step()
         pos = [r.pos for r in s.world.robots.values()]
         assert len(pos) == len(set(pos)), "two forklifts in one square"
+        for a, b in zip(before, pos):
+            assert a == b or b not in before, "a forklift drove into a square another had not left yet"
         # half-way through the step, no two trucks are closer than one square centre to centre
         mid = [((a[0] + b[0]) / 2, (a[1] + b[1]) / 2) for a, b in zip(before, pos)]
         for i in range(len(mid)):

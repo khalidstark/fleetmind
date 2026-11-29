@@ -43,7 +43,7 @@ def test_spacetime_does_not_cut_the_corner_behind_a_turning_truck():
     assert p is not None and p[-1] == (18, 5)
     assert p[1] != (18, 6), "entered the square while its occupant was still turning out of it"
     follow = plan_path(nav, (17, 6), (19, 6), 0, res)
-    assert follow[:3] == [(17, 6), (18, 6), (19, 6)], "nose-to-tail in a straight line is still allowed"
+    assert follow == [(17, 6), (17, 6), (18, 6), (19, 6)], "waits one tick so a square stays empty between them"
 
 
 def test_route_allows_a_tick_for_every_quarter_turn():

@@ -47,7 +47,7 @@ def make_cases(waves_per_case: int, count: int, seed: int = 5):
         return opts[0] if opts else None
 
     def d(a, b):
-        v = nav.dist(a, b)
+        v = nav.ticks(a, b)
         return A.BIG if v is None else v
 
     cases = []

@@ -203,67 +203,41 @@ def _solve_ortools(first, link, weights, allowed, time_limit_ms) -> list[list[in
 
 # ============================================================ FleetMind's own solver
 LNS_REMOVE = 0.3        # largest share of the tasks pulled out in one move
+LNS_REGRET = 1.0        # share of repairs done in regret order; 1.0 gave the cheapest plans on real waves
 LNS_HEAT = 0.0          # how much worse a plan may be and still be explored; tuning on real waves chose none
 
 
 def _solve_lns(first, link, weights, allowed, time_limit_ms, seed: int = 11,
-               remove: float | None = None, heat: float | None = None) -> list[list[int]]:
+               remove: float | None = None, heat: float | None = None,
+               regret: float | None = None) -> list[list[int]]:
     """Large-neighbourhood search built around this problem's cost.
 
     Start: insert pallets, most urgent first, wherever they add least cost. Then, until the time
     is up: pull a few pallets out (at random, the costliest ones, or a stretch of one forklift's
-    list), put each back at its cheapest place, and keep the plan if it is better (or, early on,
-    only slightly worse). The trick that makes it fast is that the cost of putting a pallet at
+    list), put them back, and keep the plan if it is better (or, early on, only slightly worse).
+    They go back in regret order: next is always the pallet that would lose most if it missed its
+    best forklift, the repair rule Parimi and Williams use for task re-assignment (arXiv 2603.28968). The trick that makes it fast is that the cost of putting a pallet at
     any place in any list is found in constant time from two running sums per list: when each
     pallet finishes, and how much priority weight comes after it.
     """
     remove = LNS_REMOVE if remove is None else remove
     heat = LNS_HEAT if heat is None else heat
+    regret = LNS_REGRET if regret is None else regret
     n, nv = len(weights), len(first)
     rng = random.Random(seed + 131 * n + nv)
     deadline = time.perf_counter() + time_limit_ms / 1000
     can = [allowed[j] if allowed[j] is not None else list(range(nv)) for j in range(n)]
 
-    def insert_all(routes: list[list[int]], todo: list[int]) -> bool:
-        """Put every task of `todo` into `routes` at its cheapest feasible place. False if one has none."""
+    def insert_all(routes: list[list[int]], todo: list[int], by_regret: bool = False) -> bool:
+        """Put every task of `todo` into `routes` at its cheapest feasible place. False if one has none.
+
+        by_regret: instead of taking `todo` in the order given, always place next the task that
+        would lose most if it missed its best forklift (second-best cost minus best cost).
+        """
         fin, tail, ends = [], [], []                        # per route: finish times, weight after each place, end
-        for v, seq in enumerate(routes):
-            t, f = 0, []
-            for k, j in enumerate(seq):
-                t = first[v][j] if k == 0 else t + link[seq[k - 1]][j]
-                f.append(t)
-            sw, acc = [0] * (len(seq) + 1), 0
-            for k in range(len(seq) - 1, -1, -1):
-                acc += weights[seq[k]]
-                sw[k] = acc
-            fin.append(f); tail.append(sw); ends.append(t)
-        for j in todo:
-            wj, best = weights[j], None
-            top = max(ends) if ends else 0
-            for v in can[j]:
-                seq, f, sw, fv = routes[v], fin[v], tail[v], first[v]
-                size = len(seq)
-                rest = max((e for u, e in enumerate(ends) if u != v), default=0)
-                for p in range(size + 1):
-                    tj = fv[j] if p == 0 else f[p - 1] + link[seq[p - 1]][j]
-                    if tj >= BIG:
-                        continue
-                    if p < size:
-                        hop = link[j][seq[p]]
-                        if hop >= BIG:
-                            continue
-                        shift = tj + hop - f[p]
-                        end = ends[v] + shift
-                    else:
-                        shift, end = 0, tj
-                    delta = wj * tj + shift * sw[p] + (end - ends[v]) + (max(end, rest) - top)
-                    if best is None or delta < best[0]:
-                        best = (delta, v, p)
-            if best is None:
-                return False
-            _, v, p = best
+
+        def measure(v: int):
             seq = routes[v]
-            seq.insert(p, j)
             t, f = 0, []
             for k, x in enumerate(seq):
                 t = first[v][x] if k == 0 else t + link[seq[k - 1]][x]
@@ -272,7 +246,69 @@ def _solve_lns(first, link, weights, allowed, time_limit_ms, seed: int = 11,
             for k in range(len(seq) - 1, -1, -1):
                 acc += weights[seq[k]]
                 sw[k] = acc
-            fin[v], tail[v], ends[v] = f, sw, t
+            return f, sw, t
+
+        for v in range(len(routes)):
+            f, sw, t = measure(v)
+            fin.append(f); tail.append(sw); ends.append(t)
+
+        def best_in(j: int, v: int):
+            """Cheapest place for task j in forklift v's list: (added cost, position), or None."""
+            wj, best = weights[j], None
+            seq, f, sw, fv = routes[v], fin[v], tail[v], first[v]
+            size = len(seq)
+            top = max(ends)
+            rest = max((e for u, e in enumerate(ends) if u != v), default=0)
+            for p in range(size + 1):
+                tj = fv[j] if p == 0 else f[p - 1] + link[seq[p - 1]][j]
+                if tj >= BIG:
+                    continue
+                if p < size:
+                    hop = link[j][seq[p]]
+                    if hop >= BIG:
+                        continue
+                    shift = tj + hop - f[p]
+                    end = ends[v] + shift
+                else:
+                    shift, end = 0, tj
+                delta = wj * tj + shift * sw[p] + (end - ends[v]) + (max(end, rest) - top)
+                if best is None or delta < best[0]:
+                    best = (delta, p)
+            return best
+
+        def put(j: int, v: int, p: int) -> None:
+            routes[v].insert(p, j)
+            fin[v], tail[v], ends[v] = measure(v)
+
+        if not by_regret:
+            for j in todo:
+                best = None
+                for v in can[j]:
+                    b = best_in(j, v)
+                    if b is not None and (best is None or b[0] < best[0]):
+                        best = (b[0], v, b[1])
+                if best is None:
+                    return False
+                put(j, best[1], best[2])
+            return True
+
+        opts = {j: {v: best_in(j, v) for v in can[j]} for j in todo}
+        left = list(todo)
+        while left:
+            pick = None
+            for j in left:
+                ranked = sorted((b[0], v, b[1]) for v, b in opts[j].items() if b is not None)
+                if not ranked:
+                    return False
+                regret = ranked[1][0] - ranked[0][0] if len(ranked) > 1 else BIG * BIG
+                if pick is None or (regret, weights[j]) > pick[0]:
+                    pick = ((regret, weights[j]), j, ranked[0][1], ranked[0][2])
+            _, j, v, p = pick
+            put(j, v, p)
+            left.remove(j)
+            for x in left:
+                if v in opts[x]:
+                    opts[x][v] = best_in(x, v)
         return True
 
     cur: list[list[int]] = [[] for _ in range(nv)]
@@ -308,11 +344,12 @@ def _solve_lns(first, link, weights, allowed, time_limit_ms, seed: int = 11,
             out = r[a:a + k]
         gone = set(out)
         cand = [[j for j in r if j not in gone] for r in cand]
+        by_regret = rng.random() < regret
         if rng.random() < 0.5:
             out.sort(key=lambda j: -weights[j])
         else:
             rng.shuffle(out)
-        if not insert_all(cand, out):
+        if not insert_all(cand, out, by_regret):
             continue
         cost = plan_cost(first, link, weights, cand)[0]
         if cost < cur_cost * (1 + heat * cool):

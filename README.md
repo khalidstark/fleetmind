@@ -83,7 +83,7 @@ FleetMind never reads the World. It learns positions from robot state messages a
 | Agent | File | Job |
 |---|---|---|
 | Command | `agents/command.py` | Sentence → structured intent (Muse Spark or Claude, rule parser as fallback). Asks when unsure. |
-| Planner | `agents/planner.py` | Two solvers (OR-Tools and FleetMind's own) decide who carries what in which order, and the cheaper plan is used; space-time A* gives each forklift a path that avoids the others, including head-on meetings in narrow aisles. |
+| Planner | `agents/planner.py` | Two solvers (OR-Tools and FleetMind's own) decide who carries what in which order, and the cheaper plan is used; space-time A* gives each forklift a path that avoids the others, including head-on meetings in narrow aisles, and keeps one empty square between forklifts that follow each other. |
 | Monitor | `agents/monitor.py` | Reads every report. Raises: obstacle, traffic jam, breakdown, silent robot, low battery, truck at risk. |
 | Orchestrator | `agents/orchestrator.py` | A LangGraph graph: `understand → decide → plan → act → report`. Commands enter at `understand`, Monitor incidents at `decide`. |
 | Reporter | `agents/reporter.py` | Explains each decision in plain words with times. |
@@ -98,9 +98,10 @@ Two solvers answer it, each with part of a fixed time limit (90 ms in the contro
 
 - **OR-Tools routing** builds a plan by cheapest insertion and improves it with guided local search.
 - **FleetMind LNS** (`_solve_lns` in `planning/assignment.py`) is written for exactly this cost. It
-  inserts the most urgent pallets first, then keeps pulling a few pallets out and putting each back
-  at its cheapest place. The cost of any insertion is found in constant time, so it tries
-  thousands of changes inside the limit.
+  inserts the most urgent pallets first, then keeps pulling a few pallets out and putting them back,
+  always placing next the pallet that would lose most if it missed its best forklift (regret
+  repair). The cost of any insertion is found in constant time, so it tries thousands of changes
+  inside the limit.
 
 The layer above them is a **portfolio**: both plans are scored by the same `plan_cost` and the
 cheaper one is used. **How it decided** shows both costs for every plan. Paths are then found per
@@ -113,19 +114,20 @@ mean extra cost over the best plan any solver found for the same case, at the 90
 
 | Pallets in the order | Greedy | OR-Tools | FleetMind LNS | Portfolio |
 |---|---|---|---|---|
-| 14 | +7.3% | +0.03% | +0.01% | +0.01% |
-| 28 | +7.9% | +0.67% | +0.03% | +0.03% |
-| 52 | +4.7% | +114% | +0.00% | +0.04% |
-| 60 | +6.1% | +170% | +0.00% | +0.05% |
+| 14 | +7.3% | +0.01% | +0.00% | +0.00% |
+| 28 | +7.8% | +0.02% | +0.01% | +0.00% |
+| 52 | +4.7% | +24% | +0.00% | +0.02% |
+| 60 | +6.2% | +62% | +0.00% | +0.03% |
 
-OR-Tools alone is fine up to about 28 pallets and runs out of time above that; given 250 ms it is
-still +51% at 60 pallets. The same script with `--exact` runs two exact solvers for 15 s each on
-small orders: CP-SAT proved the optimum on 5 of 15 cases (all with 6 or 8 pallets) and always
-found the best plan; SCIP, solving the same model as a mixed-integer program, proved it only at
-6 pallets and was up to 4% worse from 8 pallets on. Each 90 ms solver matched CP-SAT's best plan
-in 14 of the 15 cases; the misses were 0.3% (OR-Tools) and 0.01% (FleetMind LNS). Exact solvers
-are therefore a yardstick here, not something to run live. Full numbers are in
-[`docs/solver-benchmark.json`](docs/solver-benchmark.json).
+OR-Tools alone is fine up to about 28 pallets and runs out of time above that; given 250 ms it
+catches up (+0.02% at 60 pallets). The same script with `--exact` runs two exact solvers for 15 s
+each on small orders: CP-SAT proved the optimum on 7 of 15 cases (6 to 10 pallets) and always
+found the best plan; SCIP, solving the same model as a mixed-integer program, proved it on 4
+cases and was up to 4% worse from 8 pallets on. At 90 ms FleetMind LNS matched CP-SAT's best plan
+in all 15 cases and OR-Tools in 14, missing one by 0.3%. Exact solvers are therefore a yardstick
+here, not something to run live. Full numbers are in
+[`docs/solver-benchmark.json`](docs/solver-benchmark.json). The papers these methods come from,
+and what each was used for, are listed in [`docs/papers.md`](docs/papers.md).
 
 Every "orders sent" line in **How it decided** carries a stopwatch for that decision:
 understanding, assignment and routes in milliseconds.

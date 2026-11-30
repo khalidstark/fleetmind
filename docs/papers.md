@@ -15,6 +15,53 @@ The same paper by Nagai and Okumura also describes two rules FleetMind already h
 it, which confirms they are the right ones: robots only drive straight or turn on the spot, and a
 quarter turn costs a full step.
 
+## Used for large orders (300 pallets and more)
+
+Orders of several hundred pallets are the normal case, so FleetMind now plans the whole order at
+once instead of 60 pallets at a time.
+
+| # | Paper | What we took from it | Where it is in FleetMind |
+|---|---|---|---|
+| 16 | Santini, Schneider, Vidal, Vigo. *Decomposition Strategies for Vehicle Routing Heuristics.* INFORMS Journal on Computing, 2023. | **Route-based decomposition**: improve a large plan by reworking a few vehicles' routes at a time. The paper finds this kind of sub-problem works better than grouping customers. | `LNS_FOCUS` in `fleetmind/planning/assignment.py`: half of the solver's moves take pallets from two or three forklifts' lists and put them back among those forklifts only. |
+| 15 | Barnhart, Jacquillat, Schmid. *Robotic Warehousing Operations: A Learn-then-Optimize Approach to Large-Scale Neighborhood Search.* INFORMS Journal on Optimization, 2024, with Amazon Robotics. [arXiv 2408.16890](https://arxiv.org/abs/2408.16890) | **Small sub-problems on a huge plan**: the exact model is far too large to solve whole, so only a small, well-chosen piece is re-optimised each round. | `LNS_CAP`: one move reworks at most 12 pallets, whatever the order size. Their way of *choosing* the piece (a trained predictor) is not used; ours picks at random. |
+| 02 | Li et al. *Lifelong Multi-Agent Path Finding in Large-Scale Warehouses.* AAAI 2021. | The idea we moved **away** from for assignment: planning only a window of the work. | The planner's limit went from the 60 most urgent pallets to 600 (`MAX_WORK` in `fleetmind/agents/planner.py`). |
+
+### What we measured
+
+How big the exact model gets (the mixed-integer model in `tools/bench_solvers.py`, six forklifts):
+
+| Pallets in the order | Yes/no decisions | Constraints |
+|---|---|---|
+| 14 | 356 | 1,096 |
+| 60 | 4,266 | 12,918 |
+| 200 | 42,206 | 127,018 |
+| 400 | 164,406 | 494,018 |
+| 1,000 | 1,011,006 | 3,035,018 |
+
+An exact solver already fails to prove the best plan at 14 pallets within 15 seconds, so at
+half a million constraints it is not an option. What the other methods do on a 300-pallet order
+with six forklifts, as extra cost over the best plan found (mean of three orders built from real
+picking waves):
+
+| Method | Extra cost |
+|---|---|
+| Greedy | +10.3% |
+| 60 pallets at a time (what FleetMind did before) | +5.4% |
+| 120 pallets at a time | +0.8% |
+| Whole order, 90 ms (what FleetMind does now) | +0.1% |
+| Whole order, 5 s | best found |
+
+OR-Tools with the same 90 ms was more than six times the cost at 100 pallets and left pallets
+unplanned at 400, so above 100 pallets FleetMind's own solver runs alone. In the running
+simulation, a 300-pallet order from one rack delivered 120 pallets in 1,500 steps instead of 102,
+and a plan takes about 60 ms.
+
+Planning whole orders exposed a traffic jam in a dead-end aisle (three forklifts, the loaded one
+at the back). Two planner rules fix it: a forklift that reports "blocked" is counted as standing
+still, and an empty forklift with no clear way to its pallet waits at its parking place. These
+are our own rules, not from a paper; the papers' answer to this is priority inheritance (PIBT, in
+papers 03 and 07), which is not implemented.
+
 ## Background for what is already there
 
 These papers describe the method a part of FleetMind follows. No code was copied from them.
@@ -39,6 +86,10 @@ These papers describe the method a part of FleetMind follows. No code was copied
 | 10 | Claus, Thielemann, Stark. *A CARLA-based Simulation of Electrically Driven Forklifts.* arXiv 2025. [arXiv 2509.15909](https://arxiv.org/abs/2509.15909) | A physical battery model for electric forklifts. | Only the summary has been read. |
 | 12 | Gupta, Asbery, Merchant, Anwar, Thomason. *RobotFleet: An Open-Source Framework for Centralized Multi-Robot Task Planning.* arXiv 2025. [arXiv 2510.10379](https://arxiv.org/abs/2510.10379) | Another language-model fleet planner to compare with. | Only the summary has been read. |
 | 13 | Borate, Rai, Pardeshi, Vadali. *LLM-Based Generalizable Hierarchical Task Planning and Execution for Heterogeneous Robot Teams with Event-Driven Replanning* (CoMuRoS). arXiv 2025. [arXiv 2511.22354](https://arxiv.org/abs/2511.22354) | Event-driven re-planning with language models on physical robots. | Only the summary has been read. |
+| 17 | Bent, Van Hentenryck. *Spatial, Temporal, and Hybrid Decompositions for Large-Scale Vehicle Routing with Time Windows.* 2010. | Splitting a large plan by area and by time of day. | Our orders have no time windows yet. Worth it once trucks have fixed departure slots. |
+| 18, 19 | Wouda, Lan, Kool. *PyVRP.* 2024. [arXiv 2403.13795](https://arxiv.org/abs/2403.13795); Vidal. *Hybrid Genetic Search for the CVRP.* 2022. [arXiv 2012.10384](https://arxiv.org/abs/2012.10384) | The strongest open-source routing solver, to benchmark against or run as a third member of the portfolio. | It minimises distance; our cost is priority-weighted finish times, so it needs adapting first. |
+| 20 | Feijen, Schäfer, Dekker, Pieterse. *Learning-Enhanced Neighborhood Selection for the Vehicle Routing Problem with Time Windows.* 2024. [arXiv 2403.08839](https://arxiv.org/abs/2403.08839) | Learn which pallets are worth pulling out, instead of choosing at random. | Needs training data from many solved orders. |
+| 21 | Fotedar, Wu et al. *The large-scale charging scheduling problem for fleet batteries: Lagrangian decomposition with time-block reformulations.* arXiv 2025. [arXiv 2505.07047](https://arxiv.org/abs/2505.07047) | Scheduling battery charging for a whole fleet as part of the plan. | Charging is handled by a simple rule today (go when low). |
 
 ## Where to find more
 

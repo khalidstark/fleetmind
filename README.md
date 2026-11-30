@@ -129,6 +129,13 @@ here, not something to run live. Full numbers are in
 [`docs/solver-benchmark.json`](docs/solver-benchmark.json). The papers these methods come from,
 and what each was used for, are listed in [`docs/papers.md`](docs/papers.md).
 
+**Large orders.** An order of 400 pallets is about 494,000 constraints as an exact model, far
+beyond what an exact solver can finish. FleetMind plans the whole order at once (up to 600
+pallets) with its own solver in the same 90 ms: on 300-pallet orders that is within 0.1% of the
+best plan found, where planning 60 pallets at a time was 5.4% worse and greedy 10.3% worse. Above
+100 pallets OR-Tools is not asked, because it cannot finish in the limit. The measurements are in
+[`docs/papers.md`](docs/papers.md).
+
 Every "orders sent" line in **How it decided** carries a stopwatch for that decision:
 understanding, assignment and routes in milliseconds.
 

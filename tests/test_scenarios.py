@@ -269,3 +269,37 @@ def test_map_edit_reaches_fleet_and_job_completes():
         assert not s.fleet.s.grid.drivable((7, 6))
         await run_until(s, lambda: loaded(s, "Truck 1") == 4)
     asyncio.run(go())
+
+
+@pytest.mark.parametrize("text,want", [
+    ("Truck 2 leaves at 16:00", {"action": "depart", "truck": "Truck 2", "departs": "16:00"}),
+    ("truck 3 departs at 4 pm", {"action": "depart", "truck": "Truck 3", "departs": "16:00"}),
+    ("Truck 1 is due by 3.30pm", {"action": "depart", "truck": "Truck 1", "departs": "15:30"}),
+    ("set the departure of truck 2 to 18h15", {"action": "depart", "truck": "Truck 2", "departs": "18:15"}),
+    ("Truck 2 is late by 30 minutes", {"action": "delay", "truck": "Truck 2", "delay_minutes": 30}),
+    ("Truck 2 leaves in 20 minutes", None),
+])
+def test_rule_parser_reads_departure_times(text, want):
+    from fleetmind.agents.command import parse_rules
+    got = parse_rules(text, {"pending": None})[0]
+    if want is None:
+        assert got["action"] != "depart", got
+    else:
+        assert got == want
+
+
+def test_supervisor_sets_when_a_truck_leaves():
+    async def go():
+        s = sim()
+        f = s.fleet.s
+        reply = await s.say("Move 4 pallets from shelf A to Truck 2, leaving at 16:00")
+        truck = f.find_truck("Truck 2")
+        assert truck.departs == "16:00" and truck.departs_tick == f.clock.tick_of("16:00"), reply
+        assert truck.needed == 4
+        await s.say("Truck 2 departs at 17:30")
+        assert truck.departs == "17:30"
+        assert next(t for t in f.snapshot()["trucks"] if t["id"] == "Truck 2")["departs"] == "17:30"
+        reply = await s.say("Truck 2 leaves at 9:00")           # earlier than now
+        assert truck.departs == "17:30" and "already passed" in str(reply)
+        await run_until(s, lambda: loaded(s, "Truck 2") == 4)
+    asyncio.run(go())

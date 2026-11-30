@@ -96,6 +96,7 @@ class ReporterAgent:
         return ("I coordinate the forklifts for you. You can say things like:\n"
                 f"- Move 6 pallets from shelf {s.grid.shelf_names()[0]} to {list(s.trucks)[0]} with 2 forklifts\n"
                 f"- {list(s.trucks)[0]} is late, prioritize {list(s.trucks)[-1]}\n"
+                f"- {list(s.trucks)[0]} leaves at 16:00 (or add \"leaving at 16:00\" to an order)\n"
                 f"- When will {list(s.trucks)[-1]} be ready?\n"
                 "- Aisle 3 is blocked / Aisle 3 is clear\n"
                 "- Send Forklift B to charge, hold Truck 1, stop all, resume all, status")

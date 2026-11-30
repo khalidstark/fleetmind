@@ -18,13 +18,13 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel
 
-ACTIONS = ("move", "prioritize", "delay", "hold", "resume", "cancel", "eta", "status",
+ACTIONS = ("move", "prioritize", "delay", "depart", "hold", "resume", "cancel", "eta", "status",
            "report_obstacle", "clear_obstacle", "charge", "pause_all", "resume_all",
            "confirm", "deny", "help", "unknown")
 
 
 class Intent(BaseModel):
-    action: Literal["move", "prioritize", "delay", "hold", "resume", "cancel", "eta", "status",
+    action: Literal["move", "prioritize", "delay", "depart", "hold", "resume", "cancel", "eta", "status",
                     "report_obstacle", "clear_obstacle", "charge", "pause_all", "resume_all",
                     "confirm", "deny", "help", "thanks", "unknown"]
     truck: Optional[str] = None         # e.g. "Truck 3"
@@ -36,6 +36,7 @@ class Intent(BaseModel):
     robot: Optional[str] = None         # e.g. "Forklift B"
     aisle: Optional[str] = None         # e.g. "Aisle 3"
     delay_minutes: Optional[int] = None
+    departs: Optional[str] = None       # when the truck leaves, 24-hour "HH:MM"
     question: Optional[str] = None      # for unknown: what to ask the supervisor
 
 
@@ -57,6 +58,8 @@ urgent=true if the supervisor says it is urgent or a rush.
 - prioritize: a truck must be loaded first. truck = the one to prioritize. If another truck is said to be \
 late or able to wait, put it in late_truck.
 - delay: a truck is late and nothing else is prioritized. delay_minutes if stated.
+- depart: the supervisor sets the time a truck leaves ("Truck 2 leaves at 4 pm"). truck and departs. \
+departs is always 24-hour "HH:MM". A move that also states when the truck leaves carries departs too.
 - hold / resume: stop or continue loading one truck.
 - cancel: drop the remaining work for a truck.
 - eta: asks when a truck (or everything) will be finished. status: asks what the fleet is doing.
@@ -83,7 +86,7 @@ def _strict_schema() -> dict:
     props = {"action": {"type": "string", "enum": list(ACTIONS)},
              "truck": opt("string"), "late_truck": opt("string"), "shelf": opt("string"),
              "pallets": opt("integer"), "forklifts": opt("integer"), "urgent": opt("boolean"),
-             "robot": opt("string"), "aisle": opt("string"), "delay_minutes": opt("integer"),
+             "robot": opt("string"), "aisle": opt("string"), "delay_minutes": opt("integer"), "departs": opt("string"),
              "question": opt("string")}
     intent = {"type": "object", "properties": props, "required": list(props), "additionalProperties": False}
     return {"type": "object", "properties": {"intents": {"type": "array", "items": intent}},
@@ -231,6 +234,35 @@ def _pallets(t: str) -> int | None:
     return None
 
 
+def clock_time(text: str) -> str | None:
+    """A time of day as 24-hour "HH:MM": "16:00", "4pm", "4.30 pm", "16h30". None if there is none."""
+    for m in re.finditer(r"\b(\d{1,2})(?:[:.h](\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)?(?![\d:])", text.lower()):
+        h, mins, half = int(m.group(1)), int(m.group(2) or 0), (m.group(3) or "")[:1]
+        if (m.group(2) or half) and h < 24 and mins < 60 and not (half and not 1 <= h <= 12):
+            if half == "p" and h < 12:
+                h += 12
+            if half == "a" and h == 12:
+                h = 0
+            return f"{h:02d}:{mins:02d}"
+    return None
+
+
+def _departure(t: str) -> str | None:
+    """The time a truck leaves, when the sentence says so: "leaves at 16:00", "departing 4 pm", "due by 15:30"."""
+    m = re.search(r"\b(?:depart\w*|leav\w*|goes|due|deadline|must be (?:gone|out|loaded|ready)|ready)\b([^;]{0,40})", t)
+    if m:
+        tail = re.sub(r"\b(?:truck|door|dock|shelf|aisle)\s*#?\s*\w+", " ", m.group(1))
+        got = clock_time(tail)
+        if got:
+            return got
+        hour = re.search(r"\b(?:at|by)\s+(\d{1,2})\b(?!\s*(?:min|hour|hr|pallet|more|forklift))", tail)
+        if hour and int(hour.group(1)) < 24:
+            return f"{int(hour.group(1)):02d}:00"   # "leaves at 16"
+        return None
+    m = re.search(r"\bby\s+(\d{1,2}[:.h]\d{2}\s*(?:am|pm)?|\d{1,2}\s*(?:am|pm))", t)
+    return clock_time(m.group(1)) if m else None
+
+
 def _forklift_count(t: str) -> int | None:
     m = re.search(r"\b(\d+)\s*(?:forklifts?|robots?|vehicles?)", t)
     return int(m.group(1)) if m else None
@@ -296,6 +328,10 @@ def _clause(t: str, ctx: dict) -> dict | None:
     if truck and _has(t, "resume", "continue", "restart", "unhold", "release") and pallets is None:
         return {"action": "resume", "truck": truck}
 
+    leaves = _departure(t)
+    if truck and leaves and pallets is None and not is_question:
+        return {"action": "depart", "truck": truck, "departs": leaves}
+
     late_m = re.search(r"\b(?:truck|door|dock)\s*#?\s*(\d+)[^,.;]*?\b(late|delayed|stuck|behind|held up|not here|"
                        r"hasn'?t arrived|running late|can wait|will wait)", t)
     late = f"Truck {late_m.group(1)}" if late_m else None
@@ -326,6 +362,8 @@ def _clause(t: str, ctx: dict) -> dict | None:
                 out[k] = v
         if _has(t, "urgent", "rush", "asap", "immediately", "right now", "emergency"):
             out["urgent"] = True
+        if leaves:
+            out["departs"] = leaves
         return out
 
     if not pending and re.fullmatch(r"(thanks?( you)?( a lot| very much)?|thx|great|good( job)?|nice( one)?|perfect|ok|okay|cool)",

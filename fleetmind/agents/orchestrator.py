@@ -16,7 +16,7 @@ from langgraph.graph import END, START, StateGraph
 
 from ..bus.base import MessageBus
 from ..bus.topics import Topics
-from .command import CommandAgent
+from .command import CommandAgent, clock_time
 from .monitor import MonitorAgent
 from .planner import PlannerAgent
 from .reporter import ReporterAgent
@@ -405,6 +405,10 @@ class Orchestrator:
         urgent = " (urgent, moved to the front)" if job.urgent else ""
         out["headline"].append(f"Understood: {n} pallet{'s' if n != 1 else ''} from shelf {shelf} to "
                                f"{truck.id}{using}{urgent}.")
+        if i.get("departs"):
+            said = self._set_departure(truck, i["departs"])
+            if said:
+                out["headline"].append(said)
         s.log("orchestrator", "New loading job", f"{n} x shelf {shelf} -> {truck.id}{using}", "action", run)
         out["post"] += [("team", truck.id), ("eta", truck.id)]
         out["replan"] = True
@@ -431,6 +435,36 @@ class Orchestrator:
         if truck.remaining == 0:
             out["post"].append(("text", f"{truck.id} has nothing left to load, so nothing changes on the floor."))
         out["post"] += [("switch", truck.id), ("eta", None)]
+        out.update(replan=True, commit=False)
+
+    def _set_departure(self, truck, text) -> str | None:
+        """Set when a truck leaves. Returns a sentence about it, or None if the time was not usable."""
+        s = self.s
+        when = clock_time(str(text))
+        if when is None:
+            return None
+        tick = s.clock.tick_of(when)
+        if tick <= s.tick:
+            return f"{when} has already passed (it is {s.clock.at(s.tick)}), so {truck.id} keeps its {truck.departs} departure."
+        truck.departs, truck.departs_tick, truck.risk_warned = when, tick, False
+        if not truck.pinned and not truck.late:
+            truck.rank = float(tick)                 # trucks are loaded in order of departure
+        s.log("orchestrator", "Departure set", f"{truck.id} leaves at {when}", "action", None)
+        return f"{truck.id} now leaves at {when}."
+
+    def _do_depart(self, i: dict, out: Run, run: int) -> None:
+        truck = self._truck(i, out)
+        if truck is None:
+            if not i.get("truck"):
+                self._ask("clarify", i, "Which truck's departure time should I set?", out, run)
+            return
+        said = self._set_departure(truck, i.get("departs")) if i.get("departs") else None
+        if said is None:
+            self._ask("clarify", i, f"What time does {truck.id} leave? Say it like \"{truck.id} leaves at 16:00\".", out, run)
+            return
+        self.pending = None
+        out["headline"].append(said if "already passed" in said else "Understood: " + said)
+        out["post"].append(("eta", truck.id if truck.remaining else None))
         out.update(replan=True, commit=False)
 
     def _do_delay(self, i: dict, out: Run, run: int) -> None:

@@ -150,6 +150,8 @@ class Orchestrator:
         if key.startswith("task:"):
             t = s.tasks[key.split(":", 1)[1]]
             what = f"shelf {t.shelf} -> {t.truck}"
+        elif key.startswith("yield:"):
+            what = "wait at parking until the aisle is clear"
         else:
             what = {"home": "return to parking", "charge": "go to charger"}[key]
         if o["was"] is not None:

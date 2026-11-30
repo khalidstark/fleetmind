@@ -19,7 +19,7 @@ from .state import FleetState, RobotView, Task
 
 Cell = tuple[int, int]
 HANDLE_TICKS = 4
-MAX_WORK = 60
+MAX_WORK = 600
 
 
 class PlannerAgent:
@@ -186,6 +186,8 @@ class PlannerAgent:
         """Where robot q is expected to be on each coming tick, and whether it then stays put."""
         if not q.usable or not q.order_cells:
             return [q.pos], True
+        if q.status == "blocked":
+            return [q.pos], True        # it is not following its plan right now, so count on it standing there
         cells = q.order_cells
         i0 = q.last_idx
         for i in range(q.last_idx, min(len(cells), q.last_idx + 4)):
@@ -193,7 +195,7 @@ class PlannerAgent:
                 i0 = i
                 break
         out: list[Cell] = [q.pos]
-        park = q.order_key in ("home", "charge")
+        park = q.order_key in ("home", "charge") or (q.order_key or "").startswith("yield:")
         if q.status in ("loading", "unloading"):
             out += [q.pos] * 2
         for i in range(i0, len(cells)):
@@ -237,7 +239,11 @@ class PlannerAgent:
             built = self._build(r, key)
             if built is None:
                 continue
-            cells, actions, how = built
+            cells, actions, how = built[:3]
+            if len(built) > 3:                       # stepping aside instead of the task it wants
+                key = built[3]
+                if r.order_key == key and not r.reroute and self._order_valid(r):
+                    continue
             old_len = len(r.remaining_cells()) if r.order_key == key else None
             r.clear_order()
             r.order_id = s.next_id("ord-")
@@ -316,6 +322,16 @@ class PlannerAgent:
             p1, how = route(nav, r.pos, task.pick, t0, res, dwell=HANDLE_TICKS, heading=r.heading)
             if not p1:
                 return None
+            if how == "direct":
+                # The only way to the pallet runs through forklifts that are standing still, typically
+                # a queue in a dead-end aisle. Driving on would lock them in, so an empty forklift
+                # goes back to its parking place and tries again once the way is clear.
+                if r.pos == r.home or s.robot_at(r.home, exclude=r.id) or not nav.passable(r.home):
+                    return None
+                back, how_back = route(nav, r.pos, r.home, t0, res, heading=r.heading)
+                if not back or len(back) < 2 or how_back == "direct":
+                    return None
+                return back, {}, how_back, f"yield:{task.id}"
             cells = p1
             actions[len(cells) - 1] = [{"type": "pick", "taskId": task.id, "truck": task.truck,
                                         "shelf": task.shelf, "slot": list(task.slot),

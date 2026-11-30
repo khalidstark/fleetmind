@@ -113,3 +113,23 @@ def test_unreachable_trip_is_left_out_not_priced():
     work = [Work(f"t{i}", (1, 3), (3, 13)) for i in range(4)]
     res = solve(vehicles, work, nav.dist, time_limit_ms=60, solver="fleetmind")
     assert not res.routes["A"] and len(res.routes["B"]) == 4
+
+
+def test_solver_plans_a_300_pallet_order_in_one_go():
+    """Orders of several hundred pallets are normal, so the whole order must be planned at once."""
+    import random
+    import time
+    rng = random.Random(4)
+    cells = [(x, y) for x in range(1, 40) for y in range(1, 30)]
+    drops = [(5, 30), (15, 30), (25, 30)]
+    work = [Work(f"w{i}", rng.choice(cells), drops[i % 3], (9, 3, 1)[i % 3]) for i in range(300)]
+    vehicles = [Vehicle(f"v{i}", (i, 0)) for i in range(6)]
+    manhattan = lambda a, b: abs(a[0] - b[0]) + abs(a[1] - b[1])
+    t = time.perf_counter()
+    plan = solve(vehicles, work, manhattan, time_limit_ms=90)
+    took = (time.perf_counter() - t) * 1000
+    assert not plan.unassigned and sum(len(r) for r in plan.routes.values()) == 300
+    assert plan.solver == "FleetMind LNS", "OR-Tools cannot finish an order this size in time, so it is not asked"
+    assert took < 600
+    greedy = solve(vehicles, work, manhattan, solver="greedy")
+    assert plan.cost < greedy.cost

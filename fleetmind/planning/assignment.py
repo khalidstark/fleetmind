@@ -22,6 +22,7 @@ Cell = tuple[int, int]
 BIG = 10_000
 DROP_PENALTY = 50_000_000      # cost of leaving a pallet for later
 SOLVERS = ("ortools", "fleetmind", "portfolio", "greedy")
+PORTFOLIO_MAX = 100            # above this many pallets only FleetMind's solver runs
 LABELS = {"ortools": "OR-Tools", "fleetmind": "FleetMind LNS", "greedy": "greedy"}
 
 
@@ -78,6 +79,8 @@ def solve(vehicles: list[Vehicle], work: list[Work], dist: Callable[[Cell, Cell]
     if not work:
         return out
     solver = solver or default_solver()
+    if solver == "portfolio" and len(work) > PORTFOLIO_MAX:
+        solver = "fleetmind"        # OR-Tools cannot finish a plan this size inside the limit (see the benchmark)
     first, link = _matrices(vehicles, work, service, d)
     allowed = _allowed(vehicles, work)
     weights = [max(1, w.weight) for w in work]
@@ -118,8 +121,17 @@ def _matrices(vehicles, work, service, d) -> tuple[list[list[int]], list[list[in
     """first[v][j]: ticks until vehicle v has finished task j if it does j first.
     link[i][j]: ticks from finishing task i to finishing task j on the same vehicle."""
     first = [[min(BIG, veh.offset + d(veh.start, w.pick) + service[j]) for j, w in enumerate(work)] for veh in vehicles]
-    link = [[0 if i == j else min(BIG, d(prev.drop, w.pick) + service[j]) for j, w in enumerate(work)]
-            for i, prev in enumerate(work)]
+    # every pallet for one truck is set down on the same few squares, so work out one row per
+    # set-down square and share it: a 300-pallet order needs a few hundred distances, not 90,000
+    rows: dict[Cell, list[int]] = {}
+    link = []
+    for i, prev in enumerate(work):
+        base = rows.get(prev.drop)
+        if base is None:
+            base = rows[prev.drop] = [min(BIG, d(prev.drop, w.pick) + service[j]) for j, w in enumerate(work)]
+        row = base[:]
+        row[i] = 0
+        link.append(row)
     return first, link
 
 
@@ -203,13 +215,15 @@ def _solve_ortools(first, link, weights, allowed, time_limit_ms) -> list[list[in
 
 # ============================================================ FleetMind's own solver
 LNS_REMOVE = 0.3        # largest share of the tasks pulled out in one move
+LNS_CAP = 12            # most pallets pulled out in one move, whatever the order size
+LNS_FOCUS = 0.5         # share of moves that rework only two or three forklifts' lists among themselves
 LNS_REGRET = 1.0        # share of repairs done in regret order; 1.0 gave the cheapest plans on real waves
 LNS_HEAT = 0.0          # how much worse a plan may be and still be explored; tuning on real waves chose none
 
 
 def _solve_lns(first, link, weights, allowed, time_limit_ms, seed: int = 11,
                remove: float | None = None, heat: float | None = None,
-               regret: float | None = None) -> list[list[int]]:
+               regret: float | None = None, cap: int | None = None, focus: float | None = None) -> list[list[int]]:
     """Large-neighbourhood search built around this problem's cost.
 
     Start: insert pallets, most urgent first, wherever they add least cost. Then, until the time
@@ -223,12 +237,15 @@ def _solve_lns(first, link, weights, allowed, time_limit_ms, seed: int = 11,
     remove = LNS_REMOVE if remove is None else remove
     heat = LNS_HEAT if heat is None else heat
     regret = LNS_REGRET if regret is None else regret
+    cap = LNS_CAP if cap is None else cap
+    focus = LNS_FOCUS if focus is None else focus
     n, nv = len(weights), len(first)
     rng = random.Random(seed + 131 * n + nv)
     deadline = time.perf_counter() + time_limit_ms / 1000
     can = [allowed[j] if allowed[j] is not None else list(range(nv)) for j in range(n)]
 
-    def insert_all(routes: list[list[int]], todo: list[int], by_regret: bool = False) -> bool:
+    def insert_all(routes: list[list[int]], todo: list[int], by_regret: bool = False,
+                   only: set[int] | None = None) -> bool:
         """Put every task of `todo` into `routes` at its cheapest feasible place. False if one has none.
 
         by_regret: instead of taking `todo` in the order given, always place next the task that
@@ -280,10 +297,14 @@ def _solve_lns(first, link, weights, allowed, time_limit_ms, seed: int = 11,
             routes[v].insert(p, j)
             fin[v], tail[v], ends[v] = measure(v)
 
+        if only is None:
+            may = can
+        else:
+            may = {j: [v for v in can[j] if v in only] for j in todo}
         if not by_regret:
             for j in todo:
                 best = None
-                for v in can[j]:
+                for v in may[j]:
                     b = best_in(j, v)
                     if b is not None and (best is None or b[0] < best[0]):
                         best = (b[0], v, b[1])
@@ -292,7 +313,7 @@ def _solve_lns(first, link, weights, allowed, time_limit_ms, seed: int = 11,
                 put(j, best[1], best[2])
             return True
 
-        opts = {j: {v: best_in(j, v) for v in can[j]} for j in todo}
+        opts = {j: {v: best_in(j, v) for v in may[j]} for j in todo}
         left = list(todo)
         while left:
             pick = None
@@ -313,16 +334,19 @@ def _solve_lns(first, link, weights, allowed, time_limit_ms, seed: int = 11,
 
     cur: list[list[int]] = [[] for _ in range(nv)]
     left_out: list[int] = []
-    for j in sorted(range(n), key=lambda j: (-weights[j], min(first[v][j] for v in can[j]))):
-        if not insert_all(cur, [j]):
-            left_out.append(j)
+    order = sorted(range(n), key=lambda j: (-weights[j], min(first[v][j] for v in can[j])))
+    if not insert_all(cur, order):                          # rare: some pallet fits nowhere, so go one by one
+        cur = [[] for _ in range(nv)]
+        for j in order:
+            if not insert_all(cur, [j]):
+                left_out.append(j)
     todo_all = [j for j in range(n) if j not in left_out]
     if len(todo_all) < 2:
         return cur
     cur_cost = plan_cost(first, link, weights, cur)[0]
     best, best_cost = [r[:] for r in cur], cur_cost
     start = time.perf_counter()
-    most = max(2, min(len(todo_all), int(remove * len(todo_all)) + 1))
+    most = max(2, min(len(todo_all), int(remove * len(todo_all)) + 1, cap))
     while True:
         now = time.perf_counter()
         if now >= deadline:
@@ -331,7 +355,13 @@ def _solve_lns(first, link, weights, allowed, time_limit_ms, seed: int = 11,
         cand = [r[:] for r in cur]
         k = rng.randint(1, most)
         mode = rng.random()
-        if mode < 0.45:                                      # any k pallets
+        only = None
+        busy = [v for v, r in enumerate(cand) if r]
+        if nv > 3 and len(busy) > 1 and rng.random() < focus:   # a few forklifts' lists, repaired among themselves
+            only = set(rng.sample(busy, min(len(busy), rng.randint(2, 3))))
+            pool = [j for v in only for j in cand[v]]
+            out = rng.sample(pool, min(k, len(pool)))
+        elif mode < 0.45:                                      # any k pallets
             out = rng.sample(todo_all, k)
         elif mode < 0.75:                                    # the k that cost the most where they are
             _, finish = plan_cost(first, link, weights, cand)
@@ -349,7 +379,7 @@ def _solve_lns(first, link, weights, allowed, time_limit_ms, seed: int = 11,
             out.sort(key=lambda j: -weights[j])
         else:
             rng.shuffle(out)
-        if not insert_all(cand, out, by_regret):
+        if not insert_all(cand, out, by_regret, only):
             continue
         cost = plan_cost(first, link, weights, cand)[0]
         if cost < cur_cost * (1 + heat * cool):

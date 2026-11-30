@@ -133,6 +133,7 @@ function renderFleet(m) {
       else if (f.load) job = `Carrying a pallet to ${f.load.truck}`;
       else if (status === "charging") job = "On the charger";
       else if (f.wants_charge) job = "Heading to a charger";
+      else if (f.purpose && f.purpose.startsWith("yield:")) job = "Waiting at parking for a clear aisle";
       else if (t) job = `Shelf ${t.shelf} to ${t.truck}` + (f.queue.length > 1 ? `, ${f.queue.length - 1} more queued` : "");
       else if (f.purpose === "home") job = "Returning to parking";
       card = `<div data-id="${f.id}"><div class="robot-name">${esc(f.name)}</div><div class="robot-job">${esc(job)}</div>

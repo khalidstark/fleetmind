@@ -78,7 +78,7 @@ h3{font-size:26px;font-weight:700}
 @media (max-width:860px){.split{grid-template-columns:1fr}}
 .steps{display:grid;gap:22px}
 .step{display:flex;gap:16px}
-.step i{flex:none;width:38px;height:38px;border-radius:7px;background:var(--yellow);color:#1c2430;font-style:normal;font-family:var(--display);font-weight:700;font-size:20px;display:grid;place-items:center}
+.card .step{align-items:center}.step i{flex:none;width:38px;height:38px;border-radius:7px;background:var(--yellow);color:#1c2430;font-style:normal;font-family:var(--display);font-weight:700;font-size:20px;display:grid;place-items:center}
 .step p{margin:4px 0 0;color:var(--ink2);font-size:17px}
 .panel{max-height:620px;object-fit:cover;object-position:top}
 .bars{display:grid;grid-template-columns:200px 1fr 70px;gap:14px 16px;align-items:center;margin-top:20px;font-size:17px}
@@ -102,15 +102,15 @@ footer p{margin:0 0 6px}
 
 <nav><div class="wrap">
   <a class="logo" href="#top"><span class="mark">FM</span>FleetMind</a>
-  <div class="links"><a href="#problem">Problem</a><a href="#how">How it works</a><a href="#results">Results</a><a href="#demo">Demo</a><a href="#business">Business</a><a href="https://github.com/khalidstark/fleetmind">GitHub</a></div>
+  <div class="links"><a href="#idea">The idea</a><a href="#problem">Problem</a><a href="#how">How it works</a><a href="#results">Results</a><a href="#demo">Demo</a><a href="#business">Business</a><a href="https://github.com/khalidstark/fleetmind">GitHub</a></div>
 </div></nav>
 
 <header class="deep hero" id="top"><div class="wrap">
   <div class="hero-grid">
     <div>
-      <div class="eyebrow">Agentic AI · Warehouse robotics</div>
-      <h1>The plan breaks. <em>The fleet doesn't stop.</em></h1>
-      <p class="lede">FleetMind is a team of AI agents that runs warehouse forklifts from plain-language commands, and re-plans on its own when a truck is late, an aisle is blocked or a forklift breaks down.</p>
+      <div class="eyebrow">AI for warehouses</div>
+      <h1>You say what to load. <em>The forklifts do it.</em></h1>
+      <p class="lede">FleetMind is software that runs a warehouse's forklifts. A supervisor types or says what has to go on which truck; FleetMind decides which forklift moves which pallet, drives them without collisions, and re-plans by itself when something goes wrong.</p>
       <div class="btns"><a class="btn primary" href="#demo">Watch the demo</a><a class="btn ghost" href="https://github.com/khalidstark/fleetmind">Code on GitHub</a></div>
     </div>
     <figure style="margin:0"><img class="shot" src="site/3d.jpg" width="2400" height="1425" alt="The FleetMind control room: a 3D warehouse with forklifts, truck loading cards and the chat with the supervisor"><figcaption class="cap">The control room running a real warehouse layout. Orders are typed in the chat on the right.</figcaption></figure>
@@ -122,6 +122,20 @@ footer p{margin:0 0 6px}
     <div><b>2,292</b><span>storage positions on the real site it runs</span></div>
   </div>
 </div></header>
+
+<section class="alt" id="idea"><div class="wrap">
+  <div class="eyebrow">FleetMind in 30 seconds</div>
+  <h2>One sentence in. <em>A whole fleet working.</em></h2>
+  <div class="grid3">
+    <div class="card"><div class="step"><i>1</i><h3>You say it</h3></div><p>The supervisor types or speaks, like to a colleague:</p><p style="color:var(--ink);font-weight:600">"Load 300 pallets from shelf I onto Truck 2. It leaves at 16:00."</p></div>
+    <div class="card"><div class="step"><i>2</i><h3>FleetMind decides</h3></div><p>Which forklift takes which pallet, in what order, and by which route, so nobody waits and nobody collides. It takes about a tenth of a second.</p></div>
+    <div class="card"><div class="step"><i>3</i><h3>The forklifts do it</h3></div><p>Each forklift gets its job. If a truck is late, an aisle is blocked or a forklift breaks down, FleetMind re-plans everyone by itself and tells the supervisor what changed.</p></div>
+  </div>
+  <div class="grid2">
+    <div class="card" style="background:var(--paper)"><p style="margin:0"><b style="color:var(--ink)">Today:</b> when something goes wrong, a person stops the fleet, re-plans by hand and restarts it.</p></div>
+    <div class="card" style="border:2px solid var(--yellow)"><p style="margin:0"><b style="color:var(--ink)">With FleetMind:</b> the fleet never stops. The plan fixes itself and explains why.</p></div>
+  </div>
+</div></section>
 
 <section id="problem"><div class="wrap">
   <div class="eyebrow">The problem</div>

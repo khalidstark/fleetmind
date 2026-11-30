@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FleetMind</title>
+<meta name="description" content="A team of AI agents that runs warehouse forklifts from plain-language commands and re-plans on its own when the day goes wrong.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+/* The control room's identity: warehouse paper and concrete, ink, safety yellow, orange for alerts */
+:root{--paper:#f6f5f1;--paper2:#ecebe5;--card:#ffffff;--ink:#1c2430;--ink2:#56606e;--line:#cfccc4;--yellow:#f2b705;--orange:#e4572e;--green:#2e8b57;--deep:#1c2430;--on-deep:#f6f5f1;--on-deep2:#c9cdd3;
+  --font:Barlow,"Helvetica Neue",Arial,sans-serif;--display:"Barlow Condensed","Arial Narrow",Barlow,sans-serif}
+@media (prefers-color-scheme:dark){:root{--paper:#14191f;--paper2:#1a2028;--card:#202833;--ink:#eef0f2;--ink2:#a9b1bc;--line:#323c48;--green:#5cc58a;--deep:#0e1217;color-scheme:dark}}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--paper);color:var(--ink);font:18px/1.6 var(--font);-webkit-font-smoothing:antialiased}
+a{color:inherit}
+img,video{max-width:100%;display:block}
+.wrap{max-width:1160px;margin:0 auto;padding-left:max(20px,env(safe-area-inset-left,0px));padding-right:max(20px,env(safe-area-inset-right,0px))}
+section{padding-block:88px}
+.alt{background:var(--paper2)}
+.deep{background:var(--deep);color:var(--on-deep)}
+nav{position:sticky;top:0;z-index:5;background:var(--deep);color:var(--on-deep)}
+nav .wrap{display:flex;align-items:center;gap:22px;height:62px}
+.logo{display:flex;align-items:center;gap:10px;font-family:var(--display);font-weight:700;font-size:24px;text-decoration:none}
+.mark{width:32px;height:32px;border-radius:6px;background:var(--yellow);color:#1c2430;display:grid;place-items:center;font-size:16px}
+nav .links{margin-left:auto;display:flex;gap:22px;font-size:15px;color:var(--on-deep2)}
+nav .links a{text-decoration:none}nav .links a:hover{color:var(--yellow)}
+@media (max-width:760px){nav .links{display:none}}
+.eyebrow{font-family:var(--display);font-size:16px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--orange)}
+.deep .eyebrow{color:var(--yellow)}
+h1,h2,h3{font-family:var(--display);line-height:1.02;margin:0;letter-spacing:-.005em;text-wrap:balance}
+h1{font-size:clamp(48px,8vw,96px);font-weight:700;margin:14px 0 20px;max-width:12ch}
+h1 em{font-style:normal;color:var(--yellow)}
+h2{font-size:clamp(36px,5vw,58px);font-weight:700;margin:10px 0 18px;max-width:22ch}
+h2 em{font-style:normal;background:linear-gradient(transparent 60%,var(--yellow) 60%,var(--yellow) 90%,transparent 90%);color:inherit}
+@media (prefers-color-scheme:dark){h2 em{background:none;color:var(--yellow)}}
+h3{font-size:26px;font-weight:700}
+.lede{font-size:clamp(18px,2vw,22px);color:var(--ink2);max-width:58ch;margin:0}
+.deep .lede{color:var(--on-deep2)}
+.hero{padding-block:72px 84px}
+.hero-grid{display:grid;grid-template-columns:1fr 1.15fr;gap:52px;align-items:center}
+@media (max-width:900px){.hero-grid{grid-template-columns:1fr}}
+.btns{display:flex;gap:12px;flex-wrap:wrap;margin-top:30px}
+.btn{display:inline-flex;align-items:center;gap:8px;padding:13px 22px;border-radius:8px;font-weight:600;text-decoration:none;font-size:16px;border:2px solid transparent}
+.btn.primary{background:var(--yellow);color:#1c2430}
+.btn.ghost{border-color:#56606e;color:var(--on-deep)}
+.btn:focus-visible{outline:3px solid var(--orange);outline-offset:2px}
+.shot{border-radius:10px;border:1px solid var(--line);box-shadow:0 6px 24px rgba(0,0,0,.18);width:100%;height:auto}
+.deep .shot{border-color:#2c3644}
+.cap{font-size:14px;color:var(--ink2);margin-top:10px}
+.deep .cap{color:var(--on-deep2)}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:#2c3644;border:1px solid #2c3644;border-radius:10px;overflow:hidden;margin-top:56px}
+.stats div{background:var(--deep);padding:22px 24px}
+.stats b{display:block;font-family:var(--display);font-size:clamp(32px,4vw,44px);line-height:1;color:var(--yellow)}
+.stats span{font-size:14px;color:var(--on-deep2)}
+@media (max-width:760px){.stats{grid-template-columns:1fr 1fr}}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:22px;margin-top:36px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:22px;margin-top:36px}
+@media (max-width:860px){.grid3,.grid2{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:26px;min-width:0}
+.card p{margin:10px 0 0;color:var(--ink2);font-size:17px}
+.loop{display:grid;grid-template-columns:repeat(5,1fr);margin-top:36px;border-radius:10px;overflow:hidden}
+.loop div{padding:20px 20px 22px;background:#1c2430;color:#fff}
+.loop b{display:block;font-family:var(--display);font-size:28px}
+.loop span{font-size:14px;color:#c9cdd3}
+.loop div:nth-child(3){background:#f2b705;color:#1c2430}.loop div:nth-child(3) span{color:#1c2430}
+.loop div:nth-child(4){background:#f0a500;color:#1c2430}.loop div:nth-child(4) span{color:#1c2430}
+.loop div:nth-child(5){background:#e4572e}
+@media (max-width:860px){.loop{grid-template-columns:1fr}}
+.say{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:22px}
+.say div{border-left:4px solid var(--yellow);padding:6px 0 6px 16px;font-size:16px;color:var(--ink2)}
+.say b{color:var(--ink);display:block;font-weight:600}
+@media (max-width:860px){.say{grid-template-columns:1fr}}
+.split{display:grid;grid-template-columns:1.25fr .75fr;gap:44px;align-items:start;margin-top:36px}
+@media (max-width:860px){.split{grid-template-columns:1fr}}
+.steps{display:grid;gap:22px}
+.step{display:flex;gap:16px}
+.step i{flex:none;width:38px;height:38px;border-radius:7px;background:var(--yellow);color:#1c2430;font-style:normal;font-family:var(--display);font-weight:700;font-size:20px;display:grid;place-items:center}
+.step p{margin:4px 0 0;color:var(--ink2);font-size:17px}
+.panel{max-height:620px;object-fit:cover;object-position:top}
+.bars{display:grid;grid-template-columns:200px 1fr 70px;gap:14px 16px;align-items:center;margin-top:20px;font-size:17px}
+.bars i{display:block;height:26px;border-radius:4px}
+.bars b{font-variant-numeric:tabular-nums}
+@media (max-width:560px){.bars{grid-template-columns:120px 1fr 62px;font-size:15px}}
+.scroll{overflow-x:auto;margin-top:30px}
+table{border-collapse:collapse;width:100%;min-width:640px;font-size:16px}
+th{text-align:left;font-family:var(--display);font-size:15px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink2);font-weight:600;padding:0 16px 10px 0;border-bottom:2px solid var(--ink)}
+td{padding:14px 16px 14px 0;border-bottom:1px solid var(--line);vertical-align:top}
+td.m{color:var(--ink2)}
+video{width:100%;border-radius:10px;border:1px solid var(--line);background:#000}
+ul.limits{padding-left:20px;margin:16px 0 0;color:var(--ink2)}
+ul.limits li{margin-bottom:10px}ul.limits b{color:var(--ink)}
+footer{padding-block:36px;font-size:14px;color:var(--ink2);border-top:1px solid var(--line)}
+footer p{margin:0 0 6px}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+
+<nav><div class="wrap">
+  <a class="logo" href="#top"><span class="mark">FM</span>FleetMind</a>
+  <div class="links"><a href="#problem">Problem</a><a href="#how">How it works</a><a href="#results">Results</a><a href="#demo">Demo</a><a href="#business">Business</a><a href="https://github.com/khalidstark/fleetmind">GitHub</a></div>
+</div></nav>
+
+<header class="deep hero" id="top"><div class="wrap">
+  <div class="hero-grid">
+    <div>
+      <div class="eyebrow">Agentic AI · Warehouse robotics</div>
+      <h1>The plan breaks. <em>The fleet doesn't stop.</em></h1>
+      <p class="lede">FleetMind is a team of AI agents that runs warehouse forklifts from plain-language commands, and re-plans on its own when a truck is late, an aisle is blocked or a forklift breaks down.</p>
+      <div class="btns"><a class="btn primary" href="#demo">Watch the demo</a><a class="btn ghost" href="https://github.com/khalidstark/fleetmind">Code on GitHub</a></div>
+    </div>
+    <figure style="margin:0"><img class="shot" src="site/3d.jpg" width="2400" height="1425" alt="The FleetMind control room: a 3D warehouse with forklifts, truck loading cards and the chat with the supervisor"><figcaption class="cap">The control room running a real warehouse layout. Orders are typed in the chat on the right.</figcaption></figure>
+  </div>
+  <div class="stats">
+    <div><b>~90 ms</b><span>to re-plan the whole fleet</span></div>
+    <div><b>300+</b><span>pallets planned in one go</span></div>
+    <div><b>0</b><span>collisions in 24 long random test runs</span></div>
+    <div><b>2,292</b><span>storage positions on the real site it runs</span></div>
+  </div>
+</div></header>
+
+<section id="problem"><div class="wrap">
+  <div class="eyebrow">The problem</div>
+  <h2>A warehouse plans its day in the morning. <em>Then the day happens.</em></h2>
+  <div class="grid3">
+    <div class="card"><h3>Every surprise stops the floor</h3><p>A truck arrives late, an aisle gets blocked, a forklift breaks down. Each time a person stops the fleet, re-plans and starts it again, and the robots wait.</p></div>
+    <div class="card"><h3>Orders are bigger than the plans</h3><p>Real orders run to hundreds of pallets. Planning them a slice at a time sends forklifts across the building for work that was sitting next to them.</p></div>
+    <div class="card"><h3>Every maker has its own software</h3><p>Automated vehicles "only work with their manufacturer's own specific fleet management software" (IFR). A mixed fleet cannot be run as one.</p></div>
+  </div>
+  <div class="grid2">
+    <div class="card"><h3>117,500 logistics robots sold in 2025, up 21%</h3><p>Transport and logistics robots are the largest group of professional service robots (IFR World Robotics 2026).</p></div>
+    <div class="card"><h3>And robots have started talking</h3><p>VDA 5050 is a common language written by German car makers and machine builders, so one controller can run robots from any maker. The language exists. What is missing is something that decides.</p></div>
+  </div>
+</div></section>
+
+<section class="alt" id="how"><div class="wrap">
+  <div class="eyebrow">How it works</div>
+  <h2>It replaces the waiting, <em>not the maths.</em></h2>
+  <p class="lede">Five agents run one loop. The supervisor just talks to it, by typing or speaking.</p>
+  <div class="loop">
+    <div><b>Understand</b><span>A sentence becomes a structured order; unclear ones get a question back</span></div>
+    <div><b>Plan</b><span>Who carries which pallet, and the route</span></div>
+    <div><b>Act</b><span>Orders go to the forklifts over MQTT</span></div>
+    <div><b>Watch</b><span>Every robot's status is read live</span></div>
+    <div><b>Re-plan</b><span>No human needed</span></div>
+  </div>
+  <div class="say">
+    <div><b>"Move 8 pallets from shelf I to Truck 2 with 3 forklifts"</b>A team is picked and loading starts.</div>
+    <div><b>"Truck 2 is late, prioritize Truck 3"</b>Empty forklifts turn round at once.</div>
+    <div><b>An aisle is blocked and nobody says so</b>A forklift's sensor reports it and the fleet re-routes itself.</div>
+  </div>
+
+  <div class="split">
+    <div class="steps">
+      <div class="step"><i>1</i><div><h3>Filter</h3><p>Broken, offline or low-battery forklifts are taken out; a loaded forklift keeps its pallet; team sizes and held trucks are respected.</p></div></div>
+      <div class="step"><i>2</i><div><h3>Assign with our own solver</h3><p>Large neighbourhood search: build a plan, then keep pulling pallets out and putting them back where they cost least, most at-risk pallet first. It runs beside Google OR-Tools and the cheaper plan wins.</p></div></div>
+      <div class="step"><i>3</i><div><h3>Route in space and time</h3><p>Space-time A*: forklifts stop to turn, never meet head-on, and keep an empty square between them.</p></div></div>
+      <div class="step"><i>4</i><div><h3>Send as VDA 5050 messages</h3><p>Through Mosquitto, an open-source MQTT broker. Swap the simulated forklifts for real ones and nothing above changes.</p></div></div>
+      <div class="step"><i>5</i><div><h3>Explain everything</h3><p>Every step is listed with its numbers and timings, and the whole decision log can be downloaded for audit.</p></div></div>
+    </div>
+    <figure style="margin:0"><img class="shot panel" src="site/decided-panel.jpg" alt="The How it decided panel listing each agent's step with timings" loading="lazy"><figcaption class="cap">"How it decided": each agent's step, with what it cost in milliseconds.</figcaption></figure>
+  </div>
+</div></section>
+
+<section id="results"><div class="wrap">
+  <div class="eyebrow">Results</div>
+  <h2>300-pallet orders, <em>planned in a tenth of a second.</em></h2>
+  <div class="grid2" style="align-items:start">
+    <div class="card">
+      <h3>Extra cost over the best plan found</h3>
+      <p>300-pallet orders built from the real site's picking data, six forklifts, same time limit.</p>
+      <div class="bars">
+        <span>Greedy</span><i style="width:100%;background:#b9b5ab"></i><b>+10.3%</b>
+        <span>60 pallets at a time</span><i style="width:52%;background:var(--orange)"></i><b>+5.4%</b>
+        <span><b>FleetMind</b></span><i style="width:2%;min-width:8px;background:var(--green)"></i><b style="color:var(--green)">+0.1%</b>
+      </div>
+      <p style="font-size:15px;margin-top:18px">At 60 pallets with 90 ms, Google OR-Tools alone was 62% worse; FleetMind's solver matched the best plan.</p>
+    </div>
+    <div class="card">
+      <h3>Built on recent research</h3>
+      <p><b style="color:var(--ink)">Follower rule</b> from Nagai &amp; Okumura (IJCAI 2026): trucks never enter a square another truck has not left.</p>
+      <p><b style="color:var(--ink)">Regret repair</b> from Parimi &amp; Williams (2026): the pallet with most to lose picks its forklift first.</p>
+      <p><b style="color:var(--ink)">Decomposition</b> from Santini et al. (2023) and Barnhart et al. with Amazon Robotics (2024): rework a few forklifts and a few pallets at a time, so huge orders stay fast.</p>
+    </div>
+  </div>
+  <p class="cap">Measured in simulation (<code>tools/bench_solvers.py</code>, <code>tools/soak.py</code>), not on real forklifts.</p>
+</div></section>
+
+<section class="deep" id="demo"><div class="wrap">
+  <div class="eyebrow">See it run</div>
+  <h2 style="color:var(--on-deep)">A real warehouse, <span style="color:var(--yellow)">in 3D.</span></h2>
+  <p class="lede">The Footwear DC uses the rack rows, aisles and pick rates of a real footwear manufacturer's site (150 m × 70 m, 2,292 storage positions) from a published dataset. The forklifts are drawn to the size of a real reach truck.</p>
+  <div style="margin-top:34px"><video controls preload="metadata" playsinline poster="site/3d-floor.jpg" src="fleetmind-3d-demo.mp4"></video><p class="cap">The guided demo: two orders, a late truck, a blocked aisle nobody reported, and the fleet re-planning itself.</p></div>
+  <div class="grid3" style="margin-top:34px">
+    <figure style="margin:0"><img class="shot" src="site/chat-panel.jpg" alt="Chat between the supervisor and FleetMind" loading="lazy"><figcaption class="cap">The supervisor's chat: who does what, and new finish times.</figcaption></figure>
+    <figure style="margin:0"><img class="shot" src="site/messages-panel.jpg" alt="Live robot messages over MQTT" loading="lazy"><figcaption class="cap">Robot messages: every order and status report, live.</figcaption></figure>
+    <figure style="margin:0"><img class="shot" src="site/2d-floor.jpg" alt="Top-down 2D view of the warehouse with coloured routes" loading="lazy"><figcaption class="cap">The 2D view: every forklift's planned route.</figcaption></figure>
+  </div>
+</div></section>
+
+<section class="alt" id="business"><div class="wrap">
+  <div class="eyebrow">Who it is for</div>
+  <h2>Same agents, <em>any fleet of moving things.</em></h2>
+  <div class="grid2">
+    <div class="card"><h3>First customers</h3><p><b style="color:var(--ink)">Cross-docks and 3PL warehouses</b>: late trucks every day, mixed forklift fleets.</p><p><b style="color:var(--ink)">Manufacturers' distribution centres</b>: large orders and fixed truck departures.</p><p><b style="color:var(--ink)">E-commerce fulfilment</b>: urgent orders arriving all day.</p></div>
+    <div class="card"><h3>Then, with only a new map file</h3><p><b style="color:var(--ink)">Hospitals</b>: medicine robots, emergency room first.</p><p><b style="color:var(--ink)">Airports</b>: baggage carts that re-plan when a flight is delayed.</p><p><b style="color:var(--ink)">Ports</b>: container carriers re-sequenced when ships arrive early or late.</p></div>
+  </div>
+  <div class="scroll"><table>
+    <tr><th>How we plan to earn (proposed)</th><th>Who pays</th><th>Why</th></tr>
+    <tr><td>Subscription per vehicle</td><td class="m">Warehouse operators with forklifts, AGVs or AMRs</td><td class="m">Fewer stops, trucks leaving on time, one controller for every maker</td></tr>
+    <tr><td>Onboarding</td><td class="m">The same operators, once</td><td class="m">Their map, trucks and rules set up and tested in simulation before go-live</td></tr>
+    <tr><td>Partner licence</td><td class="m">System integrators and robot makers</td><td class="m">A ready VDA 5050 brain to ship with their vehicles</td></tr>
+    <tr><td>Simulation studies</td><td class="m">Sites planning automation</td><td class="m">"How many forklifts do we need?" answered before buying</td></tr>
+  </table></div>
+</div></section>
+
+<section><div class="wrap">
+  <div class="grid2" style="margin-top:0">
+    <div>
+      <div class="eyebrow">Honest limits</div>
+      <h2 style="font-size:clamp(32px,4vw,46px)">What is not proven yet</h2>
+      <ul class="limits">
+        <li><b>Simulation only.</b> FleetMind has not run real forklifts yet.</li>
+        <li><b>Speeds and handling times</b> are not yet calibrated to real trucks (about 5 km/h and 8 s per pallet today).</li>
+        <li><b>Prices</b> for the business model are not set; the pilot is meant to measure the time saved.</li>
+      </ul>
+    </div>
+    <div>
+      <div class="eyebrow">Next steps</div>
+      <h2 style="font-size:clamp(32px,4vw,46px)">From simulation to a real floor</h2>
+      <ul class="limits">
+        <li><b>Calibrate</b> with forklift data sheets and a recorded real forklift dataset.</li>
+        <li><b>Pilot</b> in one warehouse with a handful of VDA 5050 vehicles, beside the current process.</li>
+        <li><b>Scale</b> to more sites, then hospitals, airports and ports.</li>
+      </ul>
+    </div>
+  </div>
+</div></section>
+
+<footer><div class="wrap">
+  <p><b>FleetMind</b> · <a href="https://github.com/khalidstark/fleetmind">github.com/khalidstark/fleetmind</a></p>
+  <p>Sources: IFR press release for World Robotics 2026 Service Robots (30 Sep 2026); IFR, "VDA 5050 explained". Real site: Order Picking Dataset from a Warehouse of a Footwear Manufacturing Company, Mendeley Data (CC BY 4.0). Research papers used are listed in <a href="https://github.com/khalidstark/fleetmind/blob/main/docs/papers.md">docs/papers.md</a>.</p>
+</div></footer>
+
+</body>
+</html>

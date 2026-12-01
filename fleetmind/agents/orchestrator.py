@@ -335,8 +335,14 @@ class Orchestrator:
             i = {**self.pending["intent"], **{k: v for k, v in i.items() if v is not None}}
         if action == "confirm":
             if self.pending and self.pending["kind"] == "confirm":
+                more = self.pending.get("more", [])
                 i, self.pending = {**self.pending["intent"], "_confirmed": True}, None
                 action = i["action"]
+                getattr(self, f"_do_{action}", self._do_unknown)(i, out, run)
+                for extra in more:
+                    extra = {**extra, "_confirmed": True}
+                    getattr(self, f"_do_{extra['action']}", self._do_unknown)(extra, out, run)
+                return
             else:
                 out["headline"].append("There is nothing waiting for confirmation.")
                 return
@@ -348,7 +354,11 @@ class Orchestrator:
         handler(i, out, run)
 
     def _ask(self, kind: str, intent: dict, question: str, out: Run, run: int) -> None:
-        self.pending = {"kind": kind, "intent": intent, "question": question}
+        same = self.pending and self.pending.get("run") == run and self.pending["kind"] == kind == "confirm"
+        if same:           # a second order of the same message also needs a yes: one answer covers both
+            self.pending["more"].append(intent)
+        else:
+            self.pending = {"kind": kind, "intent": intent, "question": question, "run": run, "more": []}
         self.s.log("command", "Asked the supervisor" if kind == "clarify" else "Asked for confirmation",
                    question, "warn", run)
         out["headline"].append(question)
@@ -359,14 +369,24 @@ class Orchestrator:
             out["headline"].append(f"There is no {i[key]} on this site (trucks: {', '.join(self.s.trucks)}).")
         return t
 
+    def _resolve_departure(self, i: dict) -> None:
+        """Turn "leaves in N minutes" into a clock time once, so a later "yes" keeps the same time."""
+        s = self.s
+        if i.get("departs_in_minutes") and not i.get("departs"):
+            i["departs"] = s.clock.at(s.tick + round(int(i["departs_in_minutes"]) * 60 / s.phys.tick_s))
+
     def _do_move(self, i: dict, out: Run, run: int) -> None:
         s = self.s
-        shelves = s.grid.shelf_names()
-        shelf = (i.get("shelf") or "").upper() or None
+        known = s.grid.shelf_names()
+        names: list[str] = []
+        for x in (i.get("shelves") or [i.get("shelf")]):
+            x = (x or "").strip().upper().replace("SHELF ", "")
+            if x and x not in names:
+                names.append(x)
         missing = []
         if not i.get("pallets"):
             missing.append("how many pallets")
-        if not shelf:
+        if not names:
             missing.append("which shelf")
         if not i.get("truck"):
             missing.append("which truck")
@@ -374,50 +394,61 @@ class Orchestrator:
             self._ask("clarify", i, f"To set that up I still need to know {' and '.join(missing)}.", out, run)
             return
         truck = s.find_truck(i["truck"])
-        if truck is None or shelf not in shelves:
-            bad = f"{i['truck']}" if truck is None else f"shelf {shelf}"
-            self._ask("clarify", i, f"I can't find {bad} on this site. Shelves: {', '.join(shelves)}. "
+        unknown = [x for x in names if x not in known]
+        if truck is None or unknown:
+            bad = f"{i['truck']}" if truck is None else f"shelf {', '.join(unknown)}"
+            self._ask("clarify", i, f"I can't find {bad} on this site. Shelves: {', '.join(known)}. "
                       f"Trucks: {', '.join(s.trucks)}. Which one did you mean?", out, run)
             return
         n = int(i["pallets"])
+        where = ("shelf " + names[0]) if len(names) == 1 else "shelves " + self.reporter.join(names)
+        self._resolve_departure(i)
         if i.get("departs") and not i.get("_confirmed"):
             self._set_departure(truck, i["departs"])
-        widened = None if i.get("_confirmed") else self._widen_team(truck, shelf, n, i.get("forklifts"))
+        widened = None if i.get("_confirmed") else self._widen_team(truck, names, n, i.get("forklifts"))
         if widened:
             # a team size is a wish, a departure is a deadline: free forklifts join when they help
             i["forklifts"], i["_team_note"] = widened[0], widened[1]
-        late = None if i.get("_confirmed") else self._late_by(truck, shelf, n, i.get("forklifts"))
+        late = None if i.get("_confirmed") else self._late_by(truck, names, n, i.get("forklifts"))
         if late:
             mins, k = late
-            self._ask("confirm", i, f"{n} pallets from shelf {shelf} need about {s.clock.minutes(self._order_ticks(truck, shelf, n, k))} "
+            self._ask("confirm", i, f"{n} pallets from {where} need about {s.clock.minutes(self._order_ticks(truck, names, n, k))} "
                       f"min with {k} forklift{'s' if k != 1 else ''}, so {truck.id} would leave about {mins} min after its "
                       f"{truck.departs} departure. Go ahead? (yes / no)", out, run)
             return
-        self.pending = None
+        if not (self.pending and self.pending.get("run") == run):
+            self.pending = None
+        # reachable pallet positions of every named shelf; the pallets are shared between the shelves in turn
+        slots: dict[str, list] = {}
+        for name in names:
+            seen = set()
+            for slot, access in sorted(s.grid.shelf_slots(name)):
+                if slot not in seen and s.nav.passable(access):
+                    seen.add(slot)
+                    slots.setdefault(name, []).append((slot, access))
+        names = [x for x in names if x in slots]
+        if not names:
+            out["headline"].append(f"{where.capitalize()} cannot be reached right now, so I did not create the order.")
+            return
         k = i.get("forklifts")
-        job = Job(s.next_id("job-"), truck.id, shelf, n, k if k and k < len(s.robots) else None,
+        job = Job(s.next_id("job-"), truck.id, ", ".join(names), n, k if k and k < len(s.robots) else None,
                   bool(i.get("urgent")), created=s.tick)
         s.jobs[job.id] = job
-        slots, seen = [], set()
-        for slot, access in sorted(s.grid.shelf_slots(shelf)):
-            if slot not in seen and s.nav.passable(access):
-                seen.add(slot)
-                slots.append((slot, access))
-        if not slots:
-            out["headline"].append(f"Shelf {shelf} cannot be reached right now, so I did not create the order.")
-            return
         offset = len(s.jobs)
         for j in range(n):
-            slot, access = slots[(offset + j * 3) % len(slots)]
+            name = names[j % len(names)]
+            own = slots[name]
+            slot, access = own[(offset + (j // len(names)) * 3) % len(own)]
             tid = s.next_id("T")
-            s.tasks[tid] = Task(tid, job.id, truck.id, shelf, slot, access, created=s.tick)
+            s.tasks[tid] = Task(tid, job.id, truck.id, name, slot, access, created=s.tick)
         truck.needed += n
         truck.done_tick = None
         if job.urgent:
             truck.rank, truck.pinned = -float(s.tick + 1), True
+        where = ("shelf " + names[0]) if len(names) == 1 else "shelves " + self.reporter.join(names)
         using = f", using {k} forklift{'s' if k != 1 else ''}" if job.forklifts else ""
         urgent = " (urgent, moved to the front)" if job.urgent else ""
-        out["headline"].append(f"Understood: {n} pallet{'s' if n != 1 else ''} from shelf {shelf} to "
+        out["headline"].append(f"Understood: {n} pallet{'s' if n != 1 else ''} from {where} to "
                                f"{truck.id}{using}{urgent}.")
         if i.get("departs"):
             said = self._set_departure(truck, i["departs"])
@@ -425,7 +456,7 @@ class Orchestrator:
                 out["headline"].append(said)
         if i.get("_team_note"):
             out["headline"].append(i["_team_note"])
-        s.log("orchestrator", "New loading job", f"{n} x shelf {shelf} -> {truck.id}{using}", "action", run)
+        s.log("orchestrator", "New loading job", f"{n} x {where} -> {truck.id}{using}", "action", run)
         out["post"] += [("team", truck.id), ("eta", truck.id)]
         out["replan"] = True
         if job.urgent:
@@ -437,12 +468,13 @@ class Orchestrator:
             self._refresh = 2 * self.s.phys.handle_ticks + self.s.nav.diameter()
         return self._refresh
 
-    def _order_ticks(self, truck, shelf: str, n: int, k: int) -> int:
+    def _order_ticks(self, truck, shelves, n: int, k: int) -> int:
         """Estimated steps to carry n pallets from a shelf to a truck with k forklifts, counting the
         pallets already waiting for that truck and for trucks loaded before it: k forklifts each do
         a round trip with two handlings per pallet."""
         s = self.s
-        access = [a for _, a in s.grid.shelf_slots(shelf) if s.nav.passable(a)]
+        shelves = [shelves] if isinstance(shelves, str) else list(shelves)
+        access = [a for sh in shelves for _, a in s.grid.shelf_slots(sh) if s.nav.passable(a)]
         drops = [c for c in s.grid.drop_cells(truck.dock) if s.nav.passable(c)]
         legs = [x for x in (s.nav.dist(a, c) for a in access for c in drops) if x is not None]
         if not legs:
@@ -450,12 +482,13 @@ class Orchestrator:
         leg = sum(legs) / len(legs)
         ahead = sum(t.remaining for t in s.active_trucks() if t.rank <= truck.rank and not t.hold)
         cycle = 2 * leg + 2 * s.phys.handle_ticks
-        room = self.planner.shelf_capacity(shelf)          # trucks the shelf's aisles can hold at once
+        rooms = [self.planner.shelf_capacity(sh) for sh in shelves]
+        room = None if any(r is None for r in rooms) else sum(rooms)   # trucks the shelves' aisles hold at once
         cycle_in_aisle = 2 * s.phys.handle_ticks           # at least a pick's worth of each cycle is spent there
         working = k if room is None else min(k, max(room, room * cycle / cycle_in_aisle))
         return math.ceil((n + ahead) / working * cycle)
 
-    def _widen_team(self, truck, shelf: str, n: int, team: int | None):
+    def _widen_team(self, truck, shelf, n: int, team: int | None):
         """If the asked team would make the truck late and more forklifts are free, return the
         smallest team that loads it on time (or everyone, if none can) and a sentence about it."""
         s = self.s
@@ -474,7 +507,7 @@ class Orchestrator:
                 + (" and it leaves on time." if on_time else " to cut the delay."))
         return (None if best >= usable else best), note
 
-    def _late_by(self, truck, shelf: str, n: int, team: int | None):
+    def _late_by(self, truck, shelf, n: int, team: int | None):
         """(minutes late, forklifts) if the order cannot be loaded before the truck leaves, else None."""
         s = self.s
         usable = sum(1 for r in s.robots.values() if r.usable)
@@ -529,6 +562,7 @@ class Orchestrator:
             if not i.get("truck"):
                 self._ask("clarify", i, "Which truck's departure time should I set?", out, run)
             return
+        self._resolve_departure(i)
         said = self._set_departure(truck, i.get("departs")) if i.get("departs") else None
         if said is None:
             self._ask("clarify", i, f"What time does {truck.id} leave? Say it like \"{truck.id} leaves at 16:00\".", out, run)

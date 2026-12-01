@@ -277,7 +277,8 @@ def test_map_edit_reaches_fleet_and_job_completes():
     ("Truck 1 is due by 3.30pm", {"action": "depart", "truck": "Truck 1", "departs": "15:30"}),
     ("set the departure of truck 2 to 18h15", {"action": "depart", "truck": "Truck 2", "departs": "18:15"}),
     ("Truck 2 is late by 30 minutes", {"action": "delay", "truck": "Truck 2", "delay_minutes": 30}),
-    ("Truck 2 leaves in 20 minutes", None),
+    ("Truck 2 leaves in 20 minutes", {"action": "depart", "truck": "Truck 2", "departs_in_minutes": 20}),
+    ("the trucks leave in 1.5 hours, truck 3 too", {"action": "depart", "truck": "Truck 3", "departs_in_minutes": 90}),
 ])
 def test_rule_parser_reads_departure_times(text, want):
     from fleetmind.agents.command import parse_rules
@@ -333,4 +334,22 @@ def test_free_forklifts_join_when_the_asked_team_would_make_the_truck_late():
         s2 = sim("footwear")
         await s2.say("Move 6 pallets from shelf I to Truck 2 with 2 forklifts, leaving at 15:00")
         assert next(iter(s2.fleet.s.jobs.values())).forklifts == 2, "an order that is on time keeps its team"
+    asyncio.run(go())
+
+
+def test_one_sentence_orders_two_trucks_from_several_shelves_with_a_relative_departure():
+    async def go():
+        s = sim("footwear")
+        f = s.fleet.s
+        reply = await s.say("move 300 pallets , 150 to truck 2 and 150 to truck 4 , from shelf e,f,g,n,k , the trucks leaves in 1.5 hours")
+        if "Go ahead" in str(reply):
+            await s.say("yes")
+        t2, t4 = f.find_truck("Truck 2"), f.find_truck("Truck 4")
+        assert (t2.needed, t4.needed) == (150, 150)
+        want = f.clock.at(round(90 * 60 / f.phys.tick_s))
+        assert t2.departs == want and t4.departs == want, (t2.departs, t4.departs, want)
+        by_shelf = {}
+        for t in f.tasks.values():
+            by_shelf[t.shelf] = by_shelf.get(t.shelf, 0) + 1
+        assert by_shelf == {"E": 60, "F": 60, "G": 60, "N": 60, "K": 60}
     asyncio.run(go())

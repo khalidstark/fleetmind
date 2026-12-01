@@ -30,6 +30,7 @@ class Intent(BaseModel):
     truck: Optional[str] = None         # e.g. "Truck 3"
     late_truck: Optional[str] = None    # for prioritize: the truck that can wait
     shelf: Optional[str] = None         # single letter
+    shelves: Optional[list[str]] = None # when several shelves are named: the pallets are shared between them
     pallets: Optional[int] = None
     forklifts: Optional[int] = None     # how many forklifts to use, if stated
     urgent: Optional[bool] = None
@@ -37,6 +38,7 @@ class Intent(BaseModel):
     aisle: Optional[str] = None         # e.g. "Aisle 3"
     delay_minutes: Optional[int] = None
     departs: Optional[str] = None       # when the truck leaves, 24-hour "HH:MM"
+    departs_in_minutes: Optional[int] = None   # when it is said as a duration: "leaves in 1.5 hours" = 90
     question: Optional[str] = None      # for unknown: what to ask the supervisor
 
 
@@ -59,7 +61,9 @@ urgent=true if the supervisor says it is urgent or a rush.
 late or able to wait, put it in late_truck.
 - delay: a truck is late and nothing else is prioritized. delay_minutes if stated.
 - depart: the supervisor sets the time a truck leaves ("Truck 2 leaves at 4 pm"). truck and departs. \
-departs is always 24-hour "HH:MM". A move that also states when the truck leaves carries departs too.
+departs is always 24-hour "HH:MM". If the time is given as a duration from now ("leaves in 1.5 hours", \
+"in 90 minutes"), leave departs empty and set departs_in_minutes (90). A move that also states when the \
+truck leaves carries departs or departs_in_minutes too.
 - hold / resume: stop or continue loading one truck.
 - cancel: drop the remaining work for a truck.
 - eta: asks when a truck (or everything) will be finished. status: asks what the fleet is doing.
@@ -72,7 +76,10 @@ Put one short clarifying question in `question`.
 
 Rules: use only shelves, trucks, forklifts and aisles that exist on this site. Write trucks as \
 "Truck N", forklifts as "Forklift X", aisles as "Aisle N", shelves as a single capital letter. \
-If a move is missing the shelf, truck or pallet count, still return action "move" with the fields you \
+If a move names several shelves ("from shelf E, F and G"), put them all in shelves; the pallets are \
+shared between them. If a message splits pallets between trucks ("300 pallets, 150 to Truck 2 and 150 to \
+Truck 4"), return one move per truck with its own pallet count; shelves, forklifts and the departure \
+("the trucks leave in ...") apply to every one of them. If a move is missing the shelf, truck or pallet count, still return action "move" with the fields you \
 have; the system will ask for the rest. A message may contain several intents; return them in order."""
 
 
@@ -87,6 +94,7 @@ def _strict_schema() -> dict:
              "truck": opt("string"), "late_truck": opt("string"), "shelf": opt("string"),
              "pallets": opt("integer"), "forklifts": opt("integer"), "urgent": opt("boolean"),
              "robot": opt("string"), "aisle": opt("string"), "delay_minutes": opt("integer"), "departs": opt("string"),
+             "shelves": {"type": ["array", "null"], "items": {"type": "string"}}, "departs_in_minutes": opt("integer"),
              "question": opt("string")}
     intent = {"type": "object", "properties": props, "required": list(props), "additionalProperties": False}
     return {"type": "object", "properties": {"intents": {"type": "array", "items": intent}},
@@ -263,6 +271,51 @@ def _departure(t: str) -> str | None:
     return clock_time(m.group(1)) if m else None
 
 
+def _shelves(t: str) -> list[str] | None:
+    """Several shelves named together: "shelf e,f,g,n,k", "shelves A, B and C"."""
+    m = re.search(r"\b(?:shelf|shelves|racks?|blocks?|bays?)\s+([a-z](?:\s*(?:,|and|&|/)\s*(?:and\s+)?[a-z]\b)+)", t)
+    if not m:
+        return None
+    out = []
+    for ch in re.findall(r"\b[a-z]\b", re.sub(r"\band\b", ",", m.group(1))):
+        if ch.upper() not in out:
+            out.append(ch.upper())
+    return out if len(out) > 1 else None
+
+
+def _leaves_in(t: str) -> int | None:
+    """A departure given as a duration from now, in minutes: "leaves in 1.5 hours", "departing in 90 min"."""
+    m = re.search(r"\b(?:leav\w*|depart\w*|goes?|going|due|deadline)\b[^;]{0,24}?\bin\s+"
+                  r"(?:(\d+(?:\.\d+)?)\s*(hours?|hrs?|h|minutes?|mins?|min)\b|(half an hour)|(an hour))", t)
+    if not m:
+        return None
+    if m.group(3):
+        return 30
+    if m.group(4):
+        return 60
+    n = float(m.group(1))
+    return round(n * 60) if m.group(2).startswith("h") else round(n)
+
+
+def _split_moves(t: str) -> list[dict] | None:
+    """"300 pallets, 150 to truck 2 and 150 to truck 4 ...": one move per truck."""
+    parts = re.findall(r"\b(\d+)\s*(?:pallets?\s*)?(?:to|for|onto|on|into)\s+(?:the\s+)?(?:truck|door|dock)\s*#?\s*(\d+)", t)
+    if len(parts) < 2 or len({p[1] for p in parts}) < 2:
+        return None
+    shared = {}
+    many, one = _shelves(t), _shelf(t)
+    if many:
+        shared["shelves"] = many
+    elif one:
+        shared["shelf"] = one
+    for k, v in (("forklifts", _forklift_count(t)), ("departs", _departure(t)), ("departs_in_minutes", _leaves_in(t))):
+        if v is not None:
+            shared[k] = v
+    if _has(t, "urgent", "rush", "asap", "immediately", "right now", "emergency"):
+        shared["urgent"] = True
+    return [{"action": "move", "pallets": int(n), "truck": f"Truck {tr}", **shared} for n, tr in parts]
+
+
 def _forklift_count(t: str) -> int | None:
     m = re.search(r"\b(\d+)\s*(?:forklifts?|robots?|vehicles?)", t)
     return int(m.group(1)) if m else None
@@ -328,9 +381,10 @@ def _clause(t: str, ctx: dict) -> dict | None:
     if truck and _has(t, "resume", "continue", "restart", "unhold", "release") and pallets is None:
         return {"action": "resume", "truck": truck}
 
-    leaves = _departure(t)
-    if truck and leaves and pallets is None and not is_question:
-        return {"action": "depart", "truck": truck, "departs": leaves}
+    leaves, leaves_in = _departure(t), _leaves_in(t)
+    if truck and (leaves or leaves_in) and pallets is None and not is_question:
+        return {"action": "depart", "truck": truck,
+                **({"departs": leaves} if leaves else {"departs_in_minutes": leaves_in})}
 
     late_m = re.search(r"\b(?:truck|door|dock)\s*#?\s*(\d+)[^,.;]*?\b(late|delayed|stuck|behind|held up|not here|"
                        r"hasn'?t arrived|running late|can wait|will wait)", t)
@@ -364,6 +418,12 @@ def _clause(t: str, ctx: dict) -> dict | None:
             out["urgent"] = True
         if leaves:
             out["departs"] = leaves
+        elif leaves_in:
+            out["departs_in_minutes"] = leaves_in
+        many = _shelves(t)
+        if many:
+            out["shelves"] = many
+            out.pop("shelf", None)
         return out
 
     if not pending and re.fullmatch(r"(thanks?( you)?( a lot| very much)?|thx|great|good( job)?|nice( one)?|perfect|ok|okay|cool)",
@@ -386,6 +446,9 @@ def _clause(t: str, ctx: dict) -> dict | None:
 
 def parse_rules(text: str, ctx: dict) -> list[dict]:
     t = _norm(text)
+    split = _split_moves(t)
+    if split:
+        return split
     clauses = [c for c in re.split(r"(?:;|\.\s| and then | then | also |\n)", t) if c.strip(" .")]
     out = []
     whole = _clause(t, ctx)

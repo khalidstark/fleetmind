@@ -382,6 +382,10 @@ class Orchestrator:
         n = int(i["pallets"])
         if i.get("departs") and not i.get("_confirmed"):
             self._set_departure(truck, i["departs"])
+        widened = None if i.get("_confirmed") else self._widen_team(truck, shelf, n, i.get("forklifts"))
+        if widened:
+            # a team size is a wish, a departure is a deadline: free forklifts join when they help
+            i["forklifts"], i["_team_note"] = widened[0], widened[1]
         late = None if i.get("_confirmed") else self._late_by(truck, shelf, n, i.get("forklifts"))
         if late:
             mins, k = late
@@ -419,6 +423,8 @@ class Orchestrator:
             said = self._set_departure(truck, i["departs"])
             if said:
                 out["headline"].append(said)
+        if i.get("_team_note"):
+            out["headline"].append(i["_team_note"])
         s.log("orchestrator", "New loading job", f"{n} x shelf {shelf} -> {truck.id}{using}", "action", run)
         out["post"] += [("team", truck.id), ("eta", truck.id)]
         out["replan"] = True
@@ -444,7 +450,29 @@ class Orchestrator:
         leg = sum(legs) / len(legs)
         ahead = sum(t.remaining for t in s.active_trucks() if t.rank <= truck.rank and not t.hold)
         cycle = 2 * leg + 2 * s.phys.handle_ticks
-        return math.ceil((n + ahead) / k) * cycle
+        room = self.planner.shelf_capacity(shelf)          # trucks the shelf's aisles can hold at once
+        cycle_in_aisle = 2 * s.phys.handle_ticks           # at least a pick's worth of each cycle is spent there
+        working = k if room is None else min(k, max(room, room * cycle / cycle_in_aisle))
+        return math.ceil((n + ahead) / working * cycle)
+
+    def _widen_team(self, truck, shelf: str, n: int, team: int | None):
+        """If the asked team would make the truck late and more forklifts are free, return the
+        smallest team that loads it on time (or everyone, if none can) and a sentence about it."""
+        s = self.s
+        usable = sum(1 for r in s.robots.values() if r.usable)
+        if not team or team >= usable:
+            return None
+        need = lambda k: s.tick + self._order_ticks(truck, shelf, n, k)
+        if need(team) <= truck.departs_tick:
+            return None
+        best = next((k for k in range(team + 1, usable + 1) if need(k) <= truck.departs_tick), usable)
+        if need(best) >= need(team):
+            return None                                    # more forklifts would not help: the aisle is the limit
+        on_time = need(best) <= truck.departs_tick
+        note = (f"With {team} forklift{'s' if team != 1 else ''} {truck.id} would leave about "
+                f"{s.clock.minutes(need(team) - truck.departs_tick)} min late, so I am using {best}"
+                + (" and it leaves on time." if on_time else " to cut the delay."))
+        return (None if best >= usable else best), note
 
     def _late_by(self, truck, shelf: str, n: int, team: int | None):
         """(minutes late, forklifts) if the order cannot be loaded before the truck leaves, else None."""

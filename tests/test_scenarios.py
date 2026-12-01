@@ -318,3 +318,19 @@ def test_ten_forklifts_share_one_truck_door_without_gridlock():
         took = await run_until(s, lambda: loaded(s, "Truck 2") == 60, limit=alone)
         assert took < alone / 2, "ten forklifts must at least halve the time of one working alone"
     asyncio.run(go())
+
+
+def test_free_forklifts_join_when_the_asked_team_would_make_the_truck_late():
+    async def go():
+        s = sim("footwear")
+        f = s.fleet.s
+        reply = await s.say("Move 120 pallets from shelf I to Truck 2 with 2 forklifts, leaving at 14:30")
+        if "Go ahead" in str(reply):
+            reply = await s.say("yes")
+        job = next(iter(f.jobs.values()))
+        assert job.forklifts is None or job.forklifts > 2, "the team of 2 should have been widened"
+        assert "would leave about" in str(reply) and "so I am using" in str(reply)
+        s2 = sim("footwear")
+        await s2.say("Move 6 pallets from shelf I to Truck 2 with 2 forklifts, leaving at 15:00")
+        assert next(iter(s2.fleet.s.jobs.values())).forklifts == 2, "an order that is on time keeps its team"
+    asyncio.run(go())

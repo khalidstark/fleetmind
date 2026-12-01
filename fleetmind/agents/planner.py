@@ -255,6 +255,22 @@ class PlannerAgent:
             sent.append({"robot": r.id, "key": key, "steps": len(cells) - 1, "how": how, "was": old_len})
         return sent
 
+    def shelf_capacity(self, shelf: str) -> int | None:
+        """How many trucks can pick from this shelf at once: the lanes of the rack corridors its
+        pick squares lie in. None when a pick square is on open floor (no limit)."""
+        s = self.s
+        self._aisle_full((-1, -1), "")                     # makes sure the corridors are found
+        seen, total = set(), 0
+        for _, access in s.grid.shelf_slots(shelf):
+            if not s.nav.passable(access):
+                continue
+            hit = self._aisles.get(access)
+            if hit is None:
+                return None
+            if hit[1] not in seen:
+                seen.add(hit[1]); total += hit[2]
+        return total or None
+
     def _aisle_full(self, pick: Cell, me: str) -> bool:
         """Is the aisle holding this pick position already worked by as many trucks as it has lanes?"""
         s = self.s

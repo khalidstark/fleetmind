@@ -23,7 +23,7 @@ def test_distance_and_reroute_around_block():
 
 def test_spacetime_avoids_head_on_in_narrow_aisle():
     nav = nav_for()
-    res = Reservations()
+    res = Reservations(nav.phys.handle_ticks)
     down = [(4, y) for y in range(1, 7)]
     res.add_timeline("other", down, 0)
     p = plan_path(nav, (4, 6), (4, 1), 0, res)
@@ -37,7 +37,7 @@ def test_spacetime_avoids_head_on_in_narrow_aisle():
 
 def test_spacetime_does_not_cut_the_corner_behind_a_turning_truck():
     nav = nav_for()
-    res = Reservations()
+    res = Reservations(nav.phys.handle_ticks)
     res.add_timeline("other", [(18, 6), (19, 6), (20, 6), (21, 6)], 0)   # leaves (18,6) sideways at tick 0
     p = plan_path(nav, (18, 7), (18, 5), 0, res)
     assert p is not None and p[-1] == (18, 5)
@@ -48,7 +48,7 @@ def test_spacetime_does_not_cut_the_corner_behind_a_turning_truck():
 
 def test_route_allows_a_tick_for_every_quarter_turn():
     nav = nav_for()
-    res = Reservations()
+    res = Reservations(nav.phys.handle_ticks)
     p = plan_path(nav, (18, 6), (20, 6), 0, res, heading=(1, 0))
     assert p == [(18, 6), (19, 6), (20, 6)]
     p = plan_path(nav, (18, 6), (20, 6), 0, res, heading=(0, 1))
@@ -60,7 +60,7 @@ def test_route_allows_a_tick_for_every_quarter_turn():
 
 def test_spacetime_routes_around_parked_robot():
     nav = nav_for()
-    res = Reservations()
+    res = Reservations(nav.phys.handle_ticks)
     res.add_timeline("parked", [(4, 3)], 0, park=True)
     p, how = route(nav, (4, 1), (4, 6), 0, res)
     assert p and (4, 3) not in p

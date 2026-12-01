@@ -16,11 +16,13 @@ Cell = tuple[int, int]
 
 
 class Reservations:
-    def __init__(self):
+    def __init__(self, tail: int):
+        """tail: steps a robot is assumed to stay where its timeline ends (a pallet being handled)."""
+        self.tail = tail
         self.cells: dict[tuple[Cell, int], str] = {}
         self.parked: dict[Cell, tuple[str, int]] = {}  # cell -> (robot, from tick onwards)
 
-    def add_timeline(self, rid: str, timeline: list[Cell], t0: int, tail: int = 6, park: bool = False) -> None:
+    def add_timeline(self, rid: str, timeline: list[Cell], t0: int, park: bool = False) -> None:
         """timeline[k] is where the robot is expected to be at tick t0 + k."""
         for k, c in enumerate(timeline):
             self.cells[(c, t0 + k)] = rid
@@ -29,7 +31,7 @@ class Reservations:
         if park:
             self.parked[last] = (rid, end_t)
         else:
-            for k in range(1, tail + 1):
+            for k in range(1, self.tail + 1):
                 self.cells.setdefault((last, end_t + k), rid)
 
     def occupied(self, c: Cell, t: int) -> bool:
@@ -68,7 +70,7 @@ class Reservations:
 
 
 def plan_path(nav: Nav, start: Cell, goal: Cell, t0: int, res: Reservations, dwell: int = 0,
-              horizon: int = 200, max_expand: int = 60000, heading: Cell | None = None) -> list[Cell] | None:
+              horizon: int | None = None, max_expand: int | None = None, heading: Cell | None = None) -> list[Cell] | None:
     """Return the cell for every tick from t0 until arrival at goal.
 
     A repeated cell is a tick spent standing still: waiting for traffic, or turning on the spot
@@ -76,11 +78,33 @@ def plan_path(nav: Nav, start: Cell, goal: Cell, t0: int, res: Reservations, dwe
     """
     if not nav.passable(goal):
         return None
+    hold = nav.phys.blocked_hold_ticks
+    if horizon is None:      # long enough to cross the site twice and handle a pallet at each end
+        horizon = 2 * (nav.diameter() + nav.phys.handle_ticks)
     h = nav.turn_map(goal)
+    if max_expand is None:   # each (square, heading) state may be revisited once per step of the longest hold
+        max_expand = len(h) * hold
     starts = [hd for hd in ((heading,) if heading else HEADINGS) if (start, hd) in h]
     if not starts:
         return None
-    open_: list[tuple[int, int, Cell, Cell, int]] = [(h[(start, hd)], 0, start, hd, t0) for hd in starts]
+    # Earliest time the goal is free for the whole stay there. No route can arrive earlier, so
+    # max(distance, ready - t) is still an admissible A* bound, and it stops the search from
+    # exploring every way of waiting when the goal is booked (a queue at a truck door).
+    ready = t0 + min(h[(start, hd)] for hd in starts)
+    while ready - t0 <= horizon and any(res.occupied(goal, ready + k) for k in range(dwell + 1)):
+        ready += 1
+    if ready - t0 > horizon:
+        return None
+    # Wait at the origin: when the goal is booked for a while, the cheapest plan usually stands
+    # still where the forklift is and sets off just in time. Try that first with a small budget
+    # (one visit per state); only if traffic on the way spoils it, search over every way to wait.
+    slack = ready - t0 - min(h[(start, hd)] for hd in starts)
+    if slack > 0 and not any(res.occupied(start, t0 + k) for k in range(1, slack + 1)):
+        late = plan_path(nav, start, goal, t0 + slack, res, dwell, horizon, len(h), heading)
+        if late:
+            return [start] * slack + late
+    bound = lambda key, t: max(h[key], ready - t)
+    open_: list[tuple[int, int, Cell, Cell, int]] = [(bound((start, hd), t0), 0, start, hd, t0) for hd in starts]
     came: dict[tuple[Cell, Cell, int], tuple[Cell, Cell, int] | None] = {(start, hd, t0): None for hd in starts}
     heapq.heapify(open_)
     # A forklift that has not moved yet may always stay where it is (to turn, or to let others
@@ -102,7 +126,7 @@ def plan_path(nav: Nav, start: Cell, goal: Cell, t0: int, res: Reservations, dwe
         for nxt, nh in ((c, hd), (c, (hd[1], hd[0])), (c, (-hd[1], -hd[0])), (ahead, hd)):
             if (nxt, nh) not in h or (nxt, nh, t + 1) in came or (nxt != c and not nav.passable(nxt)):
                 continue
-            stays = nxt == c and (c, hd, t) in grounded and t - t0 < 6
+            stays = nxt == c and (c, hd, t) in grounded and t - t0 < hold
             if not stays and (res.occupied(nxt, t + 1) or
                               (nxt != c and res.too_close(c, nxt, t, t0 if (c, hd, t) in grounded else None))):
                 continue
@@ -110,7 +134,7 @@ def plan_path(nav: Nav, start: Cell, goal: Cell, t0: int, res: Reservations, dwe
             if stays:
                 grounded.add((nxt, nh, t + 1))
             g = t + 1 - t0
-            heapq.heappush(open_, (g + h[(nxt, nh)], -g, nxt, nh, t + 1))
+            heapq.heappush(open_, (g + bound((nxt, nh), t + 1), -g, nxt, nh, t + 1))
     return None
 
 

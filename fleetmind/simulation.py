@@ -12,12 +12,11 @@ from .bus.topics import Topics
 from .layout import load_layout
 from .sim.world import World
 
-ASSUMED_CELL_M = (3.0, 2.5)   # the real site's square, used to give hand-drawn sites a size
 
 
 class Simulation:
     def __init__(self, layout_id: str = "crossdock", prefer_mqtt: bool = False, use_llm: bool | None = None,
-                 delays: bool = True, seed: int = 7, time_limit_ms: int = 150, namespace: str = "fleet",
+                 delays: bool = True, seed: int = 7, time_limit_ms: int | None = None, namespace: str = "fleet",
                  buses: tuple[MessageBus, MessageBus, str] | None = None):
         self.layout_id = layout_id
         self.layout = load_layout(layout_id)
@@ -153,14 +152,10 @@ class Simulation:
                 "bus": self.bus_label, "llm": self.fleet.command.label, "llm_mode": self.fleet.command.mode}
 
     def size_m(self) -> dict:
-        """Inside length and width of the building in metres. A site drawn to scale gives its own;
-        a hand-drawn one is measured at the real site's square size (3.0 m by 2.5 m) and marked assumed."""
-        sc = self.layout.get("scale")
-        if sc and sc.get("building_m"):
-            return {"x": sc["building_m"][0], "y": sc["building_m"][1], "assumed": False}
-        g = self.world.grid
-        cx, cy = ASSUMED_CELL_M
-        return {"x": round((g.w - 2) * cx), "y": round((g.h - 2) * cy), "assumed": True}
+        """Inside length and width of the building in metres (fleetmind/physics.py). A hand-drawn
+        site is measured at the real site's square size and marked assumed."""
+        p = self.fleet.s.phys
+        return {"x": p.size_m[0], "y": p.size_m[1], "assumed": not p.measured}
 
     def snapshot(self) -> dict:
         return {"world": self.world.snapshot(), "fleet": self.fleet.s.snapshot(),

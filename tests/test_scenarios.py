@@ -201,7 +201,7 @@ def test_silent_robot_is_detected_and_work_continues():
         await s.say("Move 6 pallets from shelf D to Truck 3")
         await s.step(6)
         s.event("disconnect", robot="forkliftB")
-        await s.step(10)
+        await s.step(s.fleet.s.phys.heartbeat_ticks + 2)     # silent longer than VDA 5050's 30 s state interval
         assert not s.fleet.s.robots["forkliftB"].online
         assert any("silent" in m["text"] for m in s.fleet.s.chat)
         s.event("reconnect", robot="forkliftB")
@@ -313,5 +313,8 @@ def test_ten_forklifts_share_one_truck_door_without_gridlock():
         assert len(s.world.robots) == 10
         await s.say("Move 60 pallets from shelf I to Truck 2")
         await s.say("yes")
-        await run_until(s, lambda: loaded(s, "Truck 2") == 60, limit=1400)
+        f = s.fleet.s
+        alone = 60 * (2 * f.phys.handle_ticks + 2 * f.nav.diameter())     # one forklift, longest trips
+        took = await run_until(s, lambda: loaded(s, "Truck 2") == 60, limit=alone)
+        assert took < alone / 2, "ten forklifts must at least halve the time of one working alone"
     asyncio.run(go())

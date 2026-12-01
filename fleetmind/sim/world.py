@@ -19,7 +19,9 @@ Cell = tuple[int, int]
 class World:
     def __init__(self, layout: dict, bus: MessageBus, topics: Topics | None = None,
                  seed: int = 7, delays: bool = True):
+        from ..physics import for_layout
         self.grid = GridMap(layout)
+        self.phys = for_layout(layout)
         self.bus = bus
         self.topics = topics or Topics()
         self.rng = random.Random(seed)
@@ -29,8 +31,7 @@ class World:
         for f in layout["forklifts"]:
             self.robots[f["id"]] = RobotController(
                 f["id"], f.get("name", f["id"]), tuple(f["pos"]), f.get("battery", 100),
-                bus, self.topics, random.Random(self.rng.random()), delays,
-                drain=layout.get("seconds_per_tick", 10) / 10)
+                bus, self.topics, random.Random(self.rng.random()), delays, self.phys)
 
     def announce(self) -> None:
         """Robots come online and report where they are."""

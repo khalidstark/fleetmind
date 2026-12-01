@@ -20,14 +20,20 @@ import sys
 import time
 from pathlib import Path
 
+from fleetmind import physics
 from fleetmind.layout import GridMap, load_layout
 from fleetmind.planning import assignment as A
 from fleetmind.planning.nav import Nav
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "data" / "footwear"
-HANDLE = 4
-PRIORITY = [144, 12, 1, 1]
+HANDLE = physics.for_layout(load_layout("footwear")).handle_ticks   # pick or drop time, from the time study
+
+
+def priority(service: list[int], ranks: int) -> list[int]:
+    """Truck weights by Smith's rule, as the live planner sets them (FleetState.priority_base)."""
+    base = max(service) // max(1, min(service)) + 1
+    return [base ** max(0, 2 - k) for k in range(ranks)]
 
 
 def make_cases(waves_per_case: int, count: int, seed: int = 5):
@@ -63,10 +69,13 @@ def make_cases(waves_per_case: int, count: int, seed: int = 5):
                 if pick is None:
                     continue
                 drop = min(drops, key=lambda c: d(pick, c))
-                work.append(A.Work(f"w{len(work)}", pick, drop, PRIORITY[k % len(PRIORITY)]))
+                work.append(A.Work(f"w{len(work)}", pick, drop, k))          # rank for now, weight below
         work = work[:60]
         vehicles = [A.Vehicle(f"v{i}", s, 0) for i, s in enumerate(starts)]
         service = [d(w.pick, w.drop) + 2 * HANDLE for w in work]
+        weights = priority(service, len(docks))
+        for w in work:
+            w.weight = weights[min(w.weight, len(weights) - 1)]
         first, link = A._matrices(vehicles, work, service, d)
         cases.append((first, link, [w.weight for w in work], [None] * len(work)))
     return cases

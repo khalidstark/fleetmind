@@ -1,0 +1,11 @@
+{
+  "_about": "Solver settings chosen by measurement, not by hand. Each value names the experiment that chose it; tools/bench_solvers.py reruns the benchmark and --tune reruns the setting search.",
+  "time_limit_ms": {"value": 90, "evidence": "Portfolio at 90 ms was within 0.03% of the best plan found on 60-pallet real-wave orders (README benchmark); a 1 s limit on 300-pallet orders delivered the same pallets in 1,500 steps (115/115, 115/116, 119/120)"},
+  "lns_remove": {"value": 0.3, "evidence": "tools/bench_solvers.py --tune: 0.15, 0.3, 0.45 tried on 52 real-wave cases; 0.3 cheapest"},
+  "lns_heat": {"value": 0.0, "evidence": "tools/bench_solvers.py --tune: 0, 0.004, 0.02 tried; accepting worse plans never helped"},
+  "lns_cap": {"value": 12, "evidence": "100 to 400-pallet orders, 3-5 orders each: cap 12 with focus 0.5 had the lowest mean extra cost in 5 of 6 settings against no cap, 20 and 30"},
+  "lns_focus": {"value": 0.5, "evidence": "same experiment: 0, 0.3, 0.5, 0.8 tried; 0.5 best overall"},
+  "lns_regret": {"value": 1.0, "evidence": "two samples of real-wave orders, 11-60 pallets: regret share 0, 0.15, 0.3, 0.5, 1.0 tried; 1.0 cheapest at 60 pallets, equal elsewhere (Parimi and Williams 2026)"},
+  "ortools_max_pallets": {"value": 100, "evidence": "100 pallets, 90 ms: OR-Tools plan +647% over the best; above this it is not asked"},
+  "max_pallets_per_plan": {"value": 600, "evidence": "planning the whole order beat 60 or 120 at a time on 300 and 600-pallet orders (+0.1% against +5.4% and +4.7%); 600 keeps one plan under the time limit"}
+}

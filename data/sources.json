@@ -1,0 +1,164 @@
+{
+  "_about": "Every number FleetMind treats as a fact about forklifts, batteries, messaging and fleet size, each with where it comes from. fleetmind/physics.py derives the simulation and the agents' thresholds from these values; nothing else in the code should type in a physical number.",
+  "forklift": {
+    "model": "Jungheinrich ETV 216, Efficiency package (the reach truck drawn on the real site)",
+    "travel_speed_kmh": {
+      "value": 11,
+      "ref": "etv216",
+      "row": "5.1 Travel speed laden/unladen"
+    },
+    "acceleration_time_laden_s": {
+      "value": 5.4,
+      "ref": "etv216",
+      "row": "5.9 Acceleration time laden/unladen"
+    },
+    "acceleration_distance_m": {
+      "value": 10,
+      "ref": "etv_acc10",
+      "row": "Acceleration (10 m)"
+    },
+    "lift_speed_laden_ms": {
+      "value": 0.35,
+      "ref": "etv216",
+      "row": "5.2 Lift speed laden/unladen"
+    },
+    "lift_speed_unladen_ms": {
+      "value": 0.7,
+      "ref": "etv216",
+      "row": "5.2 Lift speed laden/unladen"
+    },
+    "lowering_speed_ms": {
+      "value": 0.55,
+      "ref": "etv216",
+      "row": "5.3 Lowering speed laden/unladen"
+    },
+    "reach_speed_ms": {
+      "value": 0.18,
+      "ref": "etv216",
+      "row": "5.4 Reach speed laden/unladen"
+    },
+    "turning_radius_m": {
+      "value": 1.67,
+      "ref": "etv216",
+      "row": "4.35 Turning radius Wa"
+    },
+    "battery_voltage_v": {
+      "value": 48,
+      "ref": "etv216",
+      "row": "6.4 Battery voltage/nominal capacity"
+    },
+    "battery_capacity_ah": {
+      "value": 465,
+      "ref": "etv216",
+      "row": "6.4 Battery voltage/nominal capacity"
+    },
+    "energy_kwh_per_h": {
+      "value": 3.6,
+      "ref": "etv216",
+      "row": "6.6 Energy consumption according to VDI cycle"
+    },
+    "working_aisle_m": {
+      "value": 2.709,
+      "ref": "etv216",
+      "row": "4.34.1 Aisle width Ast (pallet 1000x1200 sideways)"
+    }
+  },
+  "operations": {
+    "handling_fixed_s": {
+      "value": 34.521,
+      "ref": "hoyur",
+      "note": "Fixed time to take up, transport and put down a pallet (regression on 60 measured trips, R-sq 93.5%); split equally between pick and drop"
+    },
+    "handling_noise_sd_s": {
+      "value": 7.3,
+      "ref": "hoyur",
+      "note": "Normal(0, 7.3 s) added to each trip's total time to match the measurements"
+    },
+    "shift_hours": {
+      "value": 8,
+      "ref": "ifoy",
+      "note": "Productivity is rated per 8-hour shift"
+    }
+  },
+  "battery": {
+    "max_depth_of_discharge": {
+      "value": 0.8,
+      "ref": "toyota_dod",
+      "note": "Lead-acid batteries should be charged at 80 percent depth of discharge"
+    },
+    "charge_shifts": {
+      "value": 1,
+      "ref": "osha",
+      "note": "An electric forklift is designed to operate for one shift and then be charged on the next shift"
+    }
+  },
+  "messaging": {
+    "state_max_interval_s": {
+      "value": 30,
+      "ref": "vda5050",
+      "note": "State is published on relevant events or at the latest every 30 s (section 6.10)"
+    },
+    "heartbeat_s": {
+      "value": 15,
+      "ref": "vda5050",
+      "note": "Broker heartbeat for the connection topic should be set around 15 s (section 6.14)"
+    }
+  },
+  "fleet_sizing": {
+    "forklifts_per_million_sqft": {
+      "value": [
+        80,
+        100
+      ],
+      "ref": "yale"
+    }
+  },
+  "drawn_sites": {
+    "cell_m": {
+      "value": [
+        3.0,
+        2.5
+      ],
+      "ref": "footwear_layout",
+      "note": "Hand-drawn sites have no real size; they are measured at the real site's square and labelled 'about'"
+    }
+  },
+  "references": {
+    "etv216": {
+      "title": "Jungheinrich, Electric reach truck ETV 210-216 NA, data sheet according to VDI 2198",
+      "url": "https://media.prod.shop.jungheinrichcloud.com/PCMSS/en/96d670d99c92f9c6217c02e401c288ab9931778f.pdf"
+    },
+    "etv_acc10": {
+      "title": "Jungheinrich data sheets label VDI row 5.9 'Acceleration (10 m)'",
+      "url": "https://www.manualsdir.com/manuals/333481/jungheinrich-etv_110-112.html?page=3"
+    },
+    "hoyur": {
+      "title": "G. Hoyur, A Simulation Model for Distribution Warehouses, M.S. thesis, Bogazici University (Table 3.1)",
+      "url": "https://digitalarchive.library.bogazici.edu.tr/server/api/core/bitstreams/a1e64266-1781-4c46-a888-3080802452c1/content"
+    },
+    "ifoy": {
+      "title": "IFOY Award 2013, test of the Jungheinrich ETV/ETM 216 (484 pallets per 8 h, 7.2 kWh per 100 pallets)",
+      "url": "https://www.ifoy.org/en/ifoy-2013/etv-etm-216/"
+    },
+    "toyota_dod": {
+      "title": "Toyota Material Handling, Forklift battery maintenance and handling best practices",
+      "url": "https://www.toyotaforklift.com/resource-library/material-handling-solutions/safety/forklift-battery-maintenance-handling-best-practices"
+    },
+    "osha": {
+      "title": "OSHA eTool, Powered Industrial Trucks: Electric power sources",
+      "url": "https://osha.gov/etools/powered-industrial-trucks/types-fundamentals/power-sources/electrical"
+    },
+    "vda5050": {
+      "title": "VDA 5050 Version 2.0.0, Interface for the communication between automated guided vehicles and a master control",
+      "url": "https://www.vda.de/dam/jcr:f0c9c019-1506-4dee-998a-e92723fbf025/EN-VDA5050-V2_0_0.pdf"
+    },
+    "yale": {
+      "title": "Yale, A practical approach to implementing automated lift trucks (white paper): every million square feet typically requires 80 to 100 forklifts",
+      "url": "https://www.yale.com/globalassets/coms/yale/north-america/documents/white-papers/yale-1539_practical-implementation-wp-updates.pdf"
+    },
+    "footwear_layout": {
+      "title": "layouts/footwear.json scale.cell_m, measured from the Mendeley order picking dataset",
+      "url": "https://data.mendeley.com/datasets/pf2w725pw3/1"
+    }
+  }
+}

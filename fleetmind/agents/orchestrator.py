@@ -8,6 +8,7 @@ FleetMind talks to the warehouse only through the message bus.
 """
 from __future__ import annotations
 
+import math
 import time
 from collections import deque
 from typing import TypedDict
@@ -22,9 +23,6 @@ from .planner import PlannerAgent
 from .reporter import ReporterAgent
 from .state import FleetState, Job, Task
 
-REFRESH_TICKS = 40
-REBALANCE_TICKS = 10
-BIG_ORDER = 24
 QUIET_INCIDENTS = {"traffic", "reroute", "order_rejected", "charged"}
 
 
@@ -45,7 +43,7 @@ class Run(TypedDict, total=False):
 
 class Orchestrator:
     def __init__(self, layout: dict, bus: MessageBus, topics: Topics | None = None,
-                 use_llm: bool | None = None, time_limit_ms: int = 150):
+                 use_llm: bool | None = None, time_limit_ms: int | None = None):
         self.bus = bus
         self.topics = topics or Topics()
         self.s = FleetState(layout)
@@ -137,11 +135,11 @@ class Orchestrator:
         open_ = [t for t in s.tasks.values() if t.status in ("pending", "assigned") and not s.trucks[t.truck].hold]
         if not open_ or s.frozen:
             return False
-        if s.tick - self._last_plan_tick >= REFRESH_TICKS:
+        if s.tick - self._last_plan_tick >= self._refresh_ticks():
             return True
         idle = any(r.usable and not r.queue and not r.load and not r.wants_charge for r in s.robots.values())
         waiting = any(t.status == "pending" and not t.unreachable for t in open_)
-        if idle and waiting and s.tick - self._last_rebalance >= REBALANCE_TICKS:
+        if idle and waiting and s.tick - self._last_rebalance >= s.phys.handle_ticks:
             self._last_rebalance = s.tick
             return True
         return False
@@ -382,9 +380,14 @@ class Orchestrator:
                       f"Trucks: {', '.join(s.trucks)}. Which one did you mean?", out, run)
             return
         n = int(i["pallets"])
-        if n > BIG_ORDER and not i.get("_confirmed"):
-            self._ask("confirm", i, f"That is a large order: {n} pallets from shelf {shelf} to {truck.id}. "
-                      "Confirm? (yes / no)", out, run)
+        if i.get("departs") and not i.get("_confirmed"):
+            self._set_departure(truck, i["departs"])
+        late = None if i.get("_confirmed") else self._late_by(truck, shelf, n, i.get("forklifts"))
+        if late:
+            mins, k = late
+            self._ask("confirm", i, f"{n} pallets from shelf {shelf} need about {s.clock.minutes(self._order_ticks(truck, shelf, n, k))} "
+                      f"min with {k} forklift{'s' if k != 1 else ''}, so {truck.id} would leave about {mins} min after its "
+                      f"{truck.departs} departure. Go ahead? (yes / no)", out, run)
             return
         self.pending = None
         k = i.get("forklifts")
@@ -421,6 +424,39 @@ class Orchestrator:
         out["replan"] = True
         if job.urgent:
             out["commit"] = False
+
+    def _refresh_ticks(self) -> int:
+        """Re-plan at least once per pallet cycle: two handlings and a crossing of the site."""
+        if getattr(self, "_refresh", None) is None:
+            self._refresh = 2 * self.s.phys.handle_ticks + self.s.nav.diameter()
+        return self._refresh
+
+    def _order_ticks(self, truck, shelf: str, n: int, k: int) -> int:
+        """Estimated steps to carry n pallets from a shelf to a truck with k forklifts, counting the
+        pallets already waiting for that truck and for trucks loaded before it: k forklifts each do
+        a round trip with two handlings per pallet."""
+        s = self.s
+        access = [a for _, a in s.grid.shelf_slots(shelf) if s.nav.passable(a)]
+        drops = [c for c in s.grid.drop_cells(truck.dock) if s.nav.passable(c)]
+        legs = [x for x in (s.nav.dist(a, c) for a in access for c in drops) if x is not None]
+        if not legs:
+            return 0
+        leg = sum(legs) / len(legs)
+        ahead = sum(t.remaining for t in s.active_trucks() if t.rank <= truck.rank and not t.hold)
+        cycle = 2 * leg + 2 * s.phys.handle_ticks
+        return math.ceil((n + ahead) / k) * cycle
+
+    def _late_by(self, truck, shelf: str, n: int, team: int | None):
+        """(minutes late, forklifts) if the order cannot be loaded before the truck leaves, else None."""
+        s = self.s
+        usable = sum(1 for r in s.robots.values() if r.usable)
+        k = min(team, usable) if team else usable
+        if k < 1:
+            return None
+        finish = s.tick + self._order_ticks(truck, shelf, n, k)
+        if finish <= truck.departs_tick:
+            return None
+        return s.clock.minutes(finish - truck.departs_tick), k
 
     def _do_prioritize(self, i: dict, out: Run, run: int) -> None:
         s = self.s
@@ -483,7 +519,7 @@ class Orchestrator:
         truck.late, truck.rank = True, 1e6 + s.tick
         mins = i.get("delay_minutes")
         if mins:
-            truck.departs_tick += int(mins) * 6
+            truck.departs_tick += round(int(mins) * 60 / s.phys.tick_s)
             truck.departs = s.clock.at(truck.departs_tick)
         out["headline"].append(f"Understood: {truck.id} is late" + (f" by {mins} min" if mins else "")
                                + ". The other trucks go first; it resumes after.")

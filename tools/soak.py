@@ -16,7 +16,14 @@ async def one(layout: str, seed: int, limit: int = 2600) -> tuple[bool, str]:
         await s.say(f"Move {rng.randint(3, 8)} pallets from shelf {shelf} to {rng.choice(trucks)}")
     need = lambda: sum(t.needed for t in s.fleet.s.trucks.values())
     log = []
-    for tick in range(limit):
+    phys = s.fleet.s.phys
+    full_charge = int((100 - phys.recharge_at) / phys.charge_per_tick)     # a real charge takes a shift
+    last_charge = 0
+    for tick in range(2 * limit + full_charge):
+        if any(r.status == "charging" for r in s.world.robots.values()):
+            last_charge = tick
+        if tick >= last_charge + limit:
+            break            # a full limit with nobody on a charger and work left: a real jam
         await s.step()
         pos = [r.pos for r in s.world.robots.values()]
         if len(pos) != len(set(pos)):

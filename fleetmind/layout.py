@@ -29,7 +29,54 @@ def list_layouts() -> list[dict]:
 def load_layout(layout_id: str) -> dict:
     if not re.fullmatch(r"[a-z0-9_-]+", str(layout_id)):     # ids come from the browser: never a path
         raise ValueError("unknown warehouse")
-    return json.loads((LAYOUT_DIR / f"{layout_id}.json").read_text())
+    layout = json.loads((LAYOUT_DIR / f"{layout_id}.json").read_text())
+    if layout.get("forklifts") == "auto":
+        equip(layout)
+    return layout
+
+
+def equip(layout: dict) -> None:
+    """Give a site its fleet by rule instead of by hand: as many forklifts as the industry rule
+    gives for its floor area, and as many chargers as the battery energy balance needs
+    (fleetmind/physics.py). Chargers go on the staging area's wall farthest from the truck doors;
+    forklifts park nearest the chargers, one square apart so each can drive out, and start the
+    shift fully charged."""
+    from . import physics
+    p = physics.for_layout(layout)
+    grid = [list(r) for r in layout["grid"]]
+    h, w = len(grid), len(grid[0])
+    x0, y0, x1, y1 = layout.get("staging") or (1, 1, w - 2, h - 2)
+    zone = [(x, y) for y in range(y0, y1 + 1) for x in range(x0, x1 + 1) if grid[y][x] in ".c"]
+    for x, y in zone:
+        grid[y][x] = "."                                        # chargers are placed by rule below
+    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+
+    def near(c, chars):
+        return any(0 <= c[1] + dy < h and 0 <= c[0] + dx < w and grid[c[1] + dy][c[0] + dx] in chars
+                   for dx, dy in NEIGHBOURS)
+
+    doors = [(x, y) for y in range(h) for x in range(w) if grid[y][x] in "123456789"]
+    to_door = lambda c: min((abs(c[0] - a) + abs(c[1] - b) for a, b in doors), default=0)
+    # on the wall farthest from the truck doors, so charging never blocks a loading lane
+    walls = sorted((c for c in zone if near(c, "#") and not near(c, "123456789")),
+                   key=lambda c: (-to_door(c), abs(c[1] - cy) + abs(c[0] - cx), c))
+    chargers = sorted(walls[:p.chargers_needed])
+    for x, y in chargers:
+        grid[y][x] = "c"
+    free = [c for c in zone if grid[c[1]][c[0]] == "." and not near(c, "c#123456789")]
+    free.sort(key=lambda c: (min(abs(c[0] - a) + abs(c[1] - b) for a, b in chargers), c))
+    parked: list[tuple[int, int]] = []
+    for c in free:
+        if all(max(abs(c[0] - q[0]), abs(c[1] - q[1])) >= 2 for q in parked):
+            parked.append(c)
+        if len(parked) == p.fleet_size:
+            break
+    if len(parked) < p.fleet_size:
+        raise ValueError(f"{layout.get('name')}: room to park only {len(parked)} of {p.fleet_size} forklifts")
+    letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    layout["grid"] = ["".join(r) for r in grid]
+    layout["forklifts"] = [{"id": f"forklift{letters[i]}", "name": f"Forklift {letters[i]}", "pos": list(c),
+                            "battery": 100} for i, c in enumerate(parked)]
 
 
 class GridMap:
@@ -110,17 +157,13 @@ def clock_to_minutes(s: str) -> int:
     return int(h) * 60 + int(m)
 
 
-SECONDS_PER_TICK = 10
-
-
 class SimClock:
     """Maps simulation ticks to warehouse wall-clock time.
 
-    One tick is one grid square of travel. It is 10 s unless the layout says otherwise: a site
-    drawn to scale sets "seconds_per_tick" so that a square per tick is a real forklift speed.
+    One tick is the time a forklift needs to drive one grid square (fleetmind/physics.py).
     """
 
-    def __init__(self, start: str = "13:30", seconds_per_tick: float = SECONDS_PER_TICK):
+    def __init__(self, start: str, seconds_per_tick: float):
         self.start_s = clock_to_minutes(start) * 60
         self.seconds = seconds_per_tick
 

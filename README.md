@@ -141,6 +141,28 @@ Both views show the building's length and width as dimension lines: 150 m × 70 
 Every "orders sent" line in **How it decided** carries a stopwatch for that decision:
 understanding, assignment and routes in milliseconds.
 
+### Where every number comes from
+
+No physical number is typed into the code. `data/sources.json` lists each measured or published
+value with its reference, and `fleetmind/physics.py` derives the rest by formula for each site:
+
+| What the simulation uses | Derived from | Source |
+|---|---|---|
+| One step = 1.49 s (a forklift drives one square) | 10 m in 5.4 s laden, so 1.85 m/s | Jungheinrich ETV 216 data sheet (VDI 2198), row 5.9 |
+| Pick or drop = 12 steps (about 17 s) | 34.5 s fixed time per pallet trip, split over pick and drop; spread 7.3 s | Hoyur, *A Simulation Model for Distribution Warehouses* (regression on 60 measured trips) |
+| Battery: 16% per working hour, 5 h per charge | 3.6 kWh/h against a 48 V / 465 Ah battery, used down to 20% | ETV 216 data sheet rows 6.4 and 6.6; Toyota (charge at 80% depth of discharge) |
+| A charge takes one 8-hour shift | "operate for one shift and then be charged on the next" | OSHA eTool; IFOY test (8-hour shift) |
+| Sent to charge at about 21% | the 20% floor plus the energy to finish a pallet and cross the site | computed per site |
+| Offline after 21 silent steps | state "at the latest every 30 s" | VDA 5050 v2.0, section 6.10 |
+| 10 forklifts, 7 chargers on the real site | 80 to 100 forklifts per million sq ft; chargers from the share of time spent charging | Yale white paper; energy balance |
+| One truck per narrow rack aisle, two in the 6 m centre aisle | aisle width over the 2.71 m working aisle a reach truck needs | ETV 216 data sheet row 4.34.1; aisles are found on the map |
+| Truck priority weights | Smith's rule: weight ratio above the longest-to-shortest job ratio | computed per plan |
+| "This order will be late" question | pallets × round trip ÷ forklifts against the departure time | computed per order |
+
+Solver settings are not physics; they were chosen by experiment and are listed with the experiment
+that chose each in `data/solver_tuning.json`. Still by hand: the three drawn demo sites (their
+forklifts and trucks), truck departure times in the scenarios, and the screen playback speed.
+
 ### Messages (shaped after VDA 5050)
 
 | Topic | Direction | Content |

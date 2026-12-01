@@ -13,21 +13,16 @@ from ..bus.topics import Topics
 
 Cell = tuple[int, int]
 
-MOVE_DRAIN = 0.22
-IDLE_DRAIN = 0.02
-ACTION_DRAIN = 0.08
-CHARGE_RATE = 2.5
-CHARGE_FULL = 97.0
 
 
 class RobotController:
     def __init__(self, rid: str, name: str, pos: Cell, battery: float, bus: MessageBus,
-                 topics: Topics, rng: random.Random, delays: bool = True, drain: float = 1.0):
+                 topics: Topics, rng: random.Random, delays: bool, phys):
         self.id, self.name = rid, name
         self.pos: Cell = tuple(pos)
         self.heading: Cell = (0, 1)
         self.battery = float(battery)
-        self.drain = drain                  # battery use per tick, scaled when a tick is shorter than 10 s
+        self.phys = phys                    # speeds, handling and battery from data sheets (fleetmind/physics.py)
         self.bus, self.topics, self.rng, self.delays = bus, topics, rng, delays
 
         self.order_id: str | None = None
@@ -81,7 +76,9 @@ class RobotController:
     def _accept(self, order: dict) -> None:
         nodes = order.get("nodes", [])
         start = None
-        for i, n in enumerate(nodes[:6]):
+        # the route was planned from the last state report, which VDA 5050 allows to be up to one
+        # state interval old: the truck may be that many nodes further on
+        for i, n in enumerate(nodes[:self.phys.heartbeat_ticks]):
             if tuple(n["pos"]) == self.pos:
                 start = i
                 break
@@ -172,7 +169,6 @@ class RobotController:
                 self.heading = (moved_to[0] - self.pos[0], moved_to[1] - self.pos[1])
                 self.pos = moved_to
                 self.idx += 1
-                self.battery = max(0.0, self.battery - MOVE_DRAIN * self.drain)
                 self.status = "moving"
                 self.queue = list(self.nodes[self.idx].get("actions", []))
             elif self._skip or giving_way:
@@ -185,14 +181,15 @@ class RobotController:
                 self.events.append({"type": "orderFinished", "orderId": self.order_id})
                 self._clear_order()
             self.status = "idle"
-        if not self.broken:
-            self.battery = max(0.0, self.battery - IDLE_DRAIN * self.drain)
+        charging = self.action is not None and self.action["type"] == "charge"
+        if not self.broken and self.nodes and not charging:   # working: VDI-cycle energy; parked: none
+            self.battery = max(0.0, self.battery - self.phys.drain_per_tick)
         self.publish_state(tick)
 
     def _start_action(self, action: dict) -> None:
         self.action = action
-        base = int(action.get("duration", 4))
-        jitter = self.rng.choice([-1, 0, 0, 1, 2]) if self.delays else 0
+        base = int(action.get("duration", self.phys.handle_ticks))
+        jitter = round(self.rng.gauss(0, self.phys.handle_sd_ticks)) if self.delays else 0   # time study spread
         self.action_left = max(1, base + jitter)
         self._run_action()
 
@@ -201,13 +198,12 @@ class RobotController:
         kind = a["type"]
         if kind == "charge":
             self.status = "charging"
-            self.battery = min(100.0, self.battery + CHARGE_RATE)
-            if self.battery >= CHARGE_FULL:
+            self.battery = min(100.0, self.battery + self.phys.charge_per_tick)
+            if self.battery >= 100.0:
                 self.action = None
                 self.events.append({"type": "charged"})
             return
         self.status = "loading" if kind == "pick" else "unloading"
-        self.battery = max(0.0, self.battery - ACTION_DRAIN * self.drain)
         self.action_left -= 1
         if self.action_left > 0:
             return

@@ -40,12 +40,26 @@ def heading_after(path: list[Cell], heading: Cell | None) -> Cell | None:
 
 class Nav:
     def __init__(self, grid: GridMap, blocked: set[Cell]):
+        from ..physics import for_layout
         self.grid = grid
+        self.phys = for_layout(grid.layout)
         self.blocked = blocked  # obstacles FleetMind knows about (shared set, mutated by the fleet)
         self._cache: dict[Cell, dict[Cell, int]] = {}
         self._turn_cache: dict[Cell, dict[tuple[Cell, Cell], int]] = {}
 
+    def diameter(self) -> int:
+        """Longest shortest path across the site, in squares (double-sweep BFS)."""
+        if getattr(self, "_diameter", None) is not None:
+            return self._diameter
+        cells = [(x, y) for y in range(self.grid.h) for x in range(self.grid.w) if self.passable((x, y))]
+        if not cells:
+            return 0
+        far = max(self.dist_map(cells[0]).items(), key=lambda kv: kv[1])[0]
+        self._diameter = max(self.dist_map(far).values())
+        return self._diameter
+
     def invalidate(self) -> None:
+        self._diameter = None
         self._cache.clear()
         self._turn_cache.clear()
 

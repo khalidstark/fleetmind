@@ -75,7 +75,7 @@ function applyInit(init) {
   note.hidden = !src && !init.size_m;
   if (!src && init.size_m) {
     const m = init.size_m;
-    note.innerHTML = `Drawn site, about ${m.x} m × ${m.y} m, measured at the real site's square of 3.0 m × 2.5 m.`;
+    note.innerHTML = `Drawn site, about ${m.x} m × ${m.y} m, measured at the real site's square size.`;
   }
   if (src) {
     const [bw, bh] = init.scale.building_m;

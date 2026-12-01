@@ -10,6 +10,7 @@ from __future__ import annotations
 import math
 import time
 
+from .. import physics
 from ..bus.base import MessageBus
 from ..bus.topics import Topics, make_order
 from ..planning import assignment
@@ -18,15 +19,12 @@ from ..planning.spacetime import Reservations, route
 from .state import FleetState, RobotView, Task
 
 Cell = tuple[int, int]
-HANDLE_TICKS = 4
-MAX_WORK = 600
-BLOCKED_HOLD = 6           # ticks a blocked forklift is expected to stay where it is
 
 
 class PlannerAgent:
-    def __init__(self, state: FleetState, bus: MessageBus, topics: Topics, time_limit_ms: int = 150):
+    def __init__(self, state: FleetState, bus: MessageBus, topics: Topics, time_limit_ms: int | None = None):
         self.s, self.bus, self.topics = state, bus, topics
-        self.time_limit_ms = time_limit_ms
+        self.time_limit_ms = time_limit_ms or assignment.TUNING["time_limit_ms"]
 
     # ================================================================ assignment
     def assign(self, commit: bool = True) -> dict:
@@ -47,7 +45,7 @@ class PlannerAgent:
             if r.load and r.load.get("taskId") in s.tasks:
                 cur = s.tasks[r.load["taskId"]]
                 drop = self._nearest_drop(r.pos, cur.truck)
-                off = (d(r.pos, drop) or 0) + HANDLE_TICKS
+                off = (d(r.pos, drop) or 0) + s.phys.handle_ticks
                 committed[cur.id] = (r.id, off)
                 if not r.wants_charge:
                     vehicles.append(assignment.Vehicle(r.id, drop, off))
@@ -59,7 +57,7 @@ class PlannerAgent:
                         and truck is not None and not truck.hold)
             if en_route and (commit or r.status == "loading"):
                 drop = self._nearest_drop(cur.pick, cur.truck)
-                off = (d(r.pos, cur.pick) or 0) + (d(cur.pick, drop) or 0) + 2 * HANDLE_TICKS
+                off = (d(r.pos, cur.pick) or 0) + (d(cur.pick, drop) or 0) + 2 * s.phys.handle_ticks
                 committed[cur.id] = (r.id, off)
                 vehicles.append(assignment.Vehicle(r.id, drop, off))
             else:
@@ -72,12 +70,12 @@ class PlannerAgent:
                       if t.status in ("pending", "assigned") and t.id not in committed
                       and not s.trucks[t.truck].hold]
         candidates.sort(key=lambda t: (-s.weight_of(t.truck), t.created, t.id))
-        for t in candidates[:MAX_WORK]:
+        for t in candidates[:assignment.TUNING["max_pallets_per_plan"]]:
             self._ensure_pick(t)
             work.append(assignment.Work(t.id, t.pick, self._nearest_drop(t.pick, t.truck),
                                         s.weight_of(t.truck), allowed_by_job.get(t.job)))
-        limit = self.time_limit_ms if len(work) > 1 else 20
-        result = assignment.solve(vehicles, work, d, HANDLE_TICKS, limit)
+        limit = self.time_limit_ms
+        result = assignment.solve(vehicles, work, d, s.phys.handle_ticks, limit)
         self._keep_current_targets(result)
 
         # write the plan back into the fleet picture
@@ -118,7 +116,7 @@ class PlannerAgent:
                     pick = slots[0][1]
                     work.append(assignment.Work(f"warm{i}", pick, self._nearest_drop(pick, trucks[i % len(trucks)]), 1, None))
             vehicles = [assignment.Vehicle(r.id, r.pos, 0) for r in s.robots.values()]
-            assignment.solve(vehicles, work, lambda a, b: s.nav.ticks(a, b), HANDLE_TICKS, 30)
+            assignment.solve(vehicles, work, lambda a, b: s.nav.ticks(a, b), s.phys.handle_ticks, self.time_limit_ms)
         except Exception:
             pass                                    # warm-up is only a speed-up
 
@@ -190,17 +188,17 @@ class PlannerAgent:
         if q.status == "blocked":
             # it is not following its plan right now: count on it standing there for a while, but not
             # for ever, or a crowd at a truck door would leave every route blocked and the fleet stuck
-            return [q.pos] * BLOCKED_HOLD, False
+            return [q.pos] * self.s.phys.blocked_hold_ticks, False
         cells = q.order_cells
         i0 = q.last_idx
-        for i in range(q.last_idx, min(len(cells), q.last_idx + 4)):
+        for i in range(q.last_idx, len(cells)):
             if cells[i] == q.pos:
                 i0 = i
                 break
         out: list[Cell] = [q.pos]
         park = q.order_key in ("home", "charge") or (q.order_key or "").startswith("yield:")
         if q.status in ("loading", "unloading"):
-            out += [q.pos] * 2
+            out += [q.pos] * self.s.phys.handle_ticks    # how far along the handling is, is not reported
         for i in range(i0, len(cells)):
             if i > i0:
                 out.append(cells[i])
@@ -210,11 +208,11 @@ class PlannerAgent:
                 elif i > i0 or q.status not in ("loading", "unloading"):
                     done_pick = a["type"] == "pick" and q.load is not None
                     if not done_pick:
-                        out += [cells[i]] * a.get("duration", HANDLE_TICKS)
+                        out += [cells[i]] * a.get("duration", self.s.phys.handle_ticks)
         return out, park
 
     def reservations(self, exclude: str) -> Reservations:
-        res = Reservations()
+        res = Reservations(self.s.phys.handle_ticks)
         for q in self.s.robots.values():
             if q.id == exclude:
                 continue
@@ -257,6 +255,47 @@ class PlannerAgent:
             sent.append({"robot": r.id, "key": key, "steps": len(cells) - 1, "how": how, "was": old_len})
         return sent
 
+    def _aisle_full(self, pick: Cell, me: str) -> bool:
+        """Is the aisle holding this pick position already worked by as many trucks as it has lanes?"""
+        s = self.s
+        if getattr(self, "_aisles", None) is None or self._aisles_v != s.grid.version:
+            # Rack corridors are found on the map: drivable squares with a rack beside them, joined
+            # into connected groups. A corridor holds as many trucks as its width has working aisles.
+            g, self._aisles, self._aisles_v = s.grid, {}, s.grid.version
+            beside = lambda c, dx, dy: g.inside((c[0] + dx, c[1] + dy)) and g.is_shelf((c[0] + dx, c[1] + dy))
+            for horizontal, sides in ((False, ((1, 0), (-1, 0))), (True, ((0, 1), (0, -1)))):
+                todo = {(x, y) for y in range(g.h) for x in range(g.w)
+                        if g.drivable((x, y)) and any(beside((x, y), *d) for d in sides) and (x, y) not in self._aisles}
+                while todo:
+                    group, stack = set(), [todo.pop()]
+                    while stack:
+                        c = stack.pop(); group.add(c)
+                        for n in g.neighbours(c):
+                            if n in todo:
+                                todo.discard(n); stack.append(n)
+                    across = len({c[1] if horizontal else c[0] for c in group})
+                    along = len({c[0] if horizontal else c[1] for c in group})
+                    if along < 2:
+                        continue                                  # a single square is not a corridor
+                    width_m = across * (s.phys.cell_m[1] if horizontal else s.phys.cell_m[0])
+                    lanes = max(1, int(width_m // physics.value("forklift", "working_aisle_m")))
+                    for c in group:
+                        self._aisles[c] = ("", frozenset(group), lanes)
+        hit = self._aisles.get(pick)
+        if hit is None:
+            return False
+        _, cells, lanes = hit
+        busy = 0
+        for q in s.robots.values():
+            if q.id == me or not q.usable:
+                continue
+            key = q.order_key or ""
+            t = s.tasks.get(key.split(":", 1)[1]) if key.startswith("task:") else None
+            heading_in = t is not None and not (q.load and q.load.get("taskId") == t.id) and t.pick in cells
+            if q.pos in cells or heading_in:
+                busy += 1
+        return busy >= lanes
+
     def _desired(self, r: RobotView) -> str | None:
         s = self.s
         if r.load and r.load.get("taskId") in s.tasks:
@@ -267,6 +306,12 @@ class PlannerAgent:
             if self._charger_for(r) is not None:
                 return "charge"
         if r.queue and not r.wants_charge:
+            # if the aisle of the next pallet is full, take the first queued pallet in a free aisle
+            if r.order_key != f"task:{r.queue[0]}" and self._aisle_full(s.tasks[r.queue[0]].pick, r.id):
+                for k, tid in enumerate(r.queue):
+                    if not self._aisle_full(s.tasks[tid].pick, r.id):
+                        r.queue.insert(0, r.queue.pop(k))
+                        break
             return f"task:{r.queue[0]}"
         if r.pos != r.home and r.status != "charging":
             return "home"
@@ -290,7 +335,7 @@ class PlannerAgent:
             return False
         if any(not s.nav.passable(c) for c in r.remaining_cells()[1:]):
             return False
-        if not r.acked and s.tick - r.order_sent > 4 and r.status == "idle":
+        if not r.acked and s.tick - r.order_sent > s.phys.heartbeat_ticks and r.status == "idle":
             return False  # the order never arrived
         return True
 
@@ -314,6 +359,15 @@ class PlannerAgent:
             return p, {len(p) - 1: [{"type": "charge"}]}, how
 
         task = s.tasks[key.split(":", 1)[1]]
+        if not (r.load and r.load.get("taskId") == task.id) and self._aisle_full(task.pick, r.id):
+            # Narrow-aisle rule: the aisle is one lane wide, so a truck that went in now would block
+            # the one working there. Wait at the parking place until the aisle is free.
+            if r.pos == r.home or s.robot_at(r.home, exclude=r.id) or not nav.passable(r.home):
+                return None
+            back, how_back = route(nav, r.pos, r.home, t0, res, heading=r.heading)
+            if not back or len(back) < 2:
+                return None
+            return back, {}, how_back, f"yield:{task.id}"
         cells: list[Cell] = [r.pos]
         actions: dict[int, list[dict]] = {}
         how = "coordinated"
@@ -322,7 +376,7 @@ class PlannerAgent:
         if not carrying:
             if not self._ensure_pick(task, r.pos):
                 return None
-            p1, how = route(nav, r.pos, task.pick, t0, res, dwell=HANDLE_TICKS, heading=r.heading)
+            p1, how = route(nav, r.pos, task.pick, t0, res, dwell=s.phys.handle_ticks, heading=r.heading)
             if not p1:
                 return None
             if how == "direct":
@@ -338,13 +392,13 @@ class PlannerAgent:
             cells = p1
             actions[len(cells) - 1] = [{"type": "pick", "taskId": task.id, "truck": task.truck,
                                         "shelf": task.shelf, "slot": list(task.slot),
-                                        "duration": HANDLE_TICKS}]
-            start, t, facing = task.pick, t0 + len(p1) - 1 + HANDLE_TICKS, heading_after(p1, r.heading)
+                                        "duration": s.phys.handle_ticks}]
+            start, t, facing = task.pick, t0 + len(p1) - 1 + s.phys.handle_ticks, heading_after(p1, r.heading)
         best = None
         for dc in s.grid.drop_cells(s.trucks[task.truck].dock):
             if not nav.passable(dc):
                 continue
-            p2, how2 = route(nav, start, dc, t, res, dwell=HANDLE_TICKS, heading=facing)
+            p2, how2 = route(nav, start, dc, t, res, dwell=s.phys.handle_ticks, heading=facing)
             if p2 and (best is None or len(p2) < len(best[0])):
                 best = (p2, how2)
         if best is None:
@@ -354,7 +408,7 @@ class PlannerAgent:
         if how2 != "coordinated":
             how = how2
         actions.setdefault(len(cells) - 1, []).append(
-            {"type": "drop", "taskId": task.id, "truck": task.truck, "duration": HANDLE_TICKS})
+            {"type": "drop", "taskId": task.id, "truck": task.truck, "duration": s.phys.handle_ticks})
         return cells, actions, how
 
 

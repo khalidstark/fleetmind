@@ -12,17 +12,20 @@ Three solvers answer the same question and are scored by the same `plan_cost`:
 """
 from __future__ import annotations
 
+import json
 import os
 import random
 import time
+from pathlib import Path
 from dataclasses import dataclass, field
 from typing import Callable
 
 Cell = tuple[int, int]
-BIG = 10_000
-DROP_PENALTY = 50_000_000      # cost of leaving a pallet for later
+BIG = 10_000                   # "unreachable" marker for a travel time; a sentinel, not a physical value
+TUNING_FILE = Path(__file__).resolve().parents[2] / "data" / "solver_tuning.json"
+TUNING = {k: v["value"] for k, v in json.loads(TUNING_FILE.read_text()).items() if not k.startswith("_")}
 SOLVERS = ("ortools", "fleetmind", "portfolio", "greedy")
-PORTFOLIO_MAX = 100            # above this many pallets only FleetMind's solver runs
+PORTFOLIO_MAX = TUNING["ortools_max_pallets"]   # above this many pallets only FleetMind's solver runs
 LABELS = {"ortools": "OR-Tools", "fleetmind": "FleetMind LNS", "greedy": "greedy"}
 
 
@@ -160,7 +163,25 @@ def plan_cost(first, link, weights, routes: list[list[int]]) -> tuple[int, list[
         cost += t
         makespan = max(makespan, t)
         done += len(seq)
-    return cost + makespan + DROP_PENALTY * (n - done), finish
+    return cost + makespan + drop_penalty(first, link, weights) * (n - done), finish
+
+
+_PENALTY: dict[tuple[int, int, int], int] = {}
+
+
+def drop_penalty(first, link, weights) -> int:
+    """Cost of leaving a pallet out: more than any plan that carries every pallet can cost, so a
+    solver only leaves one out when it cannot be carried. Bound: every pallet finishing at the
+    latest possible time T, plus every forklift's working time and the makespan, each at most T."""
+    key = (id(first), id(link), len(weights))
+    p = _PENALTY.get(key)
+    if p is None:
+        t = max(max(r) for r in first) + sum(max(r) for r in link) if weights else 0
+        p = (sum(weights) + len(first) + 1) * t + 1
+        if len(_PENALTY) > 64:
+            _PENALTY.clear()
+        _PENALTY[key] = p
+    return p
 
 
 # ============================================================ OR-Tools routing
@@ -190,7 +211,7 @@ def _solve_ortools(first, link, weights, allowed, time_limit_ms) -> list[list[in
     for j in range(n):
         index = manager.NodeToIndex(j)
         time_dim.SetCumulVarSoftUpperBound(index, 0, weights[j])
-        routing.AddDisjunction([index], DROP_PENALTY)
+        routing.AddDisjunction([index], drop_penalty(first, link, weights))
         if allowed[j] is not None:
             routing.VehicleVar(index).SetValues([-1] + allowed[j])  # -1 = left for later
 
@@ -214,11 +235,11 @@ def _solve_ortools(first, link, weights, allowed, time_limit_ms) -> list[list[in
 
 
 # ============================================================ FleetMind's own solver
-LNS_REMOVE = 0.3        # largest share of the tasks pulled out in one move
-LNS_CAP = 12            # most pallets pulled out in one move, whatever the order size
-LNS_FOCUS = 0.5         # share of moves that rework only two or three forklifts' lists among themselves
-LNS_REGRET = 1.0        # share of repairs done in regret order; 1.0 gave the cheapest plans on real waves
-LNS_HEAT = 0.0          # how much worse a plan may be and still be explored; tuning on real waves chose none
+LNS_REMOVE = TUNING["lns_remove"]    # largest share of the tasks pulled out in one move
+LNS_CAP = TUNING["lns_cap"]          # most pallets pulled out in one move, whatever the order size
+LNS_FOCUS = TUNING["lns_focus"]      # share of moves that rework only two or three forklifts' lists
+LNS_REGRET = TUNING["lns_regret"]    # share of repairs done in regret order
+LNS_HEAT = TUNING["lns_heat"]        # how much worse a plan may be and still be explored
 
 
 def _solve_lns(first, link, weights, allowed, time_limit_ms, seed: int = 11,

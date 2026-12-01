@@ -5,9 +5,12 @@ Nothing here reads the World. Robot positions come from state messages, obstacle
 """
 from __future__ import annotations
 
+import math
+
 from dataclasses import dataclass, field
 
-from ..layout import SECONDS_PER_TICK, GridMap, SimClock
+from .. import physics
+from ..layout import GridMap, SimClock
 from ..planning.nav import Nav
 
 Cell = tuple[int, int]
@@ -116,8 +119,11 @@ class FleetState:
         self.grid = GridMap(layout)
         self.known_obstacles: set[Cell] = set()
         self.nav = Nav(self.grid, self.known_obstacles)
-        self.clock = SimClock(layout.get("scenario", {}).get("clock", "13:30"),
-                              layout.get("seconds_per_tick", SECONDS_PER_TICK))
+        self.phys = self.nav.phys
+        self.clock = SimClock(layout["scenario"]["clock"], self.phys.tick_s)
+        # send a forklift to charge with enough left to finish a pallet and cross the site
+        self.low_battery = physics.low_battery(self.phys, self.nav.diameter())
+        self._weight_base: tuple[tuple, int] | None = None
         self.tick = 0
         self.robots: dict[str, RobotView] = {
             f["id"]: RobotView(f["id"], f.get("name", f["id"]), tuple(f["pos"]), tuple(f["pos"]),
@@ -166,11 +172,28 @@ class FleetState:
         return [t for t in self.trucks_by_priority() if t.remaining > 0]
 
     def weight_of(self, truck: str) -> int:
-        """Priority weight for the solver: each rank is worth 12x the next one."""
+        """Priority weight for the solver. By Smith's rule (weighted shortest processing time),
+        every pallet of a truck goes before every pallet of the next one when the weight ratio
+        exceeds the ratio of the longest to the shortest pallet job; the base is set just above it."""
         order = [t.id for t in self.active_trucks() if not t.hold]
         if truck not in order:
             return 1
-        return 12 ** max(0, 2 - order.index(truck))
+        return self.priority_base() ** max(0, 2 - order.index(truck))
+
+    def priority_base(self) -> int:
+        open_ = [t for t in self.tasks.values() if t.status in ("pending", "assigned")]
+        key = (self.tick, len(open_), self.nav.blocked and len(self.nav.blocked))
+        if self._weight_base and self._weight_base[0] == key:
+            return self._weight_base[1]
+        jobs = []
+        for t in open_:
+            drops = self.grid.drop_cells(self.trucks[t.truck].dock)
+            d = min((x for x in (self.nav.dist(t.pick, c) for c in drops) if x is not None), default=None)
+            if d is not None:
+                jobs.append(d + 2 * self.phys.handle_ticks)
+        base = math.floor(max(jobs) / min(jobs)) + 1 if jobs else 2
+        self._weight_base = (key, base)
+        return base
 
     def aisle_of(self, c: Cell) -> str | None:
         for a in self.layout.get("aisles", []):

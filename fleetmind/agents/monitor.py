@@ -9,11 +9,6 @@ from __future__ import annotations
 
 from .state import FleetState, RobotView
 
-HEARTBEAT_TICKS = 5
-LOW_BATTERY = 25.0
-OBSTACLE_CONFIRM_TICKS = 2
-TRAFFIC_YIELD_TICKS = 3
-TRAFFIC_FORCE_TICKS = 7
 
 
 class MonitorAgent:
@@ -85,7 +80,7 @@ class MonitorAgent:
         else:
             r.blocked_cell, r.blocked_ticks = None, 0
 
-        if (r.battery < LOW_BATTERY and not r.wants_charge and r.status != "charging" and not r.broken):
+        if (r.battery < s.low_battery and not r.wants_charge and r.status != "charging" and not r.broken):
             r.wants_charge = True
             incidents.append({"type": "low_battery", "robot": r.id, "battery": r.battery})
         return progress, incidents
@@ -95,7 +90,7 @@ class MonitorAgent:
         s = self.s
         incidents = []
         for r in s.robots.values():
-            if r.online and s.tick - r.last_seen > HEARTBEAT_TICKS:
+            if r.online and s.tick - r.last_seen > s.phys.heartbeat_ticks:
                 r.online = False
                 incidents.append({"type": "offline", "robot": r.id, "silent_for": s.tick - r.last_seen})
             if r.blocked_cell and r.online:
@@ -103,7 +98,7 @@ class MonitorAgent:
         for t in s.trucks.values():
             if t.remaining and t.eta is not None:
                 late_by = t.eta - t.departs_tick
-                if late_by > 3 and not t.risk_warned and not t.hold:
+                if late_by * s.phys.tick_s >= 60 and not t.risk_warned and not t.hold:   # late by a clock minute
                     t.risk_warned = True
                     incidents.append({"type": "deadline_risk", "truck": t.id, "late_by": late_by})
                 elif late_by <= 0:
@@ -116,11 +111,11 @@ class MonitorAgent:
         other = s.robot_at(cell, exclude=r.id)
         if other is None:
             if cell in s.known_obstacles:
-                if r.blocked_ticks >= OBSTACLE_CONFIRM_TICKS and not r.reroute:
+                if r.blocked_ticks >= s.phys.obstacle_confirm_ticks and not r.reroute:
                     r.reroute = True
                     return [{"type": "reroute", "robot": r.id}]
                 return []
-            if r.blocked_ticks >= OBSTACLE_CONFIRM_TICKS:
+            if r.blocked_ticks >= s.phys.obstacle_confirm_ticks:
                 return [{"type": "obstacle", "cell": cell, "robot": r.id}]
             return []
         # blocked by another vehicle
@@ -131,7 +126,7 @@ class MonitorAgent:
             mine = (0 if r.load else 1, r.id)
             theirs = (0 if other.load else 1, other.id)
             yields = mine > theirs
-        limit = TRAFFIC_YIELD_TICKS if (yields or stationary) else TRAFFIC_FORCE_TICKS
+        limit = s.phys.traffic_yield_ticks if (yields or stationary) else s.phys.traffic_force_ticks
         if r.blocked_ticks >= limit and r.blocked_ticks % limit == 0:
             return [{"type": "traffic", "robot": r.id, "other": other.id, "cell": cell, "mutual": mutual}]
         return []

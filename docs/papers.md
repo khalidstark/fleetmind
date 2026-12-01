@@ -91,6 +91,18 @@ These papers describe the method a part of FleetMind follows. No code was copied
 | 20 | Feijen, Schäfer, Dekker, Pieterse. *Learning-Enhanced Neighborhood Selection for the Vehicle Routing Problem with Time Windows.* 2024. [arXiv 2403.08839](https://arxiv.org/abs/2403.08839) | Learn which pallets are worth pulling out, instead of choosing at random. | Needs training data from many solved orders. |
 | 21 | Fotedar, Wu et al. *The large-scale charging scheduling problem for fleet batteries: Lagrangian decomposition with time-block reformulations.* arXiv 2025. [arXiv 2505.07047](https://arxiv.org/abs/2505.07047) | Scheduling battery charging for a whole fleet as part of the plan. | Charging is handled by a simple rule today (go when low). |
 
+## Tried and not kept
+
+| # | Paper | What we tried | Result |
+|---|---|---|---|
+| 25 | Kumagai, Okumura. *Alternating Target–Path Planning for Scalable Multi-Agent Coordination.* arXiv 2026. [arXiv 2605.07744](https://arxiv.org/abs/2605.07744) | After each plan, route every forklift's next job through the real traffic without sending it, find the forklift that would wait longest, charge that waiting to its job and re-solve; keep the new plan only if it is cheaper with the waiting counted. | No measurable gain on four large orders (300 to one truck; 150 + 150; 60 to each of four trucks; megahub 60 + 60), 1,500 steps each: pallets delivered changed by -1 to +1, battery used by -2% to +0.1%, and each plan took about 10 ms longer. Reason: FleetMind re-plans one freed forklift at a time and the pallets of one job are interchangeable, so there is almost nothing to re-assign. The waiting happens in the rack aisle being picked (28–40%), at the truck door, which has 2 drop squares (25–27%), and on the way (34–48%): that is traffic, not assignment. The tried code is kept as `25-tried-traffic-feedback.patch` in the papers folder. |
+| 22 | Koenig, Likhachev. *D\* Lite.* AAAI 2002. | Measured only. | A new obstacle makes the next plan about 130 ms slower once (44 distance tables rebuilt at about 2 ms each). Not worth it on a 52 × 30 map. |
+| 23 | Botea. *Compressed Path Databases.* AIIDE 2011. | Measured only. | Distance tables are already kept after first use, so a database would save little. |
+
+| # | Paper | Kept for later |
+|---|---|---|
+| 24 | Liang, Veerapaneni, Harabor, Li, Likhachev. *Real-Time LaCAM for Real-Time MAPF.* SoCS 2025. [arXiv 2504.06091](https://arxiv.org/abs/2504.06091) | Plans all forklifts together and cannot get stuck, within milliseconds. Since the waiting is traffic in aisles and at doors, this is the method that targets it, together with paper 07's adaptation of LaCAM to forklifts that stop to turn. Larger change: it would replace the one-forklift-at-a-time routing. |
+
 ## Where to find more
 
 - Accepted papers of the MAPF workshop at AAAI 2026: https://mapf-workshop.github.io/aaai26

@@ -63,7 +63,10 @@ class World:
         for rid, c in want.items():
             if not self.static_free(c):
                 result[rid] = False
-        # two robots heading for the same square: the first id wins
+        # two robots heading for the same square: the first id wins, the other waits a tick. The
+        # square is empty, so the loser must not report it as blocked: under heavy traffic it would
+        # keep losing and the fleet would take an empty aisle mouth for an obstacle.
+        giving_way: set[str] = set()
         claimed: dict[Cell, str] = {}
         for rid in sorted(want):
             if rid in result:
@@ -71,12 +74,12 @@ class World:
             c = want[rid]
             if c in claimed:
                 result[rid] = False
+                giving_way.add(rid)
             else:
                 claimed[c] = rid
         # follower rule (Nagai and Okumura, IJCAI 2026): a square that was occupied when the step
         # began may not be entered during it, even if its occupant is driving away. If that truck
         # broke down mid-move the follower would hit it, so trucks keep one empty square apart.
-        giving_way: set[str] = set()
         for rid, c in want.items():
             if rid in result:
                 continue

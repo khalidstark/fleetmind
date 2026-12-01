@@ -109,7 +109,7 @@ forklift with space-time A*, which takes a few milliseconds. `FLEETMIND_SOLVER` 
 or the portfolio.
 
 `tools/bench_solvers.py` compares the solvers on orders built from real picking waves of the
-footwear site (the racks one wave visited, one truck per wave, six forklifts). The figures are the
+footwear site (the racks one wave visited, one truck per wave, six forklifts; measured before the site went to ten). The figures are the
 mean extra cost over the best plan any solver found for the same case, at the 90 ms limit:
 
 | Pallets in the order | Greedy | OR-Tools | FleetMind LNS | Portfolio |
@@ -135,6 +135,8 @@ pallets) with its own solver in the same 90 ms: on 300-pallet orders that is wit
 best plan found, where planning 60 pallets at a time was 5.4% worse and greedy 10.3% worse. Above
 100 pallets OR-Tools is not asked, because it cannot finish in the limit. The measurements are in
 [`docs/papers.md`](docs/papers.md).
+
+Both views show the building's length and width as dimension lines: 150 m × 70 m for the real site; the drawn sites are measured at the real site's square (3.0 m × 2.5 m) and marked "about".
 
 Every "orders sent" line in **How it decided** carries a stopwatch for that decision:
 understanding, assignment and routes in milliseconds.
@@ -167,7 +169,7 @@ warehouse management system.
 
 | From the dataset | Added by us |
 |---|---|
-| The position of all 2,292 storage positions, so every rack row and all 16 aisles | Four truck doors, six chargers and six forklifts, placed in the floor area the real drawing leaves open |
+| The position of all 2,292 storage positions, so every rack row and all 16 aisles | Four truck doors, ten chargers and ten forklifts, placed in the floor area the real drawing leaves open. Ten is the industry rule of thumb for this floor area: 80 to 100 forklifts per million square feet (Yale, *A practical approach to implementing automated lift trucks*); 150 m × 70 m is about 113,000 sq ft, so 9 to 11 |
 | The shape of the building: two rack blocks, three cross aisles, about 150 m by 70 m | The grid: one square is about 3.0 m by 2.5 m, and one tick is 2 s, so a forklift drives at about 5 km/h |
 | How often each rack was picked from in 2023 (215,192 pick lines), shown as the coloured bar on each rack | Pallets and trucks: the real site picks shoe boxes by hand, so its picks stand in for pallet moves |
 

@@ -120,6 +120,8 @@ button.on { background: var(--ink); color: #fff; }
 /* ------------------------------------------------ forklifts (bottom of the map) */
 .fleetdock { position: absolute; left: 10px; bottom: 10px; right: 10px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; pointer-events: none; }
 .fleet { display: flex; gap: 6px; flex-wrap: wrap; pointer-events: auto; }
+/* keep the forklift row clear of the source note in the bottom-right corner: wrap onto a second row instead */
+:has(> .sourcenote:not([hidden])) > .fleetdock .fleet { max-width: 52%; }
 .pill {
   display: flex; align-items: center; gap: 7px; padding: 4px 10px 4px 5px; border-radius: 99px;
   background: rgba(246, 245, 241, .95); border: 1.5px solid transparent; box-shadow: var(--lift); font-weight: 500; font-size: 13.5px;

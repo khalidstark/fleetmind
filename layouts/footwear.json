@@ -1,7 +1,7 @@
 {
  "id": "footwear",
  "name": "Footwear DC (real site)",
- "description": "Rack rows and aisles surveyed in a real footwear manufacturer's warehouse: 2,292 storage positions, 16 aisles. Doors and forklifts are ours.",
+ "description": "Rack rows and aisles surveyed in a real footwear manufacturer's warehouse: 2,292 storage positions, 16 aisles. Doors and forklifts are ours; 10 forklifts, the industry rule of thumb for a building this size.",
  "source": {
   "title": "Order Picking Dataset from a Warehouse of a Footwear Manufacturing Company",
   "doi": "10.17632/pf2w725pw3.1",
@@ -39,16 +39,16 @@
   "#.AB.BC.CD.DE.EF.FG.HI..IJ.JK.KL.LM.MN.NO.OP.PQ.QR.#",
   "#..................................................#",
   "#..................................................#",
-  "#.......................HI.IJ.JK.KL.LM.MN.NO.OP.PQ.#",
   "#c......................HI.IJ.JK.KL.LM.MN.NO.OP.PQ.#",
   "#c......................HI.IJ.JK.KL.LM.MN.NO.OP.PQ.#",
   "#c......................HI.IJ.JK.KL.LM.MN.NO.OP.PQ.#",
   "#c......................HI.IJ.JK.KL.LM.MN.NO.OP.PQ.#",
   "#c......................HI.IJ.JK.KL.LM.MN.NO.OP.PQ.#",
   "#c......................HI.IJ.JK.KL.LM.MN.NO.OP.PQ.#",
-  "#.......................HI.IJ.JK.KL.LM.MN.NO.OP.PQ.#",
-  "#.......................HI.IJ.JK.KL.LM.MN.NO.OP.PQ.#",
-  "#.......................HI.IJ.JK.KL.LM.MN.NO.OP.PQ.#",
+  "#c......................HI.IJ.JK.KL.LM.MN.NO.OP.PQ.#",
+  "#c......................HI.IJ.JK.KL.LM.MN.NO.OP.PQ.#",
+  "#c......................HI.IJ.JK.KL.LM.MN.NO.OP.PQ.#",
+  "#c......................HI.IJ.JK.KL.LM.MN.NO.OP.PQ.#",
   "#..................................................#",
   "#..................................................#",
   "###11##22##33##44###################################"
@@ -4751,6 +4751,42 @@
     21
    ],
    "battery": 92
+  },
+  {
+   "id": "forkliftG",
+   "name": "Forklift G",
+   "pos": [
+    9,
+    18
+   ],
+   "battery": 84
+  },
+  {
+   "id": "forkliftH",
+   "name": "Forklift H",
+   "pos": [
+    9,
+    21
+   ],
+   "battery": 77
+  },
+  {
+   "id": "forkliftI",
+   "name": "Forklift I",
+   "pos": [
+    11,
+    18
+   ],
+   "battery": 90
+  },
+  {
+   "id": "forkliftJ",
+   "name": "Forklift J",
+   "pos": [
+    11,
+    21
+   ],
+   "battery": 68
   }
  ],
  "scenario": {

@@ -102,6 +102,13 @@ class Orchestrator:
     def _on_clock(self, topic: str, msg: dict) -> None:
         s = self.s
         s.tick = msg["tick"]
+        # a forklift standing on a square proves it is not blocked: drop obstacles it disproves
+        stood_on = {r.pos for r in self.s.robots.values() if r.online} & self.s.known_obstacles
+        if stood_on:
+            self.s.known_obstacles.difference_update(stood_on)
+            self.s.nav.invalidate()
+            for cell in stood_on:
+                self._incidents.append({"type": "cleared", "cell": cell})
         self._incidents += self.monitor.on_tick()
         if self._incidents:
             self._queue.append({"kind": "incident", "incidents": self._incidents})

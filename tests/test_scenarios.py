@@ -303,3 +303,15 @@ def test_supervisor_sets_when_a_truck_leaves():
         assert truck.departs == "17:30" and "already passed" in str(reply)
         await run_until(s, lambda: loaded(s, "Truck 2") == 4)
     asyncio.run(go())
+
+
+def test_ten_forklifts_share_one_truck_door_without_gridlock():
+    """The real site runs 10 forklifts (the industry rule of thumb for 150 m x 70 m). All of them
+    loading one truck crowd its two drop squares: the fleet must keep flowing, not lock up."""
+    async def go():
+        s = sim("footwear", delays=True)
+        assert len(s.world.robots) == 10
+        await s.say("Move 60 pallets from shelf I to Truck 2")
+        await s.say("yes")
+        await run_until(s, lambda: loaded(s, "Truck 2") == 60, limit=1400)
+    asyncio.run(go())

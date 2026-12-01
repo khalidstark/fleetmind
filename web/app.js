@@ -72,7 +72,11 @@ function applyInit(init) {
   $("statusText").textContent = `${lang} understands, ${mqtt ? "MQTT" : "in-process bus"} carries the orders`;
   $("status").title = `${model ? init.llm : "Set MODEL_API_KEY (Muse) or ANTHROPIC_API_KEY (Claude) to use a language model."}\n${init.bus}`;
   const src = init.source, note = $("sourceNote");
-  note.hidden = !src;
+  note.hidden = !src && !init.size_m;
+  if (!src && init.size_m) {
+    const m = init.size_m;
+    note.innerHTML = `Drawn site, about ${m.x} m × ${m.y} m, measured at the real site's square of 3.0 m × 2.5 m.`;
+  }
   if (src) {
     const [bw, bh] = init.scale.building_m;
     note.innerHTML = `Real site, ${bw} m × ${bh} m: rack rows, aisles and pick rates from <a href="${esc(src.url)}" target="_blank" rel="noopener">`

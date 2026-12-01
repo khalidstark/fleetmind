@@ -20,6 +20,7 @@ from .state import FleetState, RobotView, Task
 Cell = tuple[int, int]
 HANDLE_TICKS = 4
 MAX_WORK = 600
+BLOCKED_HOLD = 6           # ticks a blocked forklift is expected to stay where it is
 
 
 class PlannerAgent:
@@ -187,7 +188,9 @@ class PlannerAgent:
         if not q.usable or not q.order_cells:
             return [q.pos], True
         if q.status == "blocked":
-            return [q.pos], True        # it is not following its plan right now, so count on it standing there
+            # it is not following its plan right now: count on it standing there for a while, but not
+            # for ever, or a crowd at a truck door would leave every route blocked and the fleet stuck
+            return [q.pos] * BLOCKED_HOLD, False
         cells = q.order_cells
         i0 = q.last_idx
         for i in range(q.last_idx, min(len(cells), q.last_idx + 4)):

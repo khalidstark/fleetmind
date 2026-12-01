@@ -2,7 +2,7 @@
 // Positions come from the World, routes and known obstacles from FleetMind.
 import * as THREE from "three";
 import { OrbitControls } from "./vendor/OrbitControls.js";
-import { ROBOT_COLOURS, shelfBlocks } from "./render.js";
+import { ROBOT_COLOURS, shelfBlocks, dimSides } from "./render.js";
 
 const INK = "#1c2430", RACK = "#24508f", BEAM = "#e9792b", WOOD = "#c9a26b", WOOD_D = "#9a7848";
 const FLOOR = "#cdcac2", WALL = "#d9dcde", WALL_CAP = "#3d4652", ORANGE = "#e4572e", GREEN = "#2e8b57", YELLOW = "#f2b705";
@@ -92,7 +92,27 @@ export class MapView3D {
     this.trailerL = sc ? 13.6 / Math.min(...sc.cell_m) * 0.86 : 2.75;          // a 13.6 m trailer, slightly shortened to keep it in frame
     this.trailerW = sc ? 2.55 / Math.max(...sc.cell_m) + 0.1 : null;
     this.root.position.set(-init.w / 2, 0, -init.h / 2);
-    this.buildStatic(); this.buildTrucks(); this.moved = false; this.resize();
+    this.buildStatic(); this.buildTrucks(); this.buildDims(); this.moved = false; this.resize();
+  }
+
+  // Length and width of the building as dimension lines on the ground outside the walls.
+  buildDims() {
+    if (this.gDims) { dispose(this.gDims); this.root.remove(this.gDims); }
+    this.gDims = new THREE.Group(); this.root.add(this.gDims);
+    const m = this.layout.size_m;
+    if (!m) return;
+    const { w, h } = this.layout, sides = dimSides(this.docks), off = 1.2;
+    const mat = new THREE.MeshBasicMaterial({ color: INK }), box = new THREE.BoxGeometry(1, 1, 1);
+    const bar = (x, z, sx, sz) => { const b = new THREE.Mesh(box, mat); b.scale.set(sx, 0.03, sz); b.position.set(x, 0.02, z); this.gDims.add(b); };
+    const tag = (v) => `${m.assumed ? "about " : ""}${v} m`;
+    const zL = sides.length === "t" ? -off : h + off;
+    const t = Math.max(0.07, w * 0.003);
+    bar(w / 2, zL, w - 2, t); bar(1, zL, t, 0.7); bar(w - 1, zL, t, 0.7);
+    const k = Math.max(1.1, w * 0.04);
+    const a = sized(label(tag(m.x), { size: 56 }), k); a.position.set(w / 2, 0.6, zL); this.gDims.add(a);
+    const xW = sides.width === "l" ? -off : w + off;
+    bar(xW, h / 2, t, h - 2); bar(xW, 1, 0.7, t); bar(xW, h - 1, 0.7, t);
+    const b = sized(label(tag(m.y), { size: 56 }), k); b.position.set(xW, 0.6, h / 2); this.gDims.add(b);
   }
 
   setGrid(grid) { this.grid = grid; if (this.layout) this.buildStatic(); }
@@ -145,6 +165,7 @@ export class MapView3D {
   frame() {
     const { w, h } = this.layout, pad = { l: 0.6, r: 0.6, t: 0.6, b: 0.6 };
     for (const d of this.docks) pad[d.side] = this.trailerL + 1.6;
+    if (this.layout.size_m) for (const side of Object.values(dimSides(this.docks))) pad[side] = Math.max(pad[side], 2.2);
     const x0 = -w / 2 - pad.l, x1 = w / 2 + pad.r, z0 = -h / 2 - pad.t, z1 = h / 2 + pad.b;
     const target = new THREE.Vector3((x0 + x1) / 2, 0, (z0 + z1) / 2);
     const dir = new THREE.Vector3(0.07, 0.8, 0.6).normalize(), v = new THREE.Vector3();

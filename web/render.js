@@ -1,7 +1,7 @@
 // Draws the warehouse. It makes no decisions: positions come from the World,
 // routes and known obstacles come from FleetMind.
 
-export const ROBOT_COLOURS = ["#F2B705", "#1FA3A3", "#E0589A", "#8B6CF6", "#F2762E", "#6DB33F", "#4E8FE0", "#B8860B"];
+export const ROBOT_COLOURS = ["#F2B705", "#1FA3A3", "#E0589A", "#8B6CF6", "#F2762E", "#6DB33F", "#4E8FE0", "#B8860B", "#9C5B3B", "#5A6B7D"];
 const INK = "#1c2430", RACK = "#24508f", RACK_BEAM = "#e9792b", WOOD = "#c9a26b", WOOD_D = "#9a7848";
 const FLOOR = "#d3d0c8", FLOOR_AISLE = "#c8c5bc", WALL = "#3a4350", ORANGE = "#e4572e", GREEN = "#2e8b57";
 
@@ -54,6 +54,8 @@ export class MapView {
     this.pad = { l: 0.7, r: 0.7, t: 0.7, b: 0.7 };
     this.docks = this.findDocks();
     for (const d of this.docks) this.pad[d.side] = 3.3;
+    this.dims = dimSides(this.docks);
+    if (init.size_m) for (const side of Object.values(this.dims)) this.pad[side] = Math.max(this.pad[side], 2.1);
     this.shelfLabels = this.findShelfLabels();
     this.resize();
   }
@@ -138,6 +140,7 @@ export class MapView {
     c.save();
     c.translate(this.ox, this.oy);
     this.drawFloor(c, cs);
+    this.drawDims(c, cs);
     this.drawTrucks(c, cs);
     if (this.snap) {
       this.drawTaskSlots(c, cs);
@@ -184,6 +187,33 @@ export class MapView {
       const [x, y] = a.cells[0];
       c.fillText(a.name.replace("Aisle ", ""), (x + 0.5) * cs, (y + 0.5) * cs);
     }
+  }
+
+  // Length and width of the building, drawn like dimension lines on a plan.
+  drawDims(c, cs) {
+    const m = this.layout.size_m;
+    if (!m) return;
+    const { w, h } = this.layout, off = 1.15 * cs, tick = 0.35 * cs;
+    const font = Math.max(13, Math.min(17, cs * 0.9));
+    c.save();
+    c.strokeStyle = "rgba(28,36,48,.75)"; c.fillStyle = "rgba(28,36,48,.9)"; c.lineWidth = 1.2;
+    c.font = `600 ${font}px "Barlow Condensed", sans-serif`; c.textAlign = "center"; c.textBaseline = "middle";
+    const tag = (v) => `${m.assumed ? "about " : ""}${v} m`;
+    const line = (x0, y0, x1, y1, text, vertical) => {
+      c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1);
+      if (vertical) { c.moveTo(x0 - tick, y0); c.lineTo(x0 + tick, y0); c.moveTo(x1 - tick, y1); c.lineTo(x1 + tick, y1); }
+      else { c.moveTo(x0, y0 - tick); c.lineTo(x0, y0 + tick); c.moveTo(x1, y1 - tick); c.lineTo(x1, y1 + tick); }
+      c.stroke();
+      const mx = (x0 + x1) / 2, my = (y0 + y1) / 2, tw = c.measureText(text).width + 12;
+      c.save(); c.translate(mx, my); if (vertical) c.rotate(-Math.PI / 2);
+      c.fillStyle = "#f6f5f1"; c.fillRect(-tw / 2, -font * 0.7, tw, font * 1.4);
+      c.fillStyle = "rgba(28,36,48,.9)"; c.fillText(text, 0, 1); c.restore();
+    };
+    const yLen = this.dims.length === "t" ? -off : h * cs + off;
+    line(cs, yLen, (w - 1) * cs, yLen, tag(m.x), false);
+    const xWid = this.dims.width === "l" ? -off : w * cs + off;
+    line(xWid, cs, xWid, (h - 1) * cs, tag(m.y), true);
+    c.restore();
   }
 
   drawShelf(c, cs, x, y, ch) {
@@ -395,4 +425,10 @@ export class MapView {
     c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r);
     c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath();
   }
+}
+
+// Which edges carry the length and width labels: the ones without truck doors.
+export function dimSides(docks) {
+  const used = new Set(docks.map((d) => d.side));
+  return { length: used.has("t") ? "b" : "t", width: used.has("l") ? "r" : "l" };
 }

@@ -157,7 +157,7 @@ value with its reference, and `fleetmind/physics.py` derives the rest by formula
 | 10 forklifts, 7 chargers on the real site | 80 to 100 forklifts per million sq ft; chargers from the share of time spent charging | Yale white paper; energy balance |
 | One truck per narrow rack aisle, two in the 6 m centre aisle | aisle width over the 2.71 m working aisle a reach truck needs | ETV 216 data sheet row 4.34.1; aisles are found on the map |
 | Truck priority weights | Smith's rule: weight ratio above the longest-to-shortest job ratio | computed per plan |
-| "This order will be late" question | pallets × round trip ÷ forklifts against the departure time | computed per order |
+| "Ready by" time and the "this order will be late" question | a closed queueing network: forklifts circulate between driving, the truck door (its drop squares) and the rack corridors (their lanes); mean value analysis gives the pallets per step | Reiser and Lavenberg 1980; Seidmann 1987 for several servers. On 13 orders the real finish was 0.87 to 1.16 times the forecast (`tools/check_forecast.py`); the old free-aisle guess was off by 1.5 to 2.8 times |
 
 Solver settings are not physics; they were chosen by experiment and are listed with the experiment
 that chose each in `data/solver_tuning.json`. Still by hand: the three drawn demo sites (their

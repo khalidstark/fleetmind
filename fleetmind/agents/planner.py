@@ -95,6 +95,11 @@ class PlannerAgent:
             open_ = s.open_tasks(truck.id)
             fin = [t.finish for t in open_ if t.finish is not None and (t.status != "pending")]
             truck.eta = max(fin) if open_ and len(fin) == len(open_) else None
+        # the solver's times assume free aisles and doors: never promise earlier than the bottlenecks allow
+        ahead = self.forecast()
+        for truck in s.trucks.values():
+            if truck.eta is not None and truck.id in ahead:
+                truck.eta = max(truck.eta, s.tick + ahead[truck.id])
 
         ms = (time.perf_counter() - t_start) * 1000
         s.kpi["plan_ms"].append(ms)
@@ -255,6 +260,74 @@ class PlannerAgent:
             sent.append({"robot": r.id, "key": key, "steps": len(cells) - 1, "how": how, "was": old_len})
         return sent
 
+    def forecast(self, extra: list[tuple[str, Cell, int | None]] = (), ) -> dict[str, int]:
+        """Steps from now until each truck is loaded, from a queueing model of the site.
+
+        The solver's finish times assume free aisles and doors. Here the forklifts are customers
+        circulating in a closed queueing network: driving is a delay, and each truck door (its drop
+        squares) and each rack corridor (its lanes) is a service station where they queue. Exact
+        mean value analysis (Reiser and Lavenberg, 1980) gives the pallets per step the fleet can
+        sustain; a station with m servers is modelled by Seidmann's approximation (demand D/m in a
+        queue plus D(m-1)/m of delay). Trucks are loaded in priority order, so each truck's forecast
+        counts the work of the trucks before it. `extra` adds pallets not ordered yet:
+        (truck id, pick square, team size or None).
+        """
+        s, p = self.s, self.s.phys
+        self._aisle_full((-1, -1), "")                     # makes sure the corridors are found
+        usable = sum(1 for r in s.robots.values() if r.usable and not r.wants_charge) or 1
+        slack = math.ceil(2 * p.handle_sd_ticks)           # the timing margin the aisle rule keeps
+        clear = 2 * p.turn_ticks + 2                       # turn away, drive off, and the follower gap
+        items: dict[str, list[tuple[Cell, int | None]]] = {}
+        for t in s.tasks.values():
+            if t.status in ("pending", "assigned") and not s.trucks[t.truck].hold:
+                job = s.jobs.get(t.job)
+                items.setdefault(t.truck, []).append((t.pick, job.forklifts if job else None))
+        for truck, pick, team in extra:
+            items.setdefault(truck, []).append((pick, team))
+        out: dict[str, int] = {}
+        n = 0
+        drive = 0.0                                        # total driving and turning, steps
+        work: dict[object, float] = {}                     # station -> total service time asked of it
+        servers: dict[object, int] = {}
+        teams: set[int | None] = set()
+        for truck in sorted(s.trucks.values(), key=lambda t: (t.rank, t.id)):
+            mine = items.get(truck.id)
+            if not mine:
+                continue
+            drops = [c for c in s.grid.drop_cells(truck.dock) if s.nav.passable(c)] or s.grid.drop_cells(truck.dock)
+            door = ("door", truck.id)
+            servers[door] = max(1, len(drops))
+            for pick, team in mine:
+                leg = min((d for d in (s.nav.dist(pick, c) for c in drops) if d is not None), default=0)
+                hit = self._aisles.get(pick)
+                inside = 2 * hit[0] if hit else 0          # driving done inside the corridor
+                drive += 2 * leg + 4 * p.turn_ticks - inside
+                work[door] = work.get(door, 0.0) + p.handle_ticks + clear
+                if hit:
+                    work[hit[1]] = work.get(hit[1], 0.0) + p.handle_ticks + inside + 2 * slack
+                    servers[hit[1]] = hit[2]
+                else:
+                    drive += p.handle_ticks                # picked on open floor: no queue
+                teams.add(team)
+                n += 1
+            k = usable if None in teams else min(usable, max(teams))
+            # mean value analysis over the pallets of this truck and the ones before it
+            think = drive / n
+            queue_d, extra_delay = {}, 0.0
+            for st, w in work.items():
+                d, m = w / n, servers[st]
+                queue_d[st] = d / m
+                extra_delay += d * (m - 1) / m
+            q = {st: 0.0 for st in queue_d}
+            rate = 0.0
+            for customers in range(1, k + 1):
+                stay = {st: d * (1 + q[st]) for st, d in queue_d.items()}
+                rate = customers / (think + extra_delay + sum(stay.values()))
+                q = {st: rate * r for st, r in stay.items()}
+            lead = think / 2                               # the first drive from parking to a pallet
+            out[truck.id] = math.ceil(n / rate + lead) if rate else 0
+        return out
+
     def shelf_capacity(self, shelf: str) -> int | None:
         """How many trucks can pick from this shelf at once: the lanes of the rack corridors its
         pick squares lie in. None when a pick square is on open floor (no limit)."""
@@ -295,20 +368,38 @@ class PlannerAgent:
                         continue                                  # a single square is not a corridor
                     width_m = across * (s.phys.cell_m[1] if horizontal else s.phys.cell_m[0])
                     lanes = max(1, int(width_m // physics.value("forklift", "working_aisle_m")))
+                    # steps from each square to the nearest way out of the corridor
+                    depth, edge = {}, [c for c in group if any(n not in group for n in g.neighbours(c) if g.drivable(n))]
+                    for c in edge:
+                        depth[c] = 1
+                    while edge:
+                        c = edge.pop(0)
+                        for n in g.neighbours(c):
+                            if n in group and n not in depth:
+                                depth[n] = depth[c] + 1; edge.append(n)
+                    cells = frozenset(group)
                     for c in group:
-                        self._aisles[c] = ("", frozenset(group), lanes)
+                        self._aisles[c] = (depth.get(c, along), cells, lanes)
         hit = self._aisles.get(pick)
         if hit is None:
             return False
-        _, cells, lanes = hit
+        depth, cells, lanes = hit
+        # When would this truck be in the corridor? From driving in to driving out with the pallet,
+        # plus the spread of a handling time (two standard deviations) since timing is never exact.
+        r = s.robots.get(me)
+        arrive = (s.nav.ticks(r.pos, pick, r.heading) or 0) if r else 0
+        slack = math.ceil(2 * s.phys.handle_sd_ticks)
+        mine = (max(0, arrive - depth - slack), arrive + s.phys.handle_ticks + depth + slack)
         busy = 0
         for q in s.robots.values():
-            if q.id == me or not q.usable:
+            if q.id == me:
                 continue
-            key = q.order_key or ""
-            t = s.tasks.get(key.split(":", 1)[1]) if key.startswith("task:") else None
-            heading_in = t is not None and not (q.load and q.load.get("taskId") == t.id) and t.pick in cells
-            if q.pos in cells or heading_in:
+            tl, stays = self.timeline_of(q)
+            inside = [k for k, c in enumerate(tl) if c in cells]
+            if not inside:
+                continue
+            last = math.inf if (stays and tl[-1] in cells) else inside[-1]
+            if inside[0] <= mine[1] and last >= mine[0]:       # the two stays overlap in time
                 busy += 1
         return busy >= lanes
 

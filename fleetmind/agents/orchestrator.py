@@ -418,27 +418,16 @@ class Orchestrator:
             return
         if not (self.pending and self.pending.get("run") == run):
             self.pending = None
-        # reachable pallet positions of every named shelf; the pallets are shared between the shelves in turn
-        slots: dict[str, list] = {}
-        for name in names:
-            seen = set()
-            for slot, access in sorted(s.grid.shelf_slots(name)):
-                if slot not in seen and s.nav.passable(access):
-                    seen.add(slot)
-                    slots.setdefault(name, []).append((slot, access))
-        names = [x for x in names if x in slots]
-        if not names:
+        picks = self._picks_for(names, n)
+        names = [x for x in names if any(p[0] == x for p in picks)]
+        if not picks:
             out["headline"].append(f"{where.capitalize()} cannot be reached right now, so I did not create the order.")
             return
         k = i.get("forklifts")
         job = Job(s.next_id("job-"), truck.id, ", ".join(names), n, k if k and k < len(s.robots) else None,
                   bool(i.get("urgent")), created=s.tick)
         s.jobs[job.id] = job
-        offset = len(s.jobs)
-        for j in range(n):
-            name = names[j % len(names)]
-            own = slots[name]
-            slot, access = own[(offset + (j // len(names)) * 3) % len(own)]
+        for name, slot, access in picks:
             tid = s.next_id("T")
             s.tasks[tid] = Task(tid, job.id, truck.id, name, slot, access, created=s.tick)
         truck.needed += n
@@ -468,25 +457,37 @@ class Orchestrator:
             self._refresh = 2 * self.s.phys.handle_ticks + self.s.nav.diameter()
         return self._refresh
 
-    def _order_ticks(self, truck, shelves, n: int, k: int) -> int:
-        """Estimated steps to carry n pallets from a shelf to a truck with k forklifts, counting the
-        pallets already waiting for that truck and for trucks loaded before it: k forklifts each do
-        a round trip with two handlings per pallet."""
+    def _picks_for(self, names: list[str], n: int) -> list[tuple[str, Cell, Cell]]:
+        """The pallet positions an order of n pallets takes: shared in turn between the named
+        shelves, spread along each shelf. (shelf, slot, pick square) per pallet."""
         s = self.s
+        slots: dict[str, list] = {}
+        for name in names:
+            seen = set()
+            for slot, access in sorted(s.grid.shelf_slots(name)):
+                if slot not in seen and s.nav.passable(access):
+                    seen.add(slot)
+                    slots.setdefault(name, []).append((slot, access))
+        names = [x for x in names if x in slots]
+        if not names:
+            return []
+        offset = len(s.jobs) + 1
+        out = []
+        for j in range(n):
+            name = names[j % len(names)]
+            own = slots[name]
+            slot, access = own[(offset + (j // len(names)) * 3) % len(own)]
+            out.append((name, slot, access))
+        return out
+
+    def _order_ticks(self, truck, shelves, n: int, k: int) -> int:
+        """Forecast of the steps until this truck is loaded if n pallets from these shelves are added
+        for a team of k forklifts (planner.forecast: forklifts, truck door and rack aisles)."""
         shelves = [shelves] if isinstance(shelves, str) else list(shelves)
-        access = [a for sh in shelves for _, a in s.grid.shelf_slots(sh) if s.nav.passable(a)]
-        drops = [c for c in s.grid.drop_cells(truck.dock) if s.nav.passable(c)]
-        legs = [x for x in (s.nav.dist(a, c) for a in access for c in drops) if x is not None]
-        if not legs:
-            return 0
-        leg = sum(legs) / len(legs)
-        ahead = sum(t.remaining for t in s.active_trucks() if t.rank <= truck.rank and not t.hold)
-        cycle = 2 * leg + 2 * s.phys.handle_ticks
-        rooms = [self.planner.shelf_capacity(sh) for sh in shelves]
-        room = None if any(r is None for r in rooms) else sum(rooms)   # trucks the shelves' aisles hold at once
-        cycle_in_aisle = 2 * s.phys.handle_ticks           # at least a pick's worth of each cycle is spent there
-        working = k if room is None else min(k, max(room, room * cycle / cycle_in_aisle))
-        return math.ceil((n + ahead) / working * cycle)
+        usable = sum(1 for r in self.s.robots.values() if r.usable)
+        team = k if k < usable else None
+        extra = [(truck.id, pick, team) for _, _, pick in self._picks_for(shelves, n)]
+        return self.planner.forecast(extra).get(truck.id, 0)
 
     def _widen_team(self, truck, shelf, n: int, team: int | None):
         """If the asked team would make the truck late and more forklifts are free, return the

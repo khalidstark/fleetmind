@@ -373,7 +373,7 @@ class Orchestrator:
         """Turn "leaves in N minutes" into a clock time once, so a later "yes" keeps the same time."""
         s = self.s
         if i.get("departs_in_minutes") and not i.get("departs"):
-            i["departs"] = s.clock.at(s.tick + round(int(i["departs_in_minutes"]) * 60 / s.phys.tick_s))
+            i["departs"] = s.clock.after(s.tick, int(i["departs_in_minutes"]))
 
     def _do_move(self, i: dict, out: Run, run: int) -> None:
         s = self.s

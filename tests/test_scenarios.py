@@ -346,7 +346,7 @@ def test_one_sentence_orders_two_trucks_from_several_shelves_with_a_relative_dep
             await s.say("yes")
         t2, t4 = f.find_truck("Truck 2"), f.find_truck("Truck 4")
         assert (t2.needed, t4.needed) == (150, 150)
-        want = f.clock.at(round(90 * 60 / f.phys.tick_s))
+        want = "15:00"                                  # the clock starts at 13:30
         assert t2.departs == want and t4.departs == want, (t2.departs, t4.departs, want)
         by_shelf = {}
         for t in f.tasks.values():

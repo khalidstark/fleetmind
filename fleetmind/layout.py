@@ -171,6 +171,11 @@ class SimClock:
         s = int(self.start_s + tick * self.seconds)
         return f"{(s // 3600) % 24:02d}:{(s % 3600) // 60:02d}"
 
+    def after(self, tick: float, minutes: float) -> str:
+        """The clock time `minutes` after the given tick, to the nearest minute."""
+        m = round((self.start_s + tick * self.seconds) / 60 + minutes)
+        return f"{(m // 60) % 24:02d}:{m % 60:02d}"
+
     def tick_of(self, hhmm: str) -> int:
         return int((clock_to_minutes(hhmm) * 60 - self.start_s) / self.seconds)
 

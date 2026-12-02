@@ -353,3 +353,25 @@ def test_one_sentence_orders_two_trucks_from_several_shelves_with_a_relative_dep
             by_shelf[t.shelf] = by_shelf.get(t.shelf, 0) + 1
         assert by_shelf == {"E": 60, "F": 60, "G": 60, "N": 60, "K": 60}
     asyncio.run(go())
+
+
+def test_solver_only_gives_a_forklift_what_its_battery_can_finish():
+    async def go():
+        s = sim("footwear")
+        f, planner = s.fleet.s, s.fleet.planner
+        low = list(s.world.robots.values())[-3:]
+        for r in low:
+            r.battery = f.low_battery + 4          # a few pallets' worth above the charge level
+        await s.step(2)
+        reply = await s.say("Move 200 pallets from shelf e,f,g,n,k to Truck 2, leaving in 5 hours")
+        if "Go ahead" in str(reply):
+            await s.say("yes")
+        await s.step()
+        given = {r.id: len(r.queue) for r in f.robots.values()}
+        weak, strong = [given[r.id] for r in low], [n for rid, n in given.items() if rid not in {r.id for r in low}]
+        assert max(weak) < min(strong) / 2, (weak, strong)
+        for r in low:                               # what it was given fits in its battery
+            assert f.tasks[f.robots[r.id].queue[-1]].finish - f.tick <= planner.work_ticks_left(f.robots[r.id])
+        await run_until(s, lambda: f.kpi["delivered"] >= 60, limit=4000)
+        assert not any(w.broken for w in s.world.robots.values()), "a forklift ran flat"
+    asyncio.run(go())

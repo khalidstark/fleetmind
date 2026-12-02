@@ -34,6 +34,7 @@ class Vehicle:
     id: str
     start: Cell
     offset: int = 0  # ticks until this vehicle is free at `start`
+    limit: int | None = None   # ticks from now by which its work must end (battery); None = no limit
 
 
 @dataclass
@@ -87,23 +88,24 @@ def solve(vehicles: list[Vehicle], work: list[Work], dist: Callable[[Cell, Cell]
     first, link = _matrices(vehicles, work, service, d)
     allowed = _allowed(vehicles, work)
     weights = [max(1, w.weight) for w in work]
+    limits = [v.limit for v in vehicles]
     t0 = time.perf_counter()
     plans: list[tuple[int, str, list[list[int]]]] = []      # (cost, solver, routes as task indexes)
     if solver in ("fleetmind", "portfolio"):
         share = time_limit_ms * (0.45 if solver == "portfolio" else 1.0)
-        routes = _solve_lns(first, link, weights, allowed, share)
+        routes = _solve_lns(first, link, weights, allowed, share, limits=limits)
         plans.append((plan_cost(first, link, weights, routes)[0], "fleetmind", routes))
     if solver in ("ortools", "portfolio"):
         left = time_limit_ms - (time.perf_counter() - t0) * 1000
         try:
-            routes = _solve_ortools(first, link, weights, allowed, max(10, left))
+            routes = _solve_ortools(first, link, weights, allowed, max(10, left), limits)
             plans.append((plan_cost(first, link, weights, routes)[0], "ortools", routes))
         except Exception as e:
             out.note = f"OR-Tools unavailable ({type(e).__name__}: {e})"
     if not plans:
         if out.note:
             out.note += "; used the greedy fallback"
-        plans.append((0, "greedy", _solve_greedy(first, link, weights, allowed)))
+        plans.append((0, "greedy", _solve_greedy(first, link, weights, allowed, limits)))
     elif out.note:
         out.note += "; used the FleetMind solver alone"
     out.tried = {name: cost for cost, name, _ in plans}
@@ -185,7 +187,7 @@ def drop_penalty(first, link, weights) -> int:
 
 
 # ============================================================ OR-Tools routing
-def _solve_ortools(first, link, weights, allowed, time_limit_ms) -> list[list[int]]:
+def _solve_ortools(first, link, weights, allowed, time_limit_ms, limits=None) -> list[list[int]]:
     from ortools.constraint_solver import pywrapcp, routing_enums_pb2
 
     n, nv = len(weights), len(first)
@@ -208,6 +210,9 @@ def _solve_ortools(first, link, weights, allowed, time_limit_ms) -> list[list[in
     routing.AddDimension(cb, 0, 200_000, True, "Time")
     time_dim = routing.GetDimensionOrDie("Time")
     time_dim.SetGlobalSpanCostCoefficient(1)
+    for v, lim in enumerate(limits or []):
+        if lim is not None:                                  # battery: this forklift's work ends by then
+            time_dim.CumulVar(routing.End(v)).SetMax(max(0, int(lim)))
     for j in range(n):
         index = manager.NodeToIndex(j)
         time_dim.SetCumulVarSoftUpperBound(index, 0, weights[j])
@@ -244,7 +249,8 @@ LNS_HEAT = TUNING["lns_heat"]        # how much worse a plan may be and still be
 
 def _solve_lns(first, link, weights, allowed, time_limit_ms, seed: int = 11,
                remove: float | None = None, heat: float | None = None,
-               regret: float | None = None, cap: int | None = None, focus: float | None = None) -> list[list[int]]:
+               regret: float | None = None, cap: int | None = None, focus: float | None = None,
+               limits: list[int | None] | None = None) -> list[list[int]]:
     """Large-neighbourhood search built around this problem's cost.
 
     Start: insert pallets, most urgent first, wherever they add least cost. Then, until the time
@@ -264,6 +270,7 @@ def _solve_lns(first, link, weights, allowed, time_limit_ms, seed: int = 11,
     rng = random.Random(seed + 131 * n + nv)
     deadline = time.perf_counter() + time_limit_ms / 1000
     can = [allowed[j] if allowed[j] is not None else list(range(nv)) for j in range(n)]
+    lim = limits or [None] * nv
 
     def insert_all(routes: list[list[int]], todo: list[int], by_regret: bool = False,
                    only: set[int] | None = None) -> bool:
@@ -309,6 +316,8 @@ def _solve_lns(first, link, weights, allowed, time_limit_ms, seed: int = 11,
                     end = ends[v] + shift
                 else:
                     shift, end = 0, tj
+                if lim[v] is not None and end > lim[v]:
+                    continue                                 # this forklift's battery would not last
                 delta = wj * tj + shift * sw[p] + (end - ends[v]) + (max(end, rest) - top)
                 if best is None or delta < best[0]:
                     best = (delta, p)
@@ -411,7 +420,7 @@ def _solve_lns(first, link, weights, allowed, time_limit_ms, seed: int = 11,
 
 
 # ============================================================ greedy fallback
-def _solve_greedy(first, link, weights, allowed) -> list[list[int]]:
+def _solve_greedy(first, link, weights, allowed, limits=None) -> list[list[int]]:
     """Give the most important task to whichever forklift can finish it first."""
     nv = len(first)
     routes: list[list[int]] = [[] for _ in range(nv)]
@@ -420,6 +429,8 @@ def _solve_greedy(first, link, weights, allowed) -> list[list[int]]:
         best = None
         for v in (allowed[j] if allowed[j] is not None else range(nv)):
             t = first[v][j] if not routes[v] else free_at[v] + link[routes[v][-1]][j]
+            if limits and limits[v] is not None and t > limits[v]:
+                continue
             if t < BIG and (best is None or t < best[0]):
                 best = (t, v)
         if best is None:

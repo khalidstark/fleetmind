@@ -63,6 +63,12 @@ class PlannerAgent:
             else:
                 vehicles.append(assignment.Vehicle(r.id, r.pos, 0))
 
+        # Battery: each forklift may only be given work it can finish before it must go to charge.
+        # The solver counts free-flow steps, so the budget is scaled by how much of the real time
+        # is free-flow (from the queueing forecast).
+        self.forecast()
+        for v in vehicles:
+            v.limit = math.floor(self.work_ticks_left(s.robots[v.id]) * self.flow_ratio)
         ids = {v.id for v in vehicles}
         allowed_by_job = self._job_teams(ids)
         work: list[assignment.Work] = []
@@ -260,6 +266,10 @@ class PlannerAgent:
             sent.append({"robot": r.id, "key": key, "steps": len(cells) - 1, "how": how, "was": old_len})
         return sent
 
+    def work_ticks_left(self, r: RobotView) -> float:
+        """Working steps this forklift has before its battery reaches the charge level."""
+        return max(0.0, (r.battery - self.s.low_battery) / self.s.phys.drain_per_tick)
+
     def forecast(self, extra: list[tuple[str, Cell, int | None]] = (), ) -> dict[str, int]:
         """Steps from now until each truck is loaded, from a queueing model of the site.
 
@@ -284,6 +294,10 @@ class PlannerAgent:
                 items.setdefault(t.truck, []).append((t.pick, job.forklifts if job else None))
         for truck, pick, team in extra:
             items.setdefault(truck, []).append((pick, team))
+        # Forklifts leave to charge when their battery budget runs out; they return after a full charge.
+        budgets = sorted(self.work_ticks_left(r) for r in s.robots.values() if r.usable and not r.wants_charge)
+        recharge = (100 - p.recharge_at) / p.charge_per_tick
+        self.flow_ratio = 1.0
         out: dict[str, int] = {}
         n = 0
         drive = 0.0                                        # total driving and turning, steps
@@ -319,13 +333,27 @@ class PlannerAgent:
                 queue_d[st] = d / m
                 extra_delay += d * (m - 1) / m
             q = {st: 0.0 for st in queue_d}
-            rate = 0.0
+            rates = [0.0]                                  # rates[c]: pallets per step with c forklifts working
             for customers in range(1, k + 1):
                 stay = {st: d * (1 + q[st]) for st, d in queue_d.items()}
-                rate = customers / (think + extra_delay + sum(stay.values()))
-                q = {st: rate * r for st, r in stay.items()}
+                rates.append(customers / (think + extra_delay + sum(stay.values())))
+                q = {st: rates[-1] * r for st, r in stay.items()}
             lead = think / 2                               # the first drive from parking to a pallet
-            out[truck.id] = math.ceil(n / rate + lead) if rate else 0
+            free_cycle = think + sum(w for w in work.values()) / n
+            self.flow_ratio = min(1.0, free_cycle * rates[k] / k) if rates[k] else 1.0
+            # Work through the pallets while forklifts drop out one by one as their batteries run down.
+            left, now, active = float(n), 0.0, k
+            leaving = budgets[-k:] if k <= len(budgets) else budgets      # the k best-charged forklifts work
+            for b in leaving:
+                span = max(0.0, b - now)
+                if rates[active] * span >= left:
+                    break
+                left -= rates[active] * span
+                now, active = max(now, b), active - 1
+            if active == 0:                                # everyone is charging: work resumes after a charge
+                now += recharge
+                active = k
+            out[truck.id] = math.ceil(now + left / rates[active] + lead) if rates[active] else 0
         return out
 
     def shelf_capacity(self, shelf: str) -> int | None:

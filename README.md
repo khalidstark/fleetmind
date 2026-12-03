@@ -50,6 +50,21 @@ Everyone who opens the link sees and commands the same warehouse. The container 
   dashboard. Without them the rule parser understands the supervisor.
 - To try the container locally: `docker build -t fleetmind . && docker run -p 8080:8080 fleetmind`.
 
+### Online, on Google Cloud Run (live now, inside the free tier)
+
+The same container runs at https://fleetmind-298839156711.us-central1.run.app (project
+`fleetmind-control-room`, region `us-central1`). It is held inside the free tier: at most one
+instance, scaled to zero when nobody is watching, CPU billed only during requests, only the newest
+image kept in Artifact Registry, uploaded sources deleted after a day, and a $1 monthly budget alert.
+A viewer streams about 0.035 GB an hour (WebSocket compression on), so the free 1 GB a month covers
+about 29 viewer-hours. To redeploy:
+
+```bash
+gcloud run deploy fleetmind --source . --region us-central1 --project fleetmind-control-room \
+  --allow-unauthenticated --port 8080 --cpu 1 --memory 512Mi --min-instances 0 --max-instances 1 \
+  --concurrency 50 --timeout 3600 --cpu-throttling --session-affinity --set-env-vars FLEETMIND_LAYOUT=footwear
+```
+
 ## The 3-minute demo
 
 Press **Play guided demo** and it runs by itself, or do it by hand:

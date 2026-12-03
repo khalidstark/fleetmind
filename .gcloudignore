@@ -1,0 +1,10 @@
+# What `gcloud run deploy --source .` uploads: only what the Dockerfile needs. Never the .env.
+#!include:.gitignore
+.env
+.git
+.venv
+.planning
+docs
+tests
+tools
+node_modules

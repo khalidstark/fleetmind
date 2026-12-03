@@ -1,0 +1,12 @@
+.env
+.git
+.venv
+.planning
+.pytest_cache
+**/__pycache__
+**/*.pyc
+docs
+tests
+tools
+node_modules
+data/footwear/raw

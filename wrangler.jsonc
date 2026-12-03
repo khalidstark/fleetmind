@@ -1,0 +1,25 @@
+// The full FleetMind control room on Cloudflare: a Worker in front of one container
+// (see Dockerfile and cloudflare/worker.ts). Containers need the Workers Paid plan.
+// Secrets (MODEL_API_KEY, optional ANTHROPIC_API_KEY) are set in the dashboard, never here.
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "fleetmind",
+  "main": "cloudflare/worker.ts",
+  "compatibility_date": "2026-12-01",
+  "observability": { "enabled": true },
+  "routes": [{ "pattern": "fleetmind.printexec.xyz", "custom_domain": true }],
+  "vars": { "FLEETMIND_LAYOUT": "footwear" },
+  "containers": [
+    {
+      "class_name": "FleetMindContainer",
+      "scheduling_policy": "durable_object",
+      "images": { "base": { "dockerfile": "./Dockerfile" } }
+    }
+  ],
+  "durable_objects": {
+    "bindings": [{ "name": "FLEETMIND", "class_name": "FleetMindContainer" }]
+  },
+  "exports": {
+    "FleetMindContainer": { "type": "durable-object", "storage": "sqlite" }
+  }
+}

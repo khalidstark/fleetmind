@@ -36,6 +36,20 @@ or takes longer than 12 seconds, a built-in rule parser answers instead and ever
 the same. The top bar shows which one is active, and the activity feed shows which one handled
 each sentence.
 
+### Online, on Cloudflare
+
+The whole control room (server, simulation and Mosquitto broker) runs as one container from the
+`Dockerfile`, behind a small Worker (`cloudflare/worker.ts`, configured in `wrangler.jsonc`).
+Everyone who opens the link sees and commands the same warehouse. The container sleeps after
+15 minutes without visitors and wakes on the next one; that first load can take up to a minute.
+
+- Cloudflare Containers need the Workers Paid plan.
+- Pushing to `main` deploys through Workers Builds (`npx wrangler deploy`); from a laptop with
+  Docker running, `npx wrangler deploy` does the same.
+- Set `MODEL_API_KEY` (and optionally `ANTHROPIC_API_KEY`) as secrets on the Worker in the
+  dashboard. Without them the rule parser understands the supervisor.
+- To try the container locally: `docker build -t fleetmind . && docker run -p 8080:8080 fleetmind`.
+
 ## The 3-minute demo
 
 Press **Play guided demo** and it runs by itself, or do it by hand:

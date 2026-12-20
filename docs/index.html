@@ -12,11 +12,11 @@
 /* FleetMind: a drawing-office sheet. White paper with a faint square grid on the cover, black ink, plain grotesk at regular weight,
    thin black rules under headings, a bold lowercase monospace wordmark, one solid black footer band.
    No gradients, no shadows, no accent colour, no icons in boxes. Cards and media are squircles. */
-:root{--paper:#fff;--paper2:#fff;--card:#fff;--ink:#111;--ink2:#555;--line:rgba(17,17,17,.14);--orange:#d9441c;--green:#2e8b57;--yellow:#111;
+:root{--paper:#fff;--paper2:#fff;--card:#fff;--ink:#111;--ink2:#555;--line:rgba(17,17,17,.14);--brand:#e5231b;--brand-deep:#a81510;--amber:#a35f00;--green:#1a7f45;--yellow:#111;
   --deep:#fff;--on-deep:#111;--on-deep2:#555;--foot:#111;--on-foot:#fff;--on-foot2:#bdbdbd;--grid:rgba(17,17,17,.075);
   --font:"Helvetica Neue",Helvetica,Arial,"Liberation Sans",sans-serif;--mono:"Geist Mono",ui-monospace,Menlo,Consolas,monospace;--display:var(--font);
   --ease:cubic-bezier(.22,1,.36,1);--r-card:20px;--r-media:16px;--r-ctl:9px}
-@media (prefers-color-scheme:dark){:root{--paper:#0c0c0d;--paper2:#0c0c0d;--card:#0c0c0d;--ink:#f3f3f3;--ink2:#a8a8a8;--line:rgba(255,255,255,.16);--green:#5cc58a;--yellow:#f3f3f3;
+@media (prefers-color-scheme:dark){:root{--paper:#0c0c0d;--paper2:#0c0c0d;--card:#0c0c0d;--ink:#f3f3f3;--ink2:#a8a8a8;--line:rgba(255,255,255,.16);--green:#5cc58a;--brand:#ff4a40;--yellow:#f3f3f3;
   --deep:#0c0c0d;--on-deep:#f3f3f3;--on-deep2:#a8a8a8;--foot:#000;--grid:rgba(255,255,255,.07);color-scheme:dark}}
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
@@ -44,8 +44,8 @@ h3{font-size:21px;letter-spacing:-.02em}
 @media (max-width:900px){.hero-grid{grid-template-columns:1fr}}
 .btns{display:flex;gap:10px;flex-wrap:wrap;margin-top:30px}
 .btn{display:inline-flex;align-items:center;gap:8px;padding:12px 20px;border-radius:var(--r-ctl);font-weight:500;text-decoration:none;font-size:14px;border:1px solid var(--ink);transition:background-color .12s var(--ease),color .12s var(--ease)}
-.btn.primary{background:var(--ink);color:var(--paper)}
-.btn.primary:hover{background:var(--paper);color:var(--ink)}
+.btn.primary{background:var(--brand);border-color:var(--brand);color:#fff}
+.btn.primary:hover{background:var(--paper);color:var(--brand)}
 .btn.ghost{background:color-mix(in srgb,var(--ink) 8%,var(--paper));color:var(--ink);border-color:transparent}
 .btn.ghost:hover{background:var(--ink);color:var(--paper);border-color:var(--ink)}
 .btn:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
@@ -53,6 +53,7 @@ h3{font-size:21px;letter-spacing:-.02em}
 .cap{font-size:12.5px;color:var(--ink2);margin-top:10px}
 .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:0;margin-top:56px;border-top:1px solid var(--ink)}
 .stats div{padding:18px 24px 4px 0}
+.stats div:first-child b{color:var(--brand)}
 .stats b{display:block;font:400 clamp(32px,4vw,46px)/1 var(--font);letter-spacing:-.04em;color:var(--ink)}
 .stats span{font-size:13px;color:var(--ink2)}
 @media (max-width:760px){.stats{grid-template-columns:1fr 1fr}}
@@ -66,7 +67,7 @@ h3{font-size:21px;letter-spacing:-.02em}
 .loop div:first-child{border-left:0}
 .loop b{display:block;font:400 26px/1.1 var(--font);letter-spacing:-.03em}
 .loop span{font-size:13px;color:var(--ink2)}
-.loop div:nth-child(5){background:var(--ink);color:var(--paper)}.loop div:nth-child(5) span{color:color-mix(in srgb,var(--paper) 75%,transparent)}
+.loop div:nth-child(5){background:var(--brand);color:#fff}.loop div:nth-child(5) span{color:#fff}
 @media (max-width:860px){.loop{grid-template-columns:1fr}.loop div{border-left:0;border-top:1px solid var(--line)}.loop div:first-child{border-top:0}}
 .say{display:grid;grid-template-columns:repeat(3,1fr);gap:22px;margin-top:22px}
 .say div{border-top:1px solid var(--ink);padding:12px 0 0;font-size:14px;color:var(--ink2)}

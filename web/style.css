@@ -14,8 +14,11 @@
   --edge: color-mix(in srgb, var(--ink) 52%, var(--paper));
   --grid: color-mix(in srgb, var(--ink) 7%, transparent);
   --rack: #24508f;
-  --orange: #d9441c;
-  --green: #2e8b57;
+  /* brand red is brand only; a problem is amber, so a late truck never looks like the logo colour */
+  --brand: #e5231b;
+  --brand-deep: #a81510;
+  --amber: #a35f00;
+  --green: #1a7f45;
   --wood: #c9a26b;
   --font: "Helvetica Neue", Helvetica, Arial, "Liberation Sans", sans-serif;
   --mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
@@ -48,8 +51,8 @@ button:active { transform: translateY(1px); }
 button:focus-visible, input:focus-visible, select:focus-visible, canvas:focus-visible, a:focus-visible {
   outline: 2px solid var(--ink); outline-offset: 2px;
 }
-button.primary { background: var(--ink); border-color: var(--ink); color: var(--paper); }
-button.primary:hover { background: var(--paper); color: var(--ink); }
+button.primary { background: var(--brand); border-color: var(--brand); color: #fff; }
+button.primary:hover { background: var(--paper); color: var(--brand); border-color: var(--brand); }
 button.ghost { border-color: var(--line-strong); color: var(--ink-2); }
 button.ghost:hover { color: var(--paper); border-color: var(--ink); }
 button.on { background: var(--ink); color: var(--paper); border-color: var(--ink); }
@@ -77,7 +80,7 @@ button.on { background: var(--ink); color: var(--paper); border-color: var(--ink
 .status { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--ink-2); white-space: nowrap; }
 .status i { width: 8px; height: 8px; border-radius: 50%; background: var(--green); flex: none; }
 .status.warn i { background: #c98a00; }
-.status.bad i { background: var(--orange); }
+.status.bad i { background: var(--amber); }
 
 /* ------------------------------------------------ menus */
 .menu { position: relative; }
@@ -114,9 +117,10 @@ button.on { background: var(--ink); color: var(--paper); border-color: var(--ink
 
 /* ------------------------------------------------ trucks (over the map, top left) */
 .trucks { position: absolute; left: 10px; top: 10px; width: 236px; display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
-.truck { background: var(--paper); border: 1px solid var(--ink); border-radius: var(--r-card); padding: 7px 11px 8px; }
-.truck.done { border-color: var(--green); }
-.truck.warn { border-color: var(--orange); }
+.truck { --state: var(--brand); position: relative; overflow: hidden; background: var(--paper); border: 1px solid var(--ink); border-radius: var(--r-card); padding: 7px 11px 8px; }
+.truck::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 4px; background: var(--state); }
+.truck.done { --state: var(--green); border-color: var(--green); }
+.truck.warn { --state: var(--amber); border-color: var(--amber); }
 .truck-head { display: flex; align-items: baseline; gap: 7px; }
 .truck-name { font: 700 18px/1.05 var(--font); letter-spacing: -.02em; }
 .truck-count { margin-left: auto; font: 400 18px/1.05 var(--font); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
@@ -132,13 +136,13 @@ button.on { background: var(--ink); color: var(--paper); border-color: var(--ink
   color: var(--h); border: 1px solid color-mix(in srgb, var(--h) 70%, transparent); background: transparent;
 }
 .tags { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 6px; }
-.tag.late, .tag.risk { --h: var(--orange); }
+.tag.late, .tag.risk { --h: var(--amber); }
 .tag.hold { --h: var(--ink-2); }
 
 /* ------------------------------------------------ map controls (top right) */
 .mapctl { position: absolute; right: 10px; top: 10px; display: flex; gap: 6px; }
-.mapctl .surprise { border-color: var(--orange); color: var(--orange); }
-.mapctl .surprise:hover { color: var(--paper); background: var(--orange); border-color: var(--orange); }
+.mapctl .surprise { border-color: var(--amber); color: var(--amber); }
+.mapctl .surprise:hover { color: var(--paper); background: var(--amber); border-color: var(--amber); }
 #toolBtn.armed { background: var(--ink); color: var(--paper); }
 
 /* ------------------------------------------------ forklifts (bottom of the map) */
@@ -151,8 +155,8 @@ button.on { background: var(--ink); color: var(--paper); border-color: var(--ink
   background: var(--paper); border: 1px solid var(--ink); font-weight: 400; font-size: 13px; color: var(--ink);
 }
 .pill:hover { background: color-mix(in srgb, var(--ink) 8%, var(--paper)); color: var(--ink); border-color: var(--ink); }
-.pill.sel, .pill.sel:hover { background: color-mix(in srgb, var(--ink) 14%, var(--paper)); font-weight: 700; }
-.pill.bad, .pill.bad:hover { color: var(--orange); }
+.pill.sel, .pill.sel:hover { background: var(--brand); border-color: var(--brand); color: #fff; font-weight: 700; }
+.pill.bad, .pill.bad:hover { color: var(--amber); }
 /* a forklift's colour is its identity: a bead, lit from above */
 .dot {
   width: 22px; height: 22px; border-radius: 50%; border: 1px solid rgba(17, 17, 17, .65); display: grid; place-items: center;
@@ -166,7 +170,7 @@ button.on { background: var(--ink); color: var(--paper); border-color: var(--ink
 .batt { display: flex; align-items: center; gap: 7px; font: 500 11px var(--mono); color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .batt-bar { flex: 1; height: 6px; background: var(--well); border: 1px solid var(--edge); border-radius: 3px; overflow: hidden; }
 .batt-bar i { display: block; height: 100%; background: var(--green); }
-.batt-bar i.low { background: var(--orange); }
+.batt-bar i.low { background: var(--amber); }
 .robot-actions { display: flex; gap: 5px; margin-top: 9px; flex-wrap: wrap; }
 .robot-actions button { font-size: 12px; padding: 2px 8px; }
 
@@ -216,10 +220,10 @@ button.on { background: var(--ink); color: var(--paper); border-color: var(--ink
 .loop li:first-child { border-left: 0; }
 .loop li b { display: block; font: 400 17px/1.1 var(--font); letter-spacing: -.02em; }
 .loop li span { font-size: 12px; color: var(--ink-2); transition: color .5s var(--ease); display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.loop li.lit { background: var(--ink); color: var(--paper); transition: none; }
+.loop li.lit { background: var(--brand); color: #fff; transition: none; }
 .loop li.lit b { font-weight: 700; }
-.loop li.lit span { color: color-mix(in srgb, var(--paper) 78%, transparent); transition: none; }
-.loop li[data-step="replan"].lit { background: var(--orange); color: #fff; }
+.loop li.lit span { color: #fff; transition: none; }
+.loop li[data-step="replan"].lit { background: var(--brand-deep); color: #fff; }
 .loop li[data-step="replan"].lit span { color: #fff; }
 
 /* ------------------------------------------------ side panel */
@@ -241,7 +245,7 @@ button.on { background: var(--ink); color: var(--paper); border-color: var(--ink
 .msg.supervisor { align-self: flex-end; background: var(--ink); color: var(--paper); }
 .msg.supervisor time { color: color-mix(in srgb, var(--paper) 62%, transparent); }
 .msg.fleetmind { align-self: flex-start; background: var(--paper); border: 1px solid var(--line-strong); }
-.msg.fleetmind.alert { border-color: var(--orange); }
+.msg.fleetmind.alert { border-color: var(--amber); }
 .msg.fleetmind.good { border-color: var(--green); }
 .msg.thinking { align-self: flex-start; color: var(--ink-2); font-size: 13px; padding: 2px 4px; }
 .chips { display: flex; flex-direction: column; gap: 4px; margin: 8px 0 7px; }
@@ -252,7 +256,7 @@ button.on { background: var(--ink); color: var(--paper); border-color: var(--ink
 .chatform input { flex: 1; min-width: 0; border: 1px solid var(--edge); border-radius: var(--r-ctl); padding: 7.5px 9px; background: var(--well); transition: background-color .12s var(--ease), border-color .12s var(--ease); }
 .chatform input::placeholder { color: var(--ink-2); }
 .chatform input:focus { background: var(--paper); border-color: var(--ink); }
-#micBtn.on { background: var(--orange); color: #fff; border-color: var(--orange); }
+#micBtn.on { background: var(--brand); color: #fff; border-color: var(--brand); }
 
 .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding-bottom: 10px; border-bottom: 1px solid var(--ink); }
 .kpi b { display: block; font: 400 26px/1 var(--font); font-variant-numeric: tabular-nums; letter-spacing: -.04em; }
@@ -273,14 +277,14 @@ button.on { background: var(--ink); color: var(--paper); border-color: var(--ink
 .who::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--h); flex: none; }
 .who.command { --h: #4e8fe0; }
 .who.planner { --h: #d9a000; }
-.who.monitor { --h: var(--orange); }
+.who.monitor { --h: var(--amber); }
 .who.orchestrator { --h: var(--ink); }
 .who.reporter { --h: var(--green); }
 .act-title { font-weight: 700; }
 .act-detail { color: var(--ink-2); display: block; overflow-wrap: anywhere; }
 .act-detail code { font: 11px/1.4 var(--mono); }
 .act.routine { opacity: .62; }
-.act.alert .act-title { color: var(--orange); }
+.act.alert .act-title { color: var(--amber); }
 .act.runstart { border-top: 1px solid var(--ink); }
 .busrow { border-top: 1px solid var(--line); padding: 5px 0; font-size: 12.5px; cursor: pointer; }
 .busrow:first-child { border-top: 0; }

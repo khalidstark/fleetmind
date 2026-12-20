@@ -16,13 +16,14 @@
   --deep:#fff;--on-deep:#000;--on-deep2:#262626;--foot:#000;--on-foot:#fff;--on-foot2:#e8e8e8;--grid:rgba(17,17,17,.075);
   --font:"Helvetica Neue",Helvetica,Arial,"Liberation Sans",sans-serif;--mono:"Geist Mono",ui-monospace,Menlo,Consolas,monospace;--display:var(--font);
   --ease:cubic-bezier(.22,1,.36,1);--r-card:20px;--r-media:16px;--r-ctl:9px}
-@media (prefers-color-scheme:dark){body{background:#1b2740 url(site/pixel-dark.png) 0 0/576px 576px}:root{--paper:#0c0c0d;--paper2:#0c0c0d;--card:#0c0c0d;--ink:#f3f3f3;--ink2:#d2d2d2;--line:rgba(255,255,255,.3);--green:#5cc58a;--brand:#f3f3f3;--warn:#ff7b72;--yellow:#f3f3f3;
+@media (prefers-color-scheme:dark){body{background-image:url(site/trails-dark.svg)}:root{--paper:#0c0c0d;--paper2:#0c0c0d;--card:#0c0c0d;--ink:#f3f3f3;--ink2:#d2d2d2;--line:rgba(255,255,255,.3);--green:#5cc58a;--brand:#f3f3f3;--warn:#ff7b72;--yellow:#f3f3f3;
   --deep:#0c0c0d;--on-deep:#f3f3f3;--on-deep2:#d2d2d2;--foot:#000;--grid:rgba(255,255,255,.07);color-scheme:dark}}
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
-body{margin:0;background:#a6b8d4 url(site/pixel-light.png) 0 0/576px 576px;image-rendering:pixelated;color:var(--ink);font:15px/1.6 var(--font);-webkit-font-smoothing:antialiased}
+/* forklift trails: driven routes (solid), planned routes (dotted), pickup (ring), drop (square) */
+body{margin:0;background:var(--paper) url(site/trails-light.svg) top center/1600px 1400px repeat;color:var(--ink);font:15px/1.6 var(--font);-webkit-font-smoothing:antialiased}
 a{color:inherit}
-img,video{max-width:100%;display:block;image-rendering:auto}
+img,video{max-width:100%;display:block}
 .wrap{max-width:1160px;margin:0 auto;padding-left:max(24px,env(safe-area-inset-left,0px));padding-right:max(24px,env(safe-area-inset-right,0px))}
 section{padding-block:84px;border-top:1px solid var(--line)}
 nav{position:sticky;top:0;z-index:5;background:var(--paper);color:var(--ink);border-bottom:1px solid var(--ink)}
@@ -41,14 +42,14 @@ h3{font-size:21px;letter-spacing:-.02em}
 .hero{padding-block:72px 84px;border-top:0;background:none}
 .hero .wrap{max-width:1480px}
 /* the heading stays one h1 for readers; it is laid out as two pieces: the opening sentence across the top, then the preview on the left and the stretched answer on the right */
-.hero h1{display:grid;grid-template-columns:subgrid;grid-template-rows:subgrid;grid-column:1/-1;grid-row:1/2;margin:0 0 40px;max-width:none}
+.hero h1{grid-column:1/-1;grid-row:1;margin:0 0 44px;max-width:none;font-size:clamp(40px,6vw,96px);line-height:.98;letter-spacing:-.05em;text-wrap:pretty}
 .hero-grid{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);column-gap:56px;row-gap:0;align-items:start;grid-template-rows:auto auto auto auto 1fr}
-.hero .l1{grid-column:1;grid-row:1;display:block;font-size:clamp(40px,5.3vw,84px);line-height:.96;letter-spacing:-.05em;margin:-.06em 0 0}
+.hero .l1{display:inline}
 .hero figure{grid-column:1;grid-row:2/6;margin:0}
-.hero h1 em{grid-column:2;grid-row:1;display:block;align-self:start;font-size:clamp(40px,5.3vw,84px);line-height:.96;letter-spacing:-.05em;margin:-.06em 0 0;white-space:nowrap}
+.hero h1 em{display:inline}
 .hero .btns{grid-column:2;grid-row:2;margin-top:0}
 .hero .lede{grid-column:2;grid-row:3;margin-top:30px}
-@media (max-width:900px){.hero-grid{grid-template-columns:1fr}.hero h1{display:block}.hero .l1,.hero figure,.hero h1 em,.hero .btns,.hero .lede{grid-column:1;grid-row:auto}.hero figure{order:5;margin-top:36px}.hero h1 em{margin-top:0}}
+@media (max-width:900px){.hero-grid{grid-template-columns:1fr}.hero h1,.hero figure,.hero .btns,.hero .lede{grid-column:1;grid-row:auto}.hero figure{order:5;margin-top:36px}}
 .btns{display:flex;gap:10px;flex-wrap:wrap;margin-top:30px}
 .btn{display:inline-flex;align-items:center;gap:8px;padding:12px 20px;border-radius:var(--r-ctl);font-weight:500;text-decoration:none;font-size:14px;border:1px solid var(--ink);transition:background-color .12s var(--ease),color .12s var(--ease)}
 .btn.primary{background:var(--brand);border-color:var(--brand);color:var(--paper)}
@@ -113,8 +114,8 @@ footer p:last-child{color:var(--on-foot2);max-width:96ch}
 /* motion: one staggered entrance on the cover (capped at the 4th child), then content rises into place as it scrolls in */
 @keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
 @keyframes rule{from{transform:scaleX(0)}to{transform:scaleX(1)}}
-.hero .l1,.hero h1 em,.hero figure,.hero .btns,.hero .lede{animation:rise .6s var(--ease) both}
-.hero h1 em{animation-delay:.07s}.hero figure{animation-delay:.1s}.hero .btns{animation-delay:.14s}.hero .lede{animation-delay:.18s}
+.hero h1,.hero figure,.hero .btns,.hero .lede{animation:rise .6s var(--ease) both}
+.hero figure{animation-delay:.1s}.hero .btns{animation-delay:.14s}.hero .lede{animation-delay:.18s}
 .stats div{animation:rise .6s var(--ease) both}
 .stats div:nth-child(2){animation-delay:.06s}.stats div:nth-child(3){animation-delay:.12s}.stats div:nth-child(4){animation-delay:.18s}
 @supports (animation-timeline:view()){
@@ -136,7 +137,7 @@ footer p:last-child{color:var(--on-foot2);max-width:96ch}
 
 <header class="deep hero" id="top"><div class="wrap">
   <div class="hero-grid">
-    <h1><span class="l1">You say what <br>to load.</span> <em>The forklifts <br>do it!</em></h1>
+    <h1><span class="l1">You say what to load.</span> <em>The forklifts do it!</em></h1>
     <figure><img class="shot" src="site/3d.jpg" width="2400" height="1425" alt="The FleetMind control room: a 3D warehouse with forklifts, truck loading cards and the chat with the supervisor"><figcaption class="cap">The control room running a real warehouse layout. Orders are typed in the chat on the right.</figcaption></figure>
     <div class="btns"><a class="btn primary" href="#demo">Watch the demo</a><a class="btn ghost" href="https://github.com/khalidstark/fleetmind">Code on GitHub</a></div>
     <p class="lede">FleetMind is software that runs a warehouse's forklifts. A supervisor types or says what has to go on which truck; FleetMind decides which forklift moves which pallet, drives them without collisions, and re-plans by itself when something goes wrong.</p>

@@ -44,7 +44,7 @@ h1 em,h2 em{font-style:normal;color:inherit;font-weight:700;letter-spacing:-.045
 h2{font-size:clamp(32px,4.4vw,54px);margin:0;max-width:none;padding:0 0 22px;border-bottom:1px solid var(--ink);padding-right:max(0px,calc(100% - 22ch))}
 h3{font-size:21px;letter-spacing:-.02em}
 .lede{font-size:clamp(16px,1.6vw,19px);line-height:1.5;color:var(--ink2);max-width:58ch;margin:0}
-.hero{padding-block:72px 84px;border-top:0;background:none}
+.hero{padding-block:36px 84px;border-top:0;background:none}
 .hero .wrap{max-width:1480px}
 /* the heading stays one h1 for readers; it is laid out as two pieces: the opening sentence across the top, then the preview on the left and the stretched answer on the right */
 .hero h1{grid-column:1/-1;grid-row:1;margin:0 0 44px;max-width:none;font-size:clamp(40px,6vw,96px);line-height:.98;letter-spacing:-.05em;text-wrap:pretty}
@@ -52,9 +52,10 @@ h3{font-size:21px;letter-spacing:-.02em}
 .hero .l1{display:inline}
 .hero figure{grid-column:1;grid-row:2/6;margin:0}
 .hero h1 em{display:inline}
-.hero .btns{grid-column:2;grid-row:2;margin-top:0}
-.hero .lede{grid-column:2;grid-row:3;margin-top:30px}
-@media (max-width:900px){.hero-grid{grid-template-columns:1fr}.hero h1,.hero figure,.hero .btns,.hero .lede{grid-column:1;grid-row:auto}.hero figure{order:5;margin-top:36px}}
+.hero .btns{grid-column:2;grid-row:5;align-self:end;margin-top:24px}
+/* the description sits in an ink window: white on black, 19:1 (white straight on the yellow would be 1.6:1) */
+.hero .lede{grid-column:2;grid-row:2;margin:0;background:#0b0b0b;color:#fff;padding:22px 24px 24px;border-radius:var(--r-card)}
+@media (max-width:900px){.hero-grid{grid-template-columns:1fr}.hero h1,.hero figure,.hero .btns,.hero .lede{grid-column:1;grid-row:auto}.hero figure{order:5;margin-top:36px}.hero .btns{order:4;margin-top:20px}}
 .btns{display:flex;gap:10px;flex-wrap:wrap;margin-top:30px}
 .btn{display:inline-flex;align-items:center;gap:8px;padding:12px 20px;border-radius:var(--r-ctl);font-weight:500;text-decoration:none;font-size:14px;border:1px solid var(--ink);transition:background-color .12s var(--ease),color .12s var(--ease)}
 .btn.primary{background:var(--brand);border-color:var(--brand);color:var(--paper)}
@@ -115,12 +116,12 @@ footer p{margin:0 0 6px}
 footer .wrap p:first-child{font-family:var(--mono);font-weight:700;font-size:13px}
 footer a{color:var(--on-foot)}
 footer p:last-child{color:var(--on-foot2);max-width:96ch}
-@supports (corner-shape:squircle){.card,.shot,video,.loop,.btn{corner-shape:squircle}}
+@supports (corner-shape:squircle){.card,.shot,video,.loop,.btn,.hero .lede{corner-shape:squircle}}
 /* motion: one staggered entrance on the cover (capped at the 4th child), then content rises into place as it scrolls in */
 @keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
 @keyframes rule{from{transform:scaleX(0)}to{transform:scaleX(1)}}
 .hero h1,.hero figure,.hero .btns,.hero .lede{animation:rise .6s var(--ease) both}
-.hero figure{animation-delay:.1s}.hero .btns{animation-delay:.14s}.hero .lede{animation-delay:.18s}
+.hero figure{animation-delay:.1s}.hero .lede{animation-delay:.14s}.hero .btns{animation-delay:.18s}
 .stats div{animation:rise .6s var(--ease) both}
 .stats div:nth-child(2){animation-delay:.06s}.stats div:nth-child(3){animation-delay:.12s}.stats div:nth-child(4){animation-delay:.18s}
 @supports (animation-timeline:view()){
@@ -149,7 +150,7 @@ footer p:last-child{color:var(--on-foot2);max-width:96ch}
 <header class="deep hero" id="top"><div class="wrap">
   <div class="hero-grid">
     <h1><span class="l1">You say what to load.</span> <em>The forklifts do it!</em></h1>
-    <figure><img class="shot" src="site/3d.jpg" width="2400" height="1425" alt="The FleetMind control room: a 3D warehouse with forklifts, truck loading cards and the chat with the supervisor"><figcaption class="cap">The control room running a real warehouse layout. Orders are typed in the chat on the right.</figcaption></figure>
+    <figure><img class="shot" src="site/3d.jpg" width="2400" height="1425" alt="The FleetMind control room: a 3D warehouse with forklifts, truck loading cards and the chat with the supervisor"></figure>
     <div class="btns"><a class="btn primary" href="#demo">Watch the demo</a><a class="btn ghost" href="https://github.com/khalidstark/fleetmind">Code on GitHub</a></div>
     <p class="lede">FleetMind is software that runs a warehouse's forklifts. A supervisor types or says what has to go on which truck; FleetMind decides which forklift moves which pallet, drives them without collisions, and re-plans by itself when something goes wrong.</p>
   </div>

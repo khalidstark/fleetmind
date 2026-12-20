@@ -12,12 +12,12 @@
 /* FleetMind: a drawing-office sheet. White paper with a faint square grid on the cover, black ink, plain grotesk at regular weight,
    thin black rules under headings, a bold lowercase monospace wordmark, one solid black footer band.
    No gradients, no shadows, no accent colour, no icons in boxes. Cards and media are squircles. */
-:root{--paper:#fff;--paper2:#fff;--card:#fff;--ink:#111;--ink2:#555;--line:rgba(17,17,17,.14);--brand:#111;--warn:#d4261c;--green:#1a7f45;--yellow:#111;
-  --deep:#fff;--on-deep:#111;--on-deep2:#555;--foot:#111;--on-foot:#fff;--on-foot2:#bdbdbd;--grid:rgba(17,17,17,.075);
+:root{--paper:#fff;--paper2:#fff;--card:#fff;--ink:#000;--ink2:#333;--line:rgba(0,0,0,.26);--brand:#000;--warn:#b81d14;--green:#14683a;--yellow:#111;
+  --deep:#fff;--on-deep:#000;--on-deep2:#333;--foot:#000;--on-foot:#fff;--on-foot2:#e8e8e8;--grid:rgba(17,17,17,.075);
   --font:"Helvetica Neue",Helvetica,Arial,"Liberation Sans",sans-serif;--mono:"Geist Mono",ui-monospace,Menlo,Consolas,monospace;--display:var(--font);
   --ease:cubic-bezier(.22,1,.36,1);--r-card:20px;--r-media:16px;--r-ctl:9px}
-@media (prefers-color-scheme:dark){:root{--paper:#0c0c0d;--paper2:#0c0c0d;--card:#0c0c0d;--ink:#f3f3f3;--ink2:#a8a8a8;--line:rgba(255,255,255,.16);--green:#5cc58a;--brand:#f3f3f3;--warn:#ff5a4f;--yellow:#f3f3f3;
-  --deep:#0c0c0d;--on-deep:#f3f3f3;--on-deep2:#a8a8a8;--foot:#000;--grid:rgba(255,255,255,.07);color-scheme:dark}}
+@media (prefers-color-scheme:dark){:root{--paper:#0c0c0d;--paper2:#0c0c0d;--card:#0c0c0d;--ink:#f3f3f3;--ink2:#d2d2d2;--line:rgba(255,255,255,.3);--green:#5cc58a;--brand:#f3f3f3;--warn:#ff7b72;--yellow:#f3f3f3;
+  --deep:#0c0c0d;--on-deep:#f3f3f3;--on-deep2:#d2d2d2;--foot:#000;--grid:rgba(255,255,255,.07);color-scheme:dark}}
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
 body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.6 var(--font);-webkit-font-smoothing:antialiased}

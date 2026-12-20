@@ -1,5 +1,5 @@
 /* FleetMind control room.
-   A drawing-office sheet: white paper with a faint square grid, black ink, plain grotesk type at regular weight,
+   A drawing-office sheet: white paper, black ink, plain grotesk type at regular weight,
    thin black rules under headings, a bold lowercase monospace wordmark. No gradients, no shadows, no accent colour.
    Colour appears only where it means something: a state (late, done, low battery) or a forklift's own identity.
    Windows, panels and cards are squircles (continuous-curvature corners). */
@@ -7,16 +7,16 @@
   --paper: #fff;
   --paper-2: #f4f4f3;
   --well: color-mix(in srgb, var(--ink) 4%, var(--paper));
-  --ink: #111;
-  --ink-2: #5b5b5b;
-  --line: color-mix(in srgb, var(--ink) 13%, transparent);
-  --line-strong: color-mix(in srgb, var(--ink) 26%, transparent);
-  --edge: color-mix(in srgb, var(--ink) 52%, var(--paper));
+  --ink: #000;
+  --ink-2: #333;
+  --line: color-mix(in srgb, var(--ink) 24%, transparent);
+  --line-strong: color-mix(in srgb, var(--ink) 48%, transparent);
+  --edge: color-mix(in srgb, var(--ink) 72%, var(--paper));
   --rack: #24508f;
   /* ink is the brand; red is a warning, as users expect */
   --brand: var(--ink);
-  --warn: #d4261c;
-  --green: #1a7f45;
+  --warn: #b81d14;
+  --green: #14683a;
   --wood: #c9a26b;
   --font: "Helvetica Neue", Helvetica, Arial, "Liberation Sans", sans-serif;
   --mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
@@ -75,7 +75,7 @@ button.on { background: var(--ink); color: var(--paper); border-color: var(--ink
 #pauseBtn { min-width: 76px; }
 .status { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--ink-2); white-space: nowrap; }
 .status i { width: 8px; height: 8px; border-radius: 50%; background: var(--green); flex: none; }
-.status.warn i { background: #c98a00; }
+.status.warn i { background: #9a6700; }
 .status.bad i { background: var(--warn); }
 
 /* ------------------------------------------------ menus */
@@ -113,10 +113,9 @@ button.on { background: var(--ink); color: var(--paper); border-color: var(--ink
 
 /* ------------------------------------------------ trucks (over the map, top left) */
 .trucks { position: absolute; left: 10px; top: 10px; width: 236px; display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
-.truck { --state: var(--brand); position: relative; overflow: hidden; background: var(--paper); border: 1px solid var(--ink); border-radius: var(--r-card); padding: 7px 11px 8px; }
-.truck::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 4px; background: var(--state); }
-.truck.done { --state: var(--green); border-color: var(--green); }
-.truck.warn { --state: var(--warn); border-color: var(--warn); }
+.truck { background: var(--paper); border: 1px solid var(--ink); border-radius: var(--r-card); padding: 7px 11px 8px; }
+.truck.done { border-color: var(--green); }
+.truck.warn { border-color: var(--warn); }
 .truck-head { display: flex; align-items: baseline; gap: 7px; }
 .truck-name { font: 700 18px/1.05 var(--font); letter-spacing: -.02em; }
 .truck-count { margin-left: auto; font: 400 18px/1.05 var(--font); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
@@ -281,7 +280,7 @@ button.on { background: var(--ink); color: var(--paper); border-color: var(--ink
 .act-title { font-weight: 700; }
 .act-detail { color: var(--ink-2); display: block; overflow-wrap: anywhere; }
 .act-detail code { font: 11px/1.4 var(--mono); }
-.act.routine { opacity: .62; }
+.act.routine { opacity: .82; }
 .act.alert .act-title { color: var(--warn); }
 .act.runstart { border-top: 1px solid var(--ink); }
 .busrow { border-top: 1px solid var(--line); padding: 5px 0; font-size: 12.5px; cursor: pointer; }

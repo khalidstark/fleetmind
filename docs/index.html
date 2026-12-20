@@ -32,7 +32,6 @@ nav .wrap{display:flex;align-items:center;gap:22px;height:56px}
 nav .links{margin-left:auto;display:flex;gap:22px;font-size:14px;color:var(--ink2)}
 nav .links a{text-decoration:none}nav .links a:hover{color:var(--ink);text-decoration:underline;text-underline-offset:4px}
 @media (max-width:760px){nav .links{display:none}}
-.eyebrow{display:none}
 h1,h2,h3{font-family:var(--font);font-weight:400;line-height:1.04;margin:0;letter-spacing:-.035em;text-wrap:balance}
 h1{font-size:clamp(44px,6.6vw,88px);margin:0 0 22px;max-width:12ch;letter-spacing:-.04em}
 h1 em,h2 em{font-style:normal;color:inherit;font-weight:700;letter-spacing:-.045em}
@@ -132,7 +131,6 @@ footer p:last-child{color:var(--on-foot2);max-width:96ch}
 <header class="deep hero" id="top"><div class="wrap">
   <div class="hero-grid">
     <div>
-      <div class="eyebrow">AI for warehouses</div>
       <h1>You say what to load. <em>The forklifts do it.</em></h1>
       <p class="lede">FleetMind is software that runs a warehouse's forklifts. A supervisor types or says what has to go on which truck; FleetMind decides which forklift moves which pallet, drives them without collisions, and re-plans by itself when something goes wrong.</p>
       <div class="btns"><a class="btn primary" href="#demo">Watch the demo</a><a class="btn ghost" href="https://github.com/khalidstark/fleetmind">Code on GitHub</a></div>
@@ -148,7 +146,6 @@ footer p:last-child{color:var(--on-foot2);max-width:96ch}
 </div></header>
 
 <section class="alt" id="idea"><div class="wrap">
-  <div class="eyebrow">FleetMind in 30 seconds</div>
   <h2>One sentence in. <em>A whole fleet working.</em></h2>
   <div class="grid3">
     <div class="card"><div class="step"><i>1</i><h3>You say it</h3></div><p>The supervisor types or speaks, like to a colleague:</p><p style="color:var(--ink);font-weight:600">"Load 300 pallets from shelf I onto Truck 2. It leaves at 16:00."</p></div>
@@ -162,7 +159,6 @@ footer p:last-child{color:var(--on-foot2);max-width:96ch}
 </div></section>
 
 <section id="problem"><div class="wrap">
-  <div class="eyebrow">The problem</div>
   <h2>A warehouse plans its day in the morning. <em>Then the day happens.</em></h2>
   <div class="grid3">
     <div class="card"><h3>Every surprise stops the floor</h3><p>A truck arrives late, an aisle gets blocked, a forklift breaks down. Each time a person stops the fleet, re-plans and starts it again, and the robots wait.</p></div>
@@ -176,7 +172,6 @@ footer p:last-child{color:var(--on-foot2);max-width:96ch}
 </div></section>
 
 <section class="alt" id="how"><div class="wrap">
-  <div class="eyebrow">How it works</div>
   <h2>It replaces the waiting, <em>not the maths.</em></h2>
   <p class="lede">Five agents run one loop. The supervisor just talks to it, by typing or speaking.</p>
   <div class="loop">
@@ -205,7 +200,6 @@ footer p:last-child{color:var(--on-foot2);max-width:96ch}
 </div></section>
 
 <section id="results"><div class="wrap">
-  <div class="eyebrow">Results</div>
   <h2>300-pallet orders, <em>planned in a tenth of a second.</em></h2>
   <div class="grid2" style="align-items:start">
     <div class="card">
@@ -229,7 +223,6 @@ footer p:last-child{color:var(--on-foot2);max-width:96ch}
 </div></section>
 
 <section class="deep" id="demo"><div class="wrap">
-  <div class="eyebrow">See it run</div>
   <h2 style="color:var(--on-deep)">A real warehouse, <em>in 3D.</em></h2>
   <p class="lede">The Footwear DC uses the rack rows, aisles and pick rates of a real footwear manufacturer's site (150 m × 70 m, 2,292 storage positions) from a published dataset. The forklifts are drawn to the size of a real reach truck.</p>
   <div style="margin-top:34px"><video controls preload="metadata" playsinline poster="site/3d-floor.jpg" src="fleetmind-3d-demo.mp4"></video><p class="cap">The guided demo: two orders, a late truck, a blocked aisle nobody reported, and the fleet re-planning itself.</p></div>
@@ -241,7 +234,6 @@ footer p:last-child{color:var(--on-foot2);max-width:96ch}
 </div></section>
 
 <section class="alt" id="business"><div class="wrap">
-  <div class="eyebrow">Who it is for</div>
   <h2>Same agents, <em>any fleet of moving things.</em></h2>
   <div class="grid2">
     <div class="card"><h3>First customers</h3><p><b style="color:var(--ink)">Cross-docks and 3PL warehouses</b>: late trucks every day, mixed forklift fleets.</p><p><b style="color:var(--ink)">Manufacturers' distribution centres</b>: large orders and fixed truck departures.</p><p><b style="color:var(--ink)">E-commerce fulfilment</b>: urgent orders arriving all day.</p></div>
@@ -259,7 +251,6 @@ footer p:last-child{color:var(--on-foot2);max-width:96ch}
 <section><div class="wrap">
   <div class="grid2" style="margin-top:0">
     <div>
-      <div class="eyebrow">Honest limits</div>
       <h2 style="font-size:clamp(32px,4vw,46px)">What is not <em>proven yet</em></h2>
       <ul class="limits">
         <li><b>Simulation only.</b> FleetMind has not run real forklifts yet.</li>
@@ -268,7 +259,6 @@ footer p:last-child{color:var(--on-foot2);max-width:96ch}
       </ul>
     </div>
     <div>
-      <div class="eyebrow">Next steps</div>
       <h2 style="font-size:clamp(32px,4vw,46px)">From simulation <em>to a real floor</em></h2>
       <ul class="limits">
         <li><b>Calibrate</b> with forklift data sheets and a recorded real forklift dataset.</li>

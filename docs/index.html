@@ -7,93 +7,119 @@
 <meta name="description" content="A team of AI agents that runs warehouse forklifts from plain-language commands and re-plans on its own when the day goes wrong.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@500;600&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@500;700&display=swap" rel="stylesheet">
 <style>
-/* The control room's identity: warehouse paper and concrete, ink, safety yellow, orange for alerts */
-:root{--paper:#f6f5f1;--paper2:#ecebe5;--card:#ffffff;--ink:#1c2430;--ink2:#56606e;--line:#cfccc4;--yellow:#f2b705;--orange:#e4572e;--green:#2e8b57;--deep:#1c2430;--on-deep:#f6f5f1;--on-deep2:#c9cdd3;
-  --font:Geist,"Helvetica Neue",Arial,sans-serif;--mono:"Geist Mono",ui-monospace,Menlo,Consolas,monospace;--display:"Barlow Condensed","Arial Narrow",Geist,sans-serif;--hair:color-mix(in srgb,var(--ink) 14%,transparent);--ease:cubic-bezier(.22,1,.36,1)}
-@media (prefers-color-scheme:dark){:root{--paper:#14191f;--paper2:#1a2028;--card:#202833;--ink:#eef0f2;--ink2:#a9b1bc;--line:#323c48;--green:#5cc58a;--deep:#0e1217;color-scheme:dark}}
+/* FleetMind: a drawing-office sheet. White paper with a faint square grid on the cover, black ink, plain grotesk at regular weight,
+   thin black rules under headings, a bold lowercase monospace wordmark, one solid black footer band.
+   No gradients, no shadows, no accent colour, no icons in boxes. Cards and media are squircles. */
+:root{--paper:#fff;--paper2:#fff;--card:#fff;--ink:#111;--ink2:#555;--line:rgba(17,17,17,.14);--orange:#d9441c;--green:#2e8b57;--yellow:#111;
+  --deep:#fff;--on-deep:#111;--on-deep2:#555;--foot:#111;--on-foot:#fff;--on-foot2:#bdbdbd;--grid:rgba(17,17,17,.075);
+  --font:"Helvetica Neue",Helvetica,Arial,"Liberation Sans",sans-serif;--mono:"Geist Mono",ui-monospace,Menlo,Consolas,monospace;--display:var(--font);
+  --ease:cubic-bezier(.22,1,.36,1);--r-card:20px;--r-media:16px;--r-ctl:9px}
+@media (prefers-color-scheme:dark){:root{--paper:#0c0c0d;--paper2:#0c0c0d;--card:#0c0c0d;--ink:#f3f3f3;--ink2:#a8a8a8;--line:rgba(255,255,255,.16);--green:#5cc58a;--yellow:#f3f3f3;
+  --deep:#0c0c0d;--on-deep:#f3f3f3;--on-deep2:#a8a8a8;--foot:#000;--grid:rgba(255,255,255,.07);color-scheme:dark}}
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
-body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.6 var(--font);-webkit-font-smoothing:antialiased}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.6 var(--font);-webkit-font-smoothing:antialiased}
 a{color:inherit}
 img,video{max-width:100%;display:block}
-.wrap{max-width:1160px;margin:0 auto;padding-left:max(20px,env(safe-area-inset-left,0px));padding-right:max(20px,env(safe-area-inset-right,0px))}
-section{padding-block:88px}
-.alt{background:var(--paper2)}
-.deep{background:var(--deep);color:var(--on-deep)}
-nav{position:sticky;top:0;z-index:5;background:var(--deep);color:var(--on-deep)}
-nav .wrap{display:flex;align-items:center;gap:22px;height:62px}
-.logo{display:flex;align-items:center;gap:10px;font-family:var(--display);font-weight:700;font-size:22px;letter-spacing:.06em;text-transform:uppercase;text-decoration:none}
-.mark{width:32px;height:32px;border-radius:6px;letter-spacing:0;background:var(--yellow);color:#1c2430;display:grid;place-items:center;font-size:16px}
-nav .links{margin-left:auto;display:flex;gap:22px;font-size:15px;color:var(--on-deep2)}
-nav .links a{text-decoration:none}nav .links a:hover{color:var(--yellow)}
+.wrap{max-width:1160px;margin:0 auto;padding-left:max(24px,env(safe-area-inset-left,0px));padding-right:max(24px,env(safe-area-inset-right,0px))}
+section{padding-block:84px;border-top:1px solid var(--line)}
+nav{position:sticky;top:0;z-index:5;background:var(--paper);color:var(--ink);border-bottom:1px solid var(--ink)}
+nav .wrap{display:flex;align-items:center;gap:22px;height:56px}
+.logo{display:flex;align-items:center;gap:10px;font:700 17px/1 var(--mono);letter-spacing:-.01em;text-transform:lowercase;text-decoration:none}
+.mark{display:none}
+nav .links{margin-left:auto;display:flex;gap:22px;font-size:14px;color:var(--ink2)}
+nav .links a{text-decoration:none}nav .links a:hover{color:var(--ink);text-decoration:underline;text-underline-offset:4px}
 @media (max-width:760px){nav .links{display:none}}
-.eyebrow{font-family:var(--mono);font-size:12px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--ink2)}
-.deep .eyebrow{color:var(--yellow)}
-h1,h2,h3{font-family:var(--display);line-height:1.02;margin:0;letter-spacing:-.005em;text-wrap:balance}
-h1{font-size:clamp(48px,8vw,96px);font-weight:700;margin:14px 0 20px;max-width:12ch}
-h1 em{font-style:normal;color:var(--yellow)}
-h2{font-size:clamp(36px,5vw,58px);font-weight:700;margin:10px 0 18px;max-width:22ch}
-h2 em{font-style:normal;color:inherit;text-decoration:underline;text-decoration-color:var(--yellow);text-decoration-thickness:.1em;text-underline-offset:.12em}
-@media (prefers-color-scheme:dark){h2 em{text-decoration:none;color:var(--yellow)}}
-h3{font-size:26px;font-weight:700}
-.lede{font-size:clamp(18px,2vw,22px);color:var(--ink2);max-width:58ch;margin:0}
-.deep .lede{color:var(--on-deep2)}
-.hero{padding-block:72px 84px}
+.eyebrow{display:none}
+h1,h2,h3{font-family:var(--font);font-weight:400;line-height:1.04;margin:0;letter-spacing:-.035em;text-wrap:balance}
+h1{font-size:clamp(44px,6.6vw,88px);margin:0 0 22px;max-width:12ch;letter-spacing:-.04em}
+h1 em,h2 em{font-style:normal;color:inherit;font-weight:700;letter-spacing:-.045em}
+h2{font-size:clamp(32px,4.4vw,54px);margin:0;max-width:none;padding:0 0 22px;border-bottom:1px solid var(--ink);padding-right:max(0px,calc(100% - 22ch))}
+h3{font-size:21px;letter-spacing:-.02em}
+.lede{font-size:clamp(16px,1.6vw,19px);line-height:1.5;color:var(--ink2);max-width:58ch;margin:0}
+.hero{padding-block:72px 84px;border-top:0;background-color:var(--paper);background-image:linear-gradient(to right,var(--grid) 1px,transparent 1px),linear-gradient(to bottom,var(--grid) 1px,transparent 1px);background-size:96px 96px}
 .hero-grid{display:grid;grid-template-columns:1fr 1.15fr;gap:52px;align-items:center}
 @media (max-width:900px){.hero-grid{grid-template-columns:1fr}}
-.btns{display:flex;gap:12px;flex-wrap:wrap;margin-top:30px}
-.btn{display:inline-flex;align-items:center;gap:8px;padding:12px 20px;border-radius:6px;font-weight:600;text-decoration:none;font-size:15px;border:1px solid transparent;transition:background-color .12s var(--ease),color .12s var(--ease),border-color .12s var(--ease)}
-.btn.primary{background:var(--yellow);color:#1c2430;border-color:var(--yellow)}.btn.primary:hover{background:var(--on-deep);border-color:var(--on-deep)}
-.btn.ghost{background:color-mix(in srgb,var(--on-deep) 12%,transparent);color:var(--on-deep)}.btn.ghost:hover{background:var(--on-deep);color:var(--deep)}
-.btn:focus-visible{outline:2px solid var(--yellow);outline-offset:2px}
-.shot{border-radius:10px;border:1px solid var(--line);width:100%;height:auto}
-.deep .shot{border-color:#2c3644}
-.cap{font-size:13px;color:var(--ink2);margin-top:10px}
-.deep .cap{color:var(--on-deep2)}
-.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:#2c3644;border:1px solid #2c3644;border-radius:10px;overflow:hidden;margin-top:56px}
-.stats div{background:var(--deep);padding:22px 24px}
-.stats b{display:block;font-family:var(--display);font-size:clamp(32px,4vw,44px);line-height:1;color:var(--yellow)}
-.stats span{font-size:13px;color:var(--on-deep2)}
+.btns{display:flex;gap:10px;flex-wrap:wrap;margin-top:30px}
+.btn{display:inline-flex;align-items:center;gap:8px;padding:12px 20px;border-radius:var(--r-ctl);font-weight:500;text-decoration:none;font-size:14px;border:1px solid var(--ink);transition:background-color .12s var(--ease),color .12s var(--ease)}
+.btn.primary{background:var(--ink);color:var(--paper)}
+.btn.primary:hover{background:var(--paper);color:var(--ink)}
+.btn.ghost{background:color-mix(in srgb,var(--ink) 8%,var(--paper));color:var(--ink);border-color:transparent}
+.btn.ghost:hover{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.btn:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.shot{border-radius:var(--r-media);border:1px solid var(--ink);width:100%;height:auto}
+.cap{font-size:12.5px;color:var(--ink2);margin-top:10px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:0;margin-top:56px;border-top:1px solid var(--ink)}
+.stats div{padding:18px 24px 4px 0}
+.stats b{display:block;font:400 clamp(32px,4vw,46px)/1 var(--font);letter-spacing:-.04em;color:var(--ink)}
+.stats span{font-size:13px;color:var(--ink2)}
 @media (max-width:760px){.stats{grid-template-columns:1fr 1fr}}
 .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:22px;margin-top:36px}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:22px;margin-top:36px}
 @media (max-width:860px){.grid3,.grid2{grid-template-columns:1fr}}
-.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:26px;min-width:0}
-.card p{margin:10px 0 0;color:var(--ink2);font-size:16px}
-.loop{display:grid;grid-template-columns:repeat(5,1fr);gap:1px;background:#2c3644;border:1px solid #2c3644;margin-top:36px;border-radius:12px;overflow:hidden}
-.loop div{padding:20px 20px 22px;background:#1c2430;color:#fff}
-.loop b{display:block;font-family:var(--display);font-size:28px}
-.loop span{font-size:13px;color:#c9cdd3}
-.loop div:nth-child(5){background:#e4572e}
-@media (max-width:860px){.loop{grid-template-columns:1fr}}
-.say{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:22px}
-.say div{border-top:1px solid var(--ink);padding:12px 0 0;font-size:15px;color:var(--ink2)}
-.say b{color:var(--ink);display:block;font-weight:600}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r-card);padding:26px;min-width:0}
+.card p{margin:10px 0 0;color:var(--ink2);font-size:14.5px}
+.loop{display:grid;grid-template-columns:repeat(5,1fr);gap:0;border:1px solid var(--ink);margin-top:36px;border-radius:var(--r-card);overflow:hidden}
+.loop div{padding:20px 20px 22px;background:var(--paper);color:var(--ink);border-left:1px solid var(--line)}
+.loop div:first-child{border-left:0}
+.loop b{display:block;font:400 26px/1.1 var(--font);letter-spacing:-.03em}
+.loop span{font-size:13px;color:var(--ink2)}
+.loop div:nth-child(5){background:var(--ink);color:var(--paper)}.loop div:nth-child(5) span{color:color-mix(in srgb,var(--paper) 75%,transparent)}
+@media (max-width:860px){.loop{grid-template-columns:1fr}.loop div{border-left:0;border-top:1px solid var(--line)}.loop div:first-child{border-top:0}}
+.say{display:grid;grid-template-columns:repeat(3,1fr);gap:22px;margin-top:22px}
+.say div{border-top:1px solid var(--ink);padding:12px 0 0;font-size:14px;color:var(--ink2)}
+.say b{color:var(--ink);display:block;font-weight:700}
 @media (max-width:860px){.say{grid-template-columns:1fr}}
 .split{display:grid;grid-template-columns:1.25fr .75fr;gap:44px;align-items:start;margin-top:36px}
 @media (max-width:860px){.split{grid-template-columns:1fr}}
-.steps{display:grid;gap:22px}
-.step{display:flex;gap:16px}
-.card .step{align-items:center}.step i{flex:none;width:38px;height:38px;border-radius:6px;background:var(--yellow);color:#1c2430;font-style:normal;font-family:var(--display);font-weight:700;font-size:20px;display:grid;place-items:center}
-.step p{margin:4px 0 0;color:var(--ink2);font-size:16px}
+.steps{display:grid;gap:0}
+.step{display:flex;gap:16px;padding:16px 0;border-top:1px solid var(--line)}
+.steps .step:first-child{border-top:1px solid var(--ink)}
+.card .step{align-items:baseline;padding:0;border:0}
+/* numbered rows: a plain mono number, never a tile */
+.step i{flex:none;min-width:2.2ch;font:500 12px/1.9 var(--mono);font-style:normal;letter-spacing:.04em;color:var(--ink2)}
+.step i::before{content:"0"}
+.step p{margin:4px 0 0;color:var(--ink2);font-size:14.5px}
 .panel{max-height:620px;object-fit:cover;object-position:top}
-.bars{display:grid;grid-template-columns:200px 1fr 70px;gap:14px 16px;align-items:center;margin-top:20px;font-size:16px}
-.bars i{display:block;height:26px;border-radius:4px}
+.bars{display:grid;grid-template-columns:200px 1fr 70px;gap:14px 16px;align-items:center;margin-top:20px;font-size:14.5px}
+.bars i{display:block;height:22px;border-radius:5px}
 .bars b{font-variant-numeric:tabular-nums}
-@media (max-width:560px){.bars{grid-template-columns:120px 1fr 62px;font-size:15px}}
+@media (max-width:560px){.bars{grid-template-columns:120px 1fr 62px;font-size:13.5px}}
 .scroll{overflow-x:auto;margin-top:30px}
-table{border-collapse:collapse;width:100%;min-width:640px;font-size:15px}
-th{text-align:left;font-family:var(--mono);font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink2);font-weight:600;padding:0 16px 10px 0;border-bottom:1px solid var(--ink)}
+table{border-collapse:collapse;width:100%;min-width:640px;font-size:14px}
+th{text-align:left;font:700 11px/1.4 var(--mono);letter-spacing:.16em;text-transform:uppercase;color:var(--ink);padding:0 16px 10px 0;border-bottom:1px solid var(--ink)}
 td{padding:14px 16px 14px 0;border-bottom:1px solid var(--line);vertical-align:top}
 td.m{color:var(--ink2)}
-video{width:100%;border-radius:10px;border:1px solid var(--line);background:#000}
+video{width:100%;border-radius:var(--r-media);border:1px solid var(--ink);background:#000}
 ul.limits{padding-left:20px;margin:16px 0 0;color:var(--ink2)}
 ul.limits li{margin-bottom:10px}ul.limits b{color:var(--ink)}
-footer{padding-block:36px;font-size:13px;color:var(--ink2);border-top:1px solid var(--line)}
+code{font-family:var(--mono);font-size:.88em}
+/* the one solid black band */
+footer{background:var(--foot);color:var(--on-foot);padding-block:40px;font-size:13px;border-top:0}
 footer p{margin:0 0 6px}
-@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.btn{transition-duration:.01ms}}
+footer .wrap p:first-child{font-family:var(--mono);font-weight:700;font-size:13px}
+footer a{color:var(--on-foot)}
+footer p:last-child{color:var(--on-foot2);max-width:96ch}
+@supports (corner-shape:squircle){.card,.shot,video,.loop,.btn{corner-shape:squircle}}
+/* motion: one staggered entrance on the cover (capped at the 4th child), then content rises into place as it scrolls in */
+@keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@keyframes rule{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+.hero-grid>*{animation:rise .6s var(--ease) both}
+.hero-grid>*:nth-child(2){animation-delay:.08s}
+.hero h1,.hero .lede,.hero .btns{animation:rise .6s var(--ease) both}
+.hero .lede{animation-delay:.07s}.hero .btns{animation-delay:.14s}
+.stats div{animation:rise .6s var(--ease) both}
+.stats div:nth-child(2){animation-delay:.06s}.stats div:nth-child(3){animation-delay:.12s}.stats div:nth-child(4){animation-delay:.18s}
+@supports (animation-timeline:view()){
+  .card,.step,.say div,.loop div,.bars,.shot,section video,table{animation:rise linear both;animation-timeline:view();animation-range:entry 0% entry 35%}
+  .hero .shot{animation:none}
+  h2{position:relative;border-bottom:0}
+  h2::after{content:"";position:absolute;left:0;right:0;bottom:0;height:1px;background:var(--ink);transform-origin:left;animation:rule linear both;animation-timeline:view();animation-range:entry 20% entry 80%}
+}
+.btn:active{transform:translateY(1px)}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.btn{transition-duration:.01ms}*{animation-duration:.01ms!important;animation-delay:0s!important;animation-timeline:auto!important}}
 </style>
 </head>
 <body>
@@ -186,9 +212,9 @@ footer p{margin:0 0 6px}
       <h3>Extra cost over the best plan found</h3>
       <p>300-pallet orders built from the real site's picking data, six forklifts, same time limit.</p>
       <div class="bars">
-        <span>Greedy</span><i style="width:100%;background:#b9b5ab"></i><b>+10.3%</b>
-        <span>60 pallets at a time</span><i style="width:52%;background:var(--orange)"></i><b>+5.4%</b>
-        <span><b>FleetMind</b></span><i style="width:2%;min-width:8px;background:var(--green)"></i><b style="color:var(--green)">+0.1%</b>
+        <span>Greedy</span><i style="width:100%;background:#d4d4d4"></i><b>+10.3%</b>
+        <span>60 pallets at a time</span><i style="width:52%;background:#8c8c8c"></i><b>+5.4%</b>
+        <span><b>FleetMind</b></span><i style="width:2%;min-width:8px;background:var(--ink)"></i><b>+0.1%</b>
       </div>
       <p style="font-size:15px;margin-top:18px">At 60 pallets with 90 ms, Google OR-Tools alone was 62% worse; FleetMind's solver matched the best plan.</p>
     </div>
@@ -204,7 +230,7 @@ footer p{margin:0 0 6px}
 
 <section class="deep" id="demo"><div class="wrap">
   <div class="eyebrow">See it run</div>
-  <h2 style="color:var(--on-deep)">A real warehouse, <span style="color:var(--yellow)">in 3D.</span></h2>
+  <h2 style="color:var(--on-deep)">A real warehouse, <em>in 3D.</em></h2>
   <p class="lede">The Footwear DC uses the rack rows, aisles and pick rates of a real footwear manufacturer's site (150 m × 70 m, 2,292 storage positions) from a published dataset. The forklifts are drawn to the size of a real reach truck.</p>
   <div style="margin-top:34px"><video controls preload="metadata" playsinline poster="site/3d-floor.jpg" src="fleetmind-3d-demo.mp4"></video><p class="cap">The guided demo: two orders, a late truck, a blocked aisle nobody reported, and the fleet re-planning itself.</p></div>
   <div class="grid3" style="margin-top:34px">
@@ -234,7 +260,7 @@ footer p{margin:0 0 6px}
   <div class="grid2" style="margin-top:0">
     <div>
       <div class="eyebrow">Honest limits</div>
-      <h2 style="font-size:clamp(32px,4vw,46px)">What is not proven yet</h2>
+      <h2 style="font-size:clamp(32px,4vw,46px)">What is not <em>proven yet</em></h2>
       <ul class="limits">
         <li><b>Simulation only.</b> FleetMind has not run real forklifts yet.</li>
         <li><b>Speeds and handling times</b> are not yet calibrated to real trucks (about 5 km/h and 8 s per pallet today).</li>
@@ -243,7 +269,7 @@ footer p{margin:0 0 6px}
     </div>
     <div>
       <div class="eyebrow">Next steps</div>
-      <h2 style="font-size:clamp(32px,4vw,46px)">From simulation to a real floor</h2>
+      <h2 style="font-size:clamp(32px,4vw,46px)">From simulation <em>to a real floor</em></h2>
       <ul class="limits">
         <li><b>Calibrate</b> with forklift data sheets and a recorded real forklift dataset.</li>
         <li><b>Pilot</b> in one warehouse with a handful of VDA 5050 vehicles, beside the current process.</li>
@@ -254,7 +280,7 @@ footer p{margin:0 0 6px}
 </div></section>
 
 <footer><div class="wrap">
-  <p><b>FleetMind</b> · <a href="https://github.com/khalidstark/fleetmind">github.com/khalidstark/fleetmind</a></p>
+  <p><b>FleetMind</b> — <a href="https://github.com/khalidstark/fleetmind">github.com/khalidstark/fleetmind</a></p>
   <p>Sources: IFR press release for World Robotics 2026 Service Robots (30 Sep 2026); IFR, "VDA 5050 explained". Real site: Order Picking Dataset from a Warehouse of a Footwear Manufacturing Company, Mendeley Data (CC BY 4.0). Research papers used are listed in <a href="https://github.com/khalidstark/fleetmind/blob/main/docs/papers.md">docs/papers.md</a>.</p>
 </div></footer>
 

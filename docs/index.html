@@ -26,7 +26,7 @@ img,video{max-width:100%;display:block}
 .wrap{max-width:1160px;margin:0 auto;padding-left:max(24px,env(safe-area-inset-left,0px));padding-right:max(24px,env(safe-area-inset-right,0px))}
 section{padding-block:84px;border-top:1px solid var(--line)}
 nav{position:sticky;top:0;z-index:5;background:var(--paper);color:var(--ink);border-bottom:1px solid var(--ink)}
-nav .wrap{display:flex;align-items:center;gap:22px;height:56px}
+nav .wrap{display:flex;align-items:center;gap:22px;height:56px;max-width:none}
 .logo{display:flex;align-items:center;gap:10px;font:700 17px/1 var(--mono);letter-spacing:-.01em;text-transform:lowercase;text-decoration:none}
 .mark{display:none}
 nav .links{margin-left:auto;display:flex;gap:22px;font-size:14px;color:var(--ink2)}
@@ -39,8 +39,16 @@ h2{font-size:clamp(32px,4.4vw,54px);margin:0;max-width:none;padding:0 0 22px;bor
 h3{font-size:21px;letter-spacing:-.02em}
 .lede{font-size:clamp(16px,1.6vw,19px);line-height:1.5;color:var(--ink2);max-width:58ch;margin:0}
 .hero{padding-block:72px 84px;border-top:0;background-color:var(--paper)}
-.hero-grid{display:grid;grid-template-columns:1fr 1.15fr;gap:52px;align-items:center}
-@media (max-width:900px){.hero-grid{grid-template-columns:1fr}}
+.hero .wrap{max-width:1480px}
+/* the heading stays one h1 for readers; it is laid out as two pieces: the opening sentence across the top, then the preview on the left and the stretched answer on the right */
+.hero h1{display:grid;grid-template-columns:subgrid;grid-template-rows:subgrid;grid-column:1/-1;grid-row:1/3;margin:0;max-width:none}
+.hero-grid{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);column-gap:56px;row-gap:0;align-items:start;grid-template-rows:auto auto auto auto 1fr}
+.hero .l1{grid-column:1/-1;grid-row:1;display:block;font-size:clamp(40px,6.4vw,104px);line-height:1;letter-spacing:-.045em;margin:0 0 44px;padding-bottom:28px;border-bottom:1px solid var(--ink)}
+.hero figure{grid-column:1;grid-row:2/6;margin:0}
+.hero h1 em{grid-column:2;grid-row:2;display:block;align-self:start;font-size:clamp(40px,5.3vw,84px);line-height:.96;letter-spacing:-.05em;margin:-.06em 0 0;white-space:nowrap}
+.hero .btns{grid-column:2;grid-row:3;margin-top:30px}
+.hero .lede{grid-column:2;grid-row:4;margin-top:30px}
+@media (max-width:900px){.hero-grid{grid-template-columns:1fr}.hero h1{display:block}.hero .l1,.hero figure,.hero h1 em,.hero .btns,.hero .lede{grid-column:1;grid-row:auto}.hero figure{order:5;margin-top:36px}.hero h1 em{margin-top:0}}
 .btns{display:flex;gap:10px;flex-wrap:wrap;margin-top:30px}
 .btn{display:inline-flex;align-items:center;gap:8px;padding:12px 20px;border-radius:var(--r-ctl);font-weight:500;text-decoration:none;font-size:14px;border:1px solid var(--ink);transition:background-color .12s var(--ease),color .12s var(--ease)}
 .btn.primary{background:var(--brand);border-color:var(--brand);color:var(--paper)}
@@ -105,10 +113,8 @@ footer p:last-child{color:var(--on-foot2);max-width:96ch}
 /* motion: one staggered entrance on the cover (capped at the 4th child), then content rises into place as it scrolls in */
 @keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
 @keyframes rule{from{transform:scaleX(0)}to{transform:scaleX(1)}}
-.hero-grid>*{animation:rise .6s var(--ease) both}
-.hero-grid>*:nth-child(2){animation-delay:.08s}
-.hero h1,.hero .lede,.hero .btns{animation:rise .6s var(--ease) both}
-.hero .lede{animation-delay:.07s}.hero .btns{animation-delay:.14s}
+.hero .l1,.hero h1 em,.hero figure,.hero .btns,.hero .lede{animation:rise .6s var(--ease) both}
+.hero h1 em{animation-delay:.07s}.hero figure{animation-delay:.1s}.hero .btns{animation-delay:.14s}.hero .lede{animation-delay:.18s}
 .stats div{animation:rise .6s var(--ease) both}
 .stats div:nth-child(2){animation-delay:.06s}.stats div:nth-child(3){animation-delay:.12s}.stats div:nth-child(4){animation-delay:.18s}
 @supports (animation-timeline:view()){
@@ -130,12 +136,10 @@ footer p:last-child{color:var(--on-foot2);max-width:96ch}
 
 <header class="deep hero" id="top"><div class="wrap">
   <div class="hero-grid">
-    <div>
-      <h1>You say what to load. <em>The forklifts do it.</em></h1>
-      <p class="lede">FleetMind is software that runs a warehouse's forklifts. A supervisor types or says what has to go on which truck; FleetMind decides which forklift moves which pallet, drives them without collisions, and re-plans by itself when something goes wrong.</p>
-      <div class="btns"><a class="btn primary" href="#demo">Watch the demo</a><a class="btn ghost" href="https://github.com/khalidstark/fleetmind">Code on GitHub</a></div>
-    </div>
-    <figure style="margin:0"><img class="shot" src="site/3d.jpg" width="2400" height="1425" alt="The FleetMind control room: a 3D warehouse with forklifts, truck loading cards and the chat with the supervisor"><figcaption class="cap">The control room running a real warehouse layout. Orders are typed in the chat on the right.</figcaption></figure>
+    <h1><span class="l1">You say what to load.</span> <em>The forklifts <br>do it!</em></h1>
+    <figure><img class="shot" src="site/3d.jpg" width="2400" height="1425" alt="The FleetMind control room: a 3D warehouse with forklifts, truck loading cards and the chat with the supervisor"><figcaption class="cap">The control room running a real warehouse layout. Orders are typed in the chat on the right.</figcaption></figure>
+    <div class="btns"><a class="btn primary" href="#demo">Watch the demo</a><a class="btn ghost" href="https://github.com/khalidstark/fleetmind">Code on GitHub</a></div>
+    <p class="lede">FleetMind is software that runs a warehouse's forklifts. A supervisor types or says what has to go on which truck; FleetMind decides which forklift moves which pallet, drives them without collisions, and re-plans by itself when something goes wrong.</p>
   </div>
   <div class="stats">
     <div><b>~90 ms</b><span>to re-plan the whole fleet</span></div>

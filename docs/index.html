@@ -16,7 +16,7 @@
   --deep:#fff;--on-deep:#000;--on-deep2:#262626;--foot:#000;--on-foot:#fff;--on-foot2:#e8e8e8;--grid:rgba(17,17,17,.075);
   --font:"Helvetica Neue",Helvetica,Arial,"Liberation Sans",sans-serif;--mono:"Geist Mono",ui-monospace,Menlo,Consolas,monospace;--display:var(--font);
   --ease:cubic-bezier(.22,1,.36,1);--r-card:20px;--r-media:16px;--r-ctl:9px}
-@media (prefers-color-scheme:dark){.hero{background-image:url(site/trails-hero-dark.svg)!important}.trails-shine path{stroke:rgba(255,255,255,.45)}.glass{background:rgba(255,255,255,.07)!important;border-color:rgba(255,255,255,.18)!important}.slidenav .dot i{background:rgba(255,255,255,.25)!important}:root{--floor:#1b1d21;--paper:#0c0c0d;--paper2:#0c0c0d;--card:#0c0c0d;--ink:#f3f3f3;--ink2:#d2d2d2;--line:rgba(255,255,255,.3);--green:#5cc58a;--brand:#f3f3f3;--warn:#ff7b72;--yellow:#f3f3f3;
+@media (prefers-color-scheme:dark){.hero{--g1:#3a3214;--g2:#1f2a44;--g3:#2e2a1f;--g4:#151a26}.glass{background:rgba(255,255,255,.07)!important;border-color:rgba(255,255,255,.18)!important}:root{--floor:#1b1d21;--paper:#0c0c0d;--paper2:#0c0c0d;--card:#0c0c0d;--ink:#f3f3f3;--ink2:#d2d2d2;--line:rgba(255,255,255,.3);--green:#5cc58a;--brand:#f3f3f3;--warn:#ff7b72;--yellow:#f3f3f3;
   --deep:#0c0c0d;--on-deep:#f3f3f3;--on-deep2:#d2d2d2;--foot:#000;--grid:rgba(255,255,255,.07);color-scheme:dark}}
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
@@ -38,45 +38,47 @@ h1 em,h2 em{font-style:normal;color:inherit;font-weight:700;letter-spacing:-.045
 h2{font-size:clamp(32px,4.4vw,54px);margin:0;max-width:none;padding:0 0 22px;border-bottom:1px solid var(--ink);padding-right:max(0px,calc(100% - 22ch))}
 h3{font-size:21px;letter-spacing:-.02em}
 .lede{font-size:clamp(16px,1.6vw,19px);line-height:1.5;color:var(--ink2);max-width:58ch;margin:0}
-.hero{position:relative;overflow:hidden;padding-block:36px 104px;border-top:0;background:var(--floor) url(site/trails-hero-light.svg) bottom center/1600px 900px no-repeat}
+.hero{--g1:#f2c64a;--g2:#94a3c4;--g3:#f4e6b0;--g4:#e9b93a;position:relative;overflow:hidden;isolation:isolate;padding-block:28px 72px;border-top:0;
+  /* first page only: a grainy, irregular yellow / slate-blue / vanilla field. Darkest tone keeps black text above 6:1 */
+  background:
+    radial-gradient(38% 62% at 6% 18%,var(--g3) 0 38%,transparent 72%),
+    radial-gradient(30% 48% at 92% 14%,var(--g2) 0 30%,transparent 78%),
+    radial-gradient(46% 40% at 70% 108%,var(--g2) 0 24%,transparent 70%),
+    radial-gradient(26% 38% at 38% 96%,var(--g3) 0 20%,transparent 74%),
+    radial-gradient(22% 30% at 54% 40%,var(--g4) 0 30%,transparent 100%),
+    linear-gradient(104deg,var(--g3) 0%,var(--g1) 34%,var(--g4) 52%,var(--g1) 70%,var(--g2) 100%)}
+.hero::before{content:"";position:absolute;inset:0;z-index:0;pointer-events:none;opacity:.42;mix-blend-mode:multiply;
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .5 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
 .hero .wrap{position:relative;z-index:1;max-width:1480px}
-/* forklift routes cut into a concrete floor: driven (solid), planned (dotted), a pickup (ring); one glint travels the floor route */
-.trails-shine{position:absolute;inset:0;overflow:hidden;pointer-events:none}
-.trails-shine svg{position:absolute;left:50%;bottom:0;transform:translateX(-50%)}
-.trails-shine path{stroke:rgba(255,255,255,.95);stroke-width:2.4;stroke-dasharray:26 974;stroke-dashoffset:1000;animation:glint 20s linear infinite}
-@keyframes glint{to{stroke-dashoffset:0}}
-@media (prefers-reduced-motion:reduce){.trails-shine{display:none}}
-/* two slides that play on their own: the promise, then the control room behind glass */
-.slides{display:grid}
-.slide{min-width:0}
-.js .slides>.slide{grid-area:1/1;transition:opacity .7s var(--ease),transform .7s var(--ease),visibility 0s linear 0s}
-.js .slides>.slide:not(.on){opacity:0;transform:translateY(14px);visibility:hidden;transition:opacity .45s var(--ease),transform .45s var(--ease),visibility 0s linear .45s}
-.s-text{align-self:center}
-.hero h1{margin:0 0 40px;max-width:none;font-size:clamp(40px,6vw,96px);line-height:.98;letter-spacing:-.05em;text-wrap:pretty}
+/* fleet graph: nodes and directed edges in thin ink, with the odd route drawn as a trail; a few agents travel it */
+.graph{position:absolute;right:0;bottom:0;z-index:0;pointer-events:none;color:rgba(0,0,0,.42)}
+.graph .nodes circle{fill:none}
+.graph text{fill:currentColor;stroke:none;font:500 11px var(--mono);text-anchor:middle}
+.graph .agents path{stroke:#000;stroke-width:2.2;stroke-linecap:round;stroke-dasharray:14 986;stroke-dashoffset:1000;animation:agent 11s linear infinite}
+@keyframes agent{to{stroke-dashoffset:0}}
+@media (prefers-reduced-motion:reduce){.graph .agents{display:none}}
+/* opens with the sentence across the top left; after a moment the copy folds into a left column and the control room comes in on the right */
+.hero-grid{display:grid;grid-template-columns:minmax(0,.82fr) minmax(0,1.18fr);column-gap:56px;align-items:start}
+.hero-copy{min-width:0}
+.hero h1{margin:0 0 30px;max-width:none;font-size:clamp(34px,3.7vw,58px);line-height:1;letter-spacing:-.045em;text-wrap:pretty;view-transition-name:hero-h1}
 .hero h1 em{display:inline}
-.s-text .row{display:flex;gap:28px;align-items:flex-end;flex-wrap:wrap}
-/* the description sits in an ink window: white on black, 19.7:1 (white straight on the concrete would be 1.8:1) */
-.hero .lede{flex:0 1 620px;margin:0;background:#0b0b0b;color:#fff;padding:22px 24px 24px;border-radius:var(--r-card)}
-.hero .btns{margin:0}
-.s-pic{align-self:center;justify-self:center;width:min(100%,1120px)}
-.glass{margin:0;padding:14px;border-radius:30px;background:rgba(255,255,255,.26);-webkit-backdrop-filter:blur(16px) saturate(1.4);backdrop-filter:blur(16px) saturate(1.4);border:1px solid rgba(255,255,255,.7);box-shadow:inset 0 1px 0 rgba(255,255,255,.85),0 28px 60px -28px rgba(0,0,0,.4)}
+.hero .row{display:flex;flex-direction:column;align-items:flex-start;gap:20px}
+/* the description sits in an ink window: white on black, 19.7:1 */
+.hero .lede{margin:0;max-width:620px;background:#0b0b0b;color:#fff;padding:22px 24px 24px;border-radius:var(--r-card);view-transition-name:hero-lede}
+.hero .btns{margin:0;view-transition-name:hero-btns}
+.hero-pic{margin:0;view-transition-name:hero-pic}
+.glass{padding:14px;border-radius:30px;background:rgba(255,255,255,.22);-webkit-backdrop-filter:blur(14px) saturate(1.4);backdrop-filter:blur(14px) saturate(1.4);border:1px solid rgba(255,255,255,.7);box-shadow:inset 0 1px 0 rgba(255,255,255,.85),0 28px 60px -28px rgba(0,0,0,.4)}
 .glass .shot{border:0;border-radius:18px}
-/* slide controls: a numbered bar fills while its slide is up; hovering or focusing the hero holds it */
-.slidenav{display:none}
-.js .slidenav{display:flex;align-items:center;gap:22px;margin-top:28px}
-.slidenav button{display:flex;align-items:center;gap:10px;font:500 12px/1 var(--mono);letter-spacing:.04em;color:var(--ink);background:none;border:0;padding:8px 0;cursor:pointer}
-.slidenav .dot[aria-current="true"]{font-weight:700}
-.slidenav .dot i{display:block;width:56px;height:2px;background:rgba(0,0,0,.22);position:relative;overflow:hidden}
-.slidenav .dot i::after{content:"";position:absolute;inset:0;background:var(--ink);transform-origin:left;transform:scaleX(0)}
-.slidenav .dot[aria-current="true"] i::after{animation:fill 7s linear forwards}
-.slidenav.held .dot[aria-current="true"] i::after{animation-play-state:paused}
-.slidenav .pause{text-decoration:underline;text-underline-offset:3px}
-.slidenav button:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
-.slidenav.manual .pause,.slidenav.manual .dot i{display:none}
-@keyframes fill{to{transform:scaleX(1)}}
+html.js:not(.revealed) .hero-grid{grid-template-columns:minmax(0,1fr)}
+html.js:not(.revealed) .hero-pic{display:none}
+html.js:not(.revealed) .hero h1{font-size:clamp(40px,6vw,96px);margin-bottom:36px}
+html.js:not(.revealed) .hero .row{flex-direction:row;align-items:flex-end;gap:28px;flex-wrap:wrap}
+::view-transition-group(*){animation-duration:.9s;animation-timing-function:cubic-bezier(.22,1,.36,1)}
+::view-transition-new(hero-pic){animation:pic-in .9s cubic-bezier(.22,1,.36,1) .15s both}
+@keyframes pic-in{from{opacity:0;transform:translateX(80px)}}
+@media (max-width:900px){.hero-grid,html.js:not(.revealed) .hero-grid{grid-template-columns:1fr}.hero-pic{margin-top:32px}}
 .statband{max-width:1480px;padding-bottom:12px}
 .statband .stats{margin-top:0;border-top:0}
-@media (max-width:900px){.s-text .row{display:block}.hero .btns{margin-top:20px}}
 .btns{display:flex;gap:10px;flex-wrap:wrap;margin-top:30px}
 .btn{display:inline-flex;align-items:center;gap:8px;padding:12px 20px;border-radius:var(--r-ctl);font-weight:500;text-decoration:none;font-size:14px;border:1px solid var(--ink);transition:background-color .12s var(--ease),color .12s var(--ease)}
 .btn.primary{background:var(--brand);border-color:var(--brand);color:var(--paper)}
@@ -141,7 +143,7 @@ footer p:last-child{color:var(--on-foot2);max-width:96ch}
 /* motion: one staggered entrance on the cover (capped at the 4th child), then content rises into place as it scrolls in */
 @keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
 @keyframes rule{from{transform:scaleX(0)}to{transform:scaleX(1)}}
-.s-text h1,.s-text .row{animation:rise .6s var(--ease) both}.s-text .row{animation-delay:.1s}
+.hero-copy h1,.hero-copy .row{animation:rise .6s var(--ease) both}.hero-copy .row{animation-delay:.1s}
 .stats div{animation:rise .6s var(--ease) both}
 .stats div:nth-child(2){animation-delay:.06s}.stats div:nth-child(3){animation-delay:.12s}.stats div:nth-child(4){animation-delay:.18s}
 @supports (animation-timeline:view()){
@@ -153,7 +155,7 @@ footer p:last-child{color:var(--on-foot2);max-width:96ch}
 .btn:active{transform:translateY(1px)}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.btn{transition-duration:.01ms}*{animation-duration:.01ms!important;animation-delay:0s!important;animation-timeline:auto!important}}
 </style>
-<script>document.documentElement.classList.add("js")</script>
+<script>document.documentElement.classList.add("js");if(matchMedia("(prefers-reduced-motion: reduce)").matches)document.documentElement.classList.add("revealed")</script>
 </head>
 <body>
 
@@ -163,22 +165,32 @@ footer p:last-child{color:var(--on-foot2);max-width:96ch}
 </div></nav>
 
 <header class="deep hero" id="top">
-<div class="trails-shine" aria-hidden="true"><svg viewBox="0 0 1600 900" width="1600" height="900" fill="none" stroke-linecap="round"><path pathLength="1000" d="M-40 872 L526 872 Q560 872 560 847 L560 847 Q560 822 594 822 L1640 822"/></svg></div>
-<div class="wrap">
-  <div class="slides" role="region" aria-roledescription="carousel" aria-label="FleetMind at a glance">
-    <div class="slide s-text on" role="group" aria-roledescription="slide" aria-label="1 of 2">
-      <h1><span class="l1">You say what to load.</span> <em>The forklifts do it!</em></h1>
-      <div class="row"><p class="lede">FleetMind is software that runs a warehouse's forklifts. A supervisor types or says what has to go on which truck; FleetMind decides which forklift moves which pallet, drives them without collisions, and re-plans by itself when something goes wrong.</p><div class="btns"><a class="btn primary" href="#demo">Watch the demo</a><a class="btn ghost" href="https://github.com/khalidstark/fleetmind">Code on GitHub</a></div></div>
-    </div>
-    <div class="slide s-pic" role="group" aria-roledescription="slide" aria-label="2 of 2">
-      <figure class="glass"><img class="shot" src="site/3d.jpg" width="2400" height="1425" alt="The FleetMind control room: a 3D warehouse with forklifts, truck loading cards and the chat with the supervisor"></figure>
-    </div>
+<svg class="graph" aria-hidden="true" viewBox="0 0 1000 360" width="1000" height="360" fill="none">
+<defs><marker id="ah" viewBox="0 0 10 10" refX="2" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 1 L10 5 L0 9 z" fill="currentColor"/></marker></defs>
+<g class="edges" stroke="currentColor" stroke-width="1" marker-end="url(#ah)">
+<path d="M482 289 L624 164"/>
+<path d="M486 299 L699 284"/>
+<path d="M712 268 L651 168"/>
+<path d="M733 273 Q803 225 880 202"/>
+<path d="M887 205 Q817 253 740 276"/>
+<path d="M900 212 L900 314 Q900 336 922 336 L1040 336"/>
+<path d="M-40 336 L308 336 Q330 336 330 318 L330 318 Q330 300 352 300 L449 300" stroke-dasharray="2 6"/>
+</g><g class="nodes" stroke="currentColor" stroke-width="1">
+<circle cx="470" cy="300" r="13"/><text x="470" y="304">1</text>
+<circle cx="640" cy="150" r="13"/><text x="640" y="154">2</text>
+<circle cx="720" cy="282" r="13"/><text x="720" y="286">3</text>
+<circle cx="900" cy="196" r="13"/><text x="900" y="200">4</text>
+</g><g class="agents">
+<path pathLength="1000" d="M-40 336 L308 336 Q330 336 330 318 L330 318 Q330 300 352 300 L449 300" style="animation-delay:-0.0s"/>
+<path pathLength="1000" d="M733 273 Q803 225 880 202" style="animation-delay:-3.7s"/>
+<path pathLength="1000" d="M900 212 L900 314 Q900 336 922 336 L1040 336" style="animation-delay:-7.4s"/>
+</g></svg>
+<div class="wrap hero-grid">
+  <div class="hero-copy">
+    <h1><span class="l1">You say what to load.</span> <em>The forklifts do it!</em></h1>
+    <div class="row"><p class="lede">FleetMind is software that runs a warehouse's forklifts. A supervisor types or says what has to go on which truck; FleetMind decides which forklift moves which pallet, drives them without collisions, and re-plans by itself when something goes wrong.</p><div class="btns"><a class="btn primary" href="#demo">Watch the demo</a><a class="btn ghost" href="https://github.com/khalidstark/fleetmind">Code on GitHub</a></div></div>
   </div>
-  <div class="slidenav" role="group" aria-label="Slides">
-    <button class="dot" type="button" aria-current="true" aria-label="Slide 1: FleetMind">01<i></i></button>
-    <button class="dot" type="button" aria-current="false" aria-label="Slide 2: the control room">02<i></i></button>
-    <button class="pause" type="button" aria-pressed="false">Pause</button>
-  </div>
+  <figure class="hero-pic glass"><img class="shot" src="site/3d.jpg" width="2400" height="1425" alt="The FleetMind control room: a 3D warehouse with forklifts, truck loading cards and the chat with the supervisor"></figure>
 </div></header>
 <div class="wrap statband">
   <div class="stats">
@@ -319,36 +331,23 @@ footer p:last-child{color:var(--on-foot2);max-width:96ch}
 </div></footer>
 
 <script>
-/* hero slides: advance when the bar fills; hold while hovered, focused or the tab is hidden; never autoplay with reduced motion */
+/* hero: after a moment, fold the copy into the left column and bring the control room in on the right (once).
+   The hero holds the taller of its two heights from the start, so nothing below it moves. */
 (() => {
-  const hero = document.querySelector('.hero'), nav = hero && hero.querySelector('.slidenav');
-  if (!nav) return;
-  const slides = [...hero.querySelectorAll('.slide')], dots = [...nav.querySelectorAll('.dot')], pause = nav.querySelector('.pause');
-  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  document.documentElement.classList.add('js');
-  let at = 0, stopped = reduce, hover = false, focus = false;
-  if (reduce) nav.classList.add('manual');
-  const show = n => {
-    at = (n + slides.length) % slides.length;
-    slides.forEach((s, k) => { const on = k === at; s.classList.toggle('on', on); s.inert = !on; s.setAttribute('aria-hidden', String(!on)); });
-    dots.forEach((d, k) => d.setAttribute('aria-current', String(k === at)));
+  const root = document.documentElement, hero = document.querySelector('.hero');
+  if (!hero || root.classList.contains('revealed')) return;
+  const hold = () => {
+    if (root.classList.contains('revealed')) { hero.style.minHeight = ''; return; }
+    hero.style.minHeight = '';
+    const before = hero.offsetHeight;
+    root.classList.add('revealed'); const after = hero.offsetHeight; root.classList.remove('revealed');
+    hero.style.minHeight = Math.max(before, after) + 'px';
   };
-  const sync = () => {
-    nav.classList.toggle('held', stopped || hover || focus || document.hidden);
-    pause.textContent = stopped ? 'Play' : 'Pause';
-    pause.setAttribute('aria-pressed', String(stopped));
-  };
-  dots.forEach((d, k) => {
-    d.addEventListener('click', () => show(k));
-    d.querySelector('i').addEventListener('animationend', () => { if (!reduce && !nav.classList.contains('held')) show(at + 1); });
-  });
-  pause.addEventListener('click', () => { stopped = !stopped; sync(); });
-  hero.addEventListener('mouseenter', () => { hover = true; sync(); });
-  hero.addEventListener('mouseleave', () => { hover = false; sync(); });
-  hero.addEventListener('focusin', () => { focus = true; sync(); });
-  hero.addEventListener('focusout', e => { if (!hero.contains(e.relatedTarget)) { focus = false; sync(); } });
-  document.addEventListener('visibilitychange', sync);
-  show(0); sync();
+  hold(); addEventListener('resize', hold);
+  setTimeout(() => {
+    const go = () => { root.classList.add('revealed'); hero.style.minHeight = ''; };
+    if (document.startViewTransition && !document.hidden) document.startViewTransition(go); else go();
+  }, 2600);
 })();
 </script>
 </body>

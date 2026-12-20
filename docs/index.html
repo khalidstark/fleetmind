@@ -23,7 +23,7 @@ html{scroll-behavior:smooth}
 body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.6 var(--font);-webkit-font-smoothing:antialiased}
 a{color:inherit}
 img,video{max-width:100%;display:block}
-.wrap{max-width:1160px;margin:0 auto;padding-left:max(24px,env(safe-area-inset-left,0px));padding-right:max(24px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1480px;margin:0 auto;padding-left:max(24px,env(safe-area-inset-left,0px));padding-right:max(24px,env(safe-area-inset-right,0px))}
 section{padding-block:84px;border-top:1px solid var(--line)}
 nav{position:sticky;top:0;z-index:5;background:var(--paper);color:var(--ink);border-bottom:1px solid var(--ink)}
 nav .wrap{display:flex;align-items:center;gap:22px;height:56px;max-width:none}
@@ -38,7 +38,7 @@ h1 em,h2 em{font-style:normal;color:inherit;font-weight:700;letter-spacing:-.045
 h2{font-size:clamp(32px,4.4vw,54px);margin:0;max-width:none;padding:0 0 22px;border-bottom:1px solid var(--ink);padding-right:max(0px,calc(100% - 22ch))}
 h3{font-size:21px;letter-spacing:-.02em}
 .lede{font-size:clamp(16px,1.6vw,19px);line-height:1.5;color:var(--ink2);max-width:58ch;margin:0}
-.hero{--g1:#f2c64a;--g2:#94a3c4;--g3:#f4e6b0;--g4:#e9b93a;position:relative;overflow:hidden;isolation:isolate;padding-block:28px 72px;border-top:0;
+.hero{--g1:#f2c64a;--g2:#94a3c4;--g3:#f4e6b0;--g4:#e9b93a;position:relative;overflow:hidden;isolation:isolate;padding-block:28px 132px;border-top:0;
   /* first page only: a grainy, irregular yellow / slate-blue / vanilla field. Darkest tone keeps black text above 6:1 */
   background:
     radial-gradient(38% 62% at 6% 18%,var(--g3) 0 38%,transparent 72%),
@@ -49,22 +49,33 @@ h3{font-size:21px;letter-spacing:-.02em}
     linear-gradient(104deg,var(--g3) 0%,var(--g1) 34%,var(--g4) 52%,var(--g1) 70%,var(--g2) 100%)}
 .hero::before{content:"";position:absolute;inset:0;z-index:0;pointer-events:none;opacity:.42;mix-blend-mode:multiply;
   background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .5 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
-.hero .wrap{position:relative;z-index:1;max-width:1480px}
-/* fleet graph: nodes and directed edges in thin ink, with the odd route drawn as a trail; a few agents travel it */
-.graph{position:absolute;right:0;bottom:0;z-index:0;pointer-events:none;color:rgba(0,0,0,.42)}
-.graph .nodes circle{fill:none}
-.graph text{fill:currentColor;stroke:none;font:500 11px var(--mono);text-anchor:middle}
-.graph .agents path{stroke:#000;stroke-width:2.2;stroke-linecap:round;stroke-dasharray:14 986;stroke-dashoffset:1000;animation:agent 11s linear infinite}
-@keyframes agent{to{stroke-dashoffset:0}}
+/* line art: aisle lanes fanning into turning paths, held to the right and faded out before the copy */
+.hero::after{content:"";position:absolute;inset:0;z-index:0;pointer-events:none;
+  background:url(site/hero-lineart.svg) right top/auto max(100%,620px) no-repeat;
+  -webkit-mask-image:linear-gradient(100deg,transparent 34%,#000 62%);mask-image:linear-gradient(100deg,transparent 34%,#000 62%)}
+.hero .wrap{position:relative;z-index:1}
+section>.wrap>*,footer>.wrap>*{max-width:1160px}
+/* the fleet as a graph: driven routes are lanes (two hairline rails), planned ones dotted, each ending in an arrow at a
+   bubble named after the shelf, truck or dock it serves; three forklift keycaps drive the lanes */
+.graph{position:absolute;right:0;bottom:0;z-index:0;pointer-events:none;overflow:visible}
+.graph .lanes{opacity:.62}
+.graph .ends use{stroke:none}
+.graph .ends{opacity:.75}
+.graph .plan{opacity:.6}
+.graph .bubbles rect{fill:rgba(255,255,255,.62);stroke:#000;stroke-width:1}
+.graph text{font:700 10px/1 var(--mono);letter-spacing:.06em;text-anchor:middle;fill:#000}
+.graph .agents rect{fill:#000}
+.graph .agents text{fill:#fff;font-size:10px;letter-spacing:0}
 @media (prefers-reduced-motion:reduce){.graph .agents{display:none}}
+@media (max-width:700px){.graph{width:100%;height:auto}}
 /* opens with the sentence across the top left; after a moment the copy folds into a left column and the control room comes in on the right */
 .hero-grid{display:grid;grid-template-columns:minmax(0,.82fr) minmax(0,1.18fr);column-gap:56px;align-items:start}
 .hero-copy{min-width:0}
 .hero h1{margin:0 0 30px;max-width:none;font-size:clamp(34px,3.7vw,58px);line-height:1;letter-spacing:-.045em;text-wrap:pretty;view-transition-name:hero-h1}
 .hero h1 em{display:inline}
-.hero .row{display:flex;flex-direction:column;align-items:flex-start;gap:20px}
-/* the description sits in an ink window: white on black, 19.7:1 */
-.hero .lede{margin:0;max-width:620px;background:#0b0b0b;color:#fff;padding:22px 24px 24px;border-radius:var(--r-card);view-transition-name:hero-lede}
+.hero .row{display:flex;flex-direction:column;align-items:flex-start;gap:26px}
+/* description straight on the field, pure black: 8.3:1 on the blue, 5.5:1 on its darkest grain */
+.hero .lede{margin:0;max-width:52ch;color:#000;view-transition-name:hero-lede}
 .hero .btns{margin:0;view-transition-name:hero-btns}
 .hero-pic{margin:0;view-transition-name:hero-pic}
 .glass{padding:14px;border-radius:30px;background:rgba(255,255,255,.22);-webkit-backdrop-filter:blur(14px) saturate(1.4);backdrop-filter:blur(14px) saturate(1.4);border:1px solid rgba(255,255,255,.7);box-shadow:inset 0 1px 0 rgba(255,255,255,.85),0 28px 60px -28px rgba(0,0,0,.4)}
@@ -72,12 +83,12 @@ h3{font-size:21px;letter-spacing:-.02em}
 html.js:not(.revealed) .hero-grid{grid-template-columns:minmax(0,1fr)}
 html.js:not(.revealed) .hero-pic{display:none}
 html.js:not(.revealed) .hero h1{font-size:clamp(40px,6vw,96px);margin-bottom:36px}
-html.js:not(.revealed) .hero .row{flex-direction:row;align-items:flex-end;gap:28px;flex-wrap:wrap}
+
 ::view-transition-group(*){animation-duration:.9s;animation-timing-function:cubic-bezier(.22,1,.36,1)}
 ::view-transition-new(hero-pic){animation:pic-in .9s cubic-bezier(.22,1,.36,1) .15s both}
 @keyframes pic-in{from{opacity:0;transform:translateX(80px)}}
 @media (max-width:900px){.hero-grid,html.js:not(.revealed) .hero-grid{grid-template-columns:1fr}.hero-pic{margin-top:32px}}
-.statband{max-width:1480px;padding-bottom:12px}
+.statband{padding-bottom:12px}
 .statband .stats{margin-top:0;border-top:0}
 .btns{display:flex;gap:10px;flex-wrap:wrap;margin-top:30px}
 .btn{display:inline-flex;align-items:center;gap:8px;padding:12px 20px;border-radius:var(--r-ctl);font-weight:500;text-decoration:none;font-size:14px;border:1px solid var(--ink);transition:background-color .12s var(--ease),color .12s var(--ease)}
@@ -139,7 +150,7 @@ footer p{margin:0 0 6px}
 footer .wrap p:first-child{font-family:var(--mono);font-weight:700;font-size:13px}
 footer a{color:var(--on-foot)}
 footer p:last-child{color:var(--on-foot2);max-width:96ch}
-@supports (corner-shape:squircle){.card,.shot,video,.loop,.btn,.hero .lede,.glass{corner-shape:squircle}}
+@supports (corner-shape:squircle){.card,.shot,video,.loop,.btn,.glass{corner-shape:squircle}}
 /* motion: one staggered entrance on the cover (capped at the 4th child), then content rises into place as it scrolls in */
 @keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
 @keyframes rule{from{transform:scaleX(0)}to{transform:scaleX(1)}}
@@ -166,24 +177,38 @@ footer p:last-child{color:var(--on-foot2);max-width:96ch}
 
 <header class="deep hero" id="top">
 <svg class="graph" aria-hidden="true" viewBox="0 0 1000 360" width="1000" height="360" fill="none">
-<defs><marker id="ah" viewBox="0 0 10 10" refX="2" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 1 L10 5 L0 9 z" fill="currentColor"/></marker></defs>
-<g class="edges" stroke="currentColor" stroke-width="1" marker-end="url(#ah)">
-<path d="M482 289 L624 164"/>
-<path d="M486 299 L699 284"/>
-<path d="M712 268 L651 168"/>
-<path d="M733 273 Q803 225 880 202"/>
-<path d="M887 205 Q817 253 740 276"/>
-<path d="M900 212 L900 314 Q900 336 922 336 L1040 336"/>
-<path d="M-40 336 L308 336 Q330 336 330 318 L330 318 Q330 300 352 300 L449 300" stroke-dasharray="2 6"/>
-</g><g class="nodes" stroke="currentColor" stroke-width="1">
-<circle cx="470" cy="300" r="13"/><text x="470" y="304">1</text>
-<circle cx="640" cy="150" r="13"/><text x="640" y="154">2</text>
-<circle cx="720" cy="282" r="13"/><text x="720" y="286">3</text>
-<circle cx="900" cy="196" r="13"/><text x="900" y="200">4</text>
-</g><g class="agents">
-<path pathLength="1000" d="M-40 336 L308 336 Q330 336 330 318 L330 318 Q330 300 352 300 L449 300" style="animation-delay:-0.0s"/>
-<path pathLength="1000" d="M733 273 Q803 225 880 202" style="animation-delay:-3.7s"/>
-<path pathLength="1000" d="M900 212 L900 314 Q900 336 922 336 L1040 336" style="animation-delay:-7.4s"/>
+<defs>
+<path id="ra" d="M436 300 L684 300 Q700 300 700 311 L700 311 Q700 322 716 322 L737 322"/>
+<path id="rb" d="M596 240 L764 240 Q780 240 780 256 L780 303"/>
+<path id="rc" d="M820 60 L820 164 Q820 180 836 180 L914 180 Q930 180 930 196 L930 243"/>
+<path id="rf" d="M400 288 L400 256 Q400 240 416 240 L517 240"/>
+<path id="rd" d="M816 322 L914 322 Q930 322 930 306 L930 281"/>
+<path id="re" d="M-20 340 L284 340 Q300 340 300 324 L300 316 Q300 300 316 300 L357 300"/>
+<mask id="rails" maskUnits="userSpaceOnUse" x="-40" y="-40" width="1080" height="440"><g fill="none" stroke-linecap="butt" stroke-linejoin="round">
+<use href="#ra" stroke="#fff" stroke-width="7"/>
+<use href="#rb" stroke="#fff" stroke-width="7"/>
+<use href="#rc" stroke="#fff" stroke-width="7"/>
+<use href="#rf" stroke="#fff" stroke-width="7"/>
+<use href="#ra" stroke="#000" stroke-width="4.6"/>
+<use href="#rb" stroke="#000" stroke-width="4.6"/>
+<use href="#rc" stroke="#000" stroke-width="4.6"/>
+<use href="#rf" stroke="#000" stroke-width="4.6"/>
+</g></mask>
+<marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1 L9 5 L1 9" fill="none" stroke="#000" stroke-width="1.3" stroke-linejoin="round"/></marker>
+</defs>
+<rect class="lanes" x="-40" y="-40" width="1080" height="440" fill="#000" mask="url(#rails)"/>
+<g class="ends" stroke="none" marker-end="url(#tip)"><use href="#ra"/><use href="#rb"/><use href="#rc"/><use href="#rf"/></g>
+<g class="plan" stroke="#000" stroke-width="1.2" stroke-dasharray="1 5" stroke-linecap="round" marker-end="url(#tip)"><use href="#rd"/><use href="#re"/></g>
+<g class="agents">
+<g><rect x="-8" y="-8" width="16" height="16" rx="3"/><text y="3.6">A</text><animateMotion dur="9s" begin="-0s" repeatCount="indefinite" rotate="0"><mpath href="#ra"/></animateMotion></g>
+<g><rect x="-8" y="-8" width="16" height="16" rx="3"/><text y="3.6">C</text><animateMotion dur="7s" begin="-2.5s" repeatCount="indefinite" rotate="0"><mpath href="#rb"/></animateMotion></g>
+<g><rect x="-8" y="-8" width="16" height="16" rx="3"/><text y="3.6">E</text><animateMotion dur="11s" begin="-5s" repeatCount="indefinite" rotate="0"><mpath href="#rc"/></animateMotion></g>
+</g><g class="bubbles">
+<g transform="translate(400 300)"><rect x="-36" y="-12" width="72" height="24" rx="12"/><text y="3.8">SHELF I</text></g>
+<g transform="translate(560 240)"><rect x="-36" y="-12" width="72" height="24" rx="12"/><text y="3.8">SHELF J</text></g>
+<g transform="translate(820 48)"><rect x="-36" y="-12" width="72" height="24" rx="12"/><text y="3.8">SHELF K</text></g>
+<g transform="translate(780 322)"><rect x="-36" y="-12" width="72" height="24" rx="12"/><text y="3.8">TRUCK 3</text></g>
+<g transform="translate(930 262)"><rect x="-33" y="-12" width="66" height="24" rx="12"/><text y="3.8">DOCK 2</text></g>
 </g></svg>
 <div class="wrap hero-grid">
   <div class="hero-copy">

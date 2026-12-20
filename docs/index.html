@@ -7,7 +7,7 @@
 <meta name="description" content="A team of AI agents that runs warehouse forklifts from plain-language commands and re-plans on its own when the day goes wrong.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@500;700&family=Silkscreen&display=swap" rel="stylesheet">
 <style>
 /* FleetMind: a drawing-office sheet. White paper with a faint square grid on the cover, black ink, plain grotesk at regular weight,
    thin black rules under headings, a bold lowercase monospace wordmark, one solid black footer band.
@@ -16,7 +16,7 @@
   --deep:#fff;--on-deep:#000;--on-deep2:#262626;--foot:#000;--on-foot:#fff;--on-foot2:#e8e8e8;--grid:rgba(17,17,17,.075);
   --font:"Helvetica Neue",Helvetica,Arial,"Liberation Sans",sans-serif;--mono:"Geist Mono",ui-monospace,Menlo,Consolas,monospace;--display:var(--font);
   --ease:cubic-bezier(.22,1,.36,1);--r-card:20px;--r-media:16px;--r-ctl:9px}
-@media (prefers-color-scheme:dark){.hero{--g1:#3a3214;--g2:#1f2a44;--g3:#2e2a1f;--g4:#151a26}.glass{background:rgba(255,255,255,.07)!important;border-color:rgba(255,255,255,.18)!important}:root{--floor:#1b1d21;--paper:#0c0c0d;--paper2:#0c0c0d;--card:#0c0c0d;--ink:#f3f3f3;--ink2:#d2d2d2;--line:rgba(255,255,255,.3);--green:#5cc58a;--brand:#f3f3f3;--warn:#ff7b72;--yellow:#f3f3f3;
+@media (prefers-color-scheme:dark){.glass{background:rgba(255,255,255,.07)!important;border-color:rgba(255,255,255,.18)!important}:root{--floor:#1b1d21;--paper:#0c0c0d;--paper2:#0c0c0d;--card:#0c0c0d;--ink:#f3f3f3;--ink2:#d2d2d2;--line:rgba(255,255,255,.3);--green:#5cc58a;--brand:#f3f3f3;--warn:#ff7b72;--yellow:#f3f3f3;
   --deep:#0c0c0d;--on-deep:#f3f3f3;--on-deep2:#d2d2d2;--foot:#000;--grid:rgba(255,255,255,.07);color-scheme:dark}}
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
@@ -38,16 +38,8 @@ h1 em,h2 em{font-style:normal;color:inherit;font-weight:700;letter-spacing:-.045
 h2{font-size:clamp(32px,4.4vw,54px);margin:0;max-width:none;padding:0 0 22px;border-bottom:1px solid var(--ink);padding-right:max(0px,calc(100% - 22ch))}
 h3{font-size:21px;letter-spacing:-.02em}
 .lede{font-size:clamp(16px,1.6vw,19px);line-height:1.5;color:var(--ink2);max-width:58ch;margin:0}
-.hero{--g1:#f2c64a;--g2:#94a3c4;--g3:#f4e6b0;--g4:#e9b93a;position:relative;overflow:hidden;isolation:isolate;padding-block:28px 132px;border-top:0;
-  /* first page only: a grainy, irregular yellow / slate-blue / vanilla field. Darkest tone keeps black text above 6:1 */
-  background:
-    radial-gradient(38% 62% at 6% 18%,var(--g3) 0 38%,transparent 72%),
-    radial-gradient(30% 48% at 92% 14%,var(--g2) 0 30%,transparent 78%),
-    radial-gradient(46% 40% at 70% 108%,var(--g2) 0 24%,transparent 70%),
-    radial-gradient(26% 38% at 38% 96%,var(--g3) 0 20%,transparent 74%),
-    radial-gradient(22% 30% at 54% 40%,var(--g4) 0 30%,transparent 100%),
-    linear-gradient(104deg,var(--g3) 0%,var(--g1) 34%,var(--g4) 52%,var(--g1) 70%,var(--g2) 100%)}
-.hero::before{content:"";position:absolute;inset:0;z-index:0;pointer-events:none;opacity:.42;mix-blend-mode:multiply;
+.hero{position:relative;overflow:hidden;isolation:isolate;padding-block:28px 72px;border-top:0;background:var(--paper)}
+.hero::before{content:"";position:absolute;inset:0;z-index:0;pointer-events:none;opacity:.22;mix-blend-mode:multiply;
   background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .5 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
 /* line art: aisle lanes fanning into turning paths, held to the right and faded out before the copy */
 .hero::after{content:"";position:absolute;inset:0;z-index:0;pointer-events:none;
@@ -55,19 +47,22 @@ h3{font-size:21px;letter-spacing:-.02em}
   -webkit-mask-image:linear-gradient(100deg,transparent 34%,#000 62%);mask-image:linear-gradient(100deg,transparent 34%,#000 62%)}
 .hero .wrap{position:relative;z-index:1}
 section>.wrap>*,footer>.wrap>*{max-width:1160px}
-/* the fleet as a graph: driven routes are lanes (two hairline rails), planned ones dotted, each ending in an arrow at a
-   bubble named after the shelf, truck or dock it serves; three forklift keycaps drive the lanes */
-.graph{position:absolute;right:0;bottom:0;z-index:0;pointer-events:none;overflow:visible}
-.graph .lanes{opacity:.62}
-.graph .ends use{stroke:none}
-.graph .ends{opacity:.75}
-.graph .plan{opacity:.6}
-.graph .bubbles rect{fill:rgba(255,255,255,.62);stroke:#000;stroke-width:1}
-.graph text{font:700 10px/1 var(--mono);letter-spacing:.06em;text-anchor:middle;fill:#000}
-.graph .agents rect{fill:#000}
-.graph .agents text{fill:#fff;font-size:10px;letter-spacing:0}
-@media (prefers-reduced-motion:reduce){.graph .agents{display:none}}
-@media (max-width:700px){.graph{width:100%;height:auto}}
+/* fleet map: driven routes are lanes (two hairline rails) ending in arrows at chips drawn like the app's forklift chips;
+   planned routes dotted; forklifts A, C and E (their app colours) drive the lanes */
+.fleetmap{margin:34px 0 0}
+.fleetmap .scroll{overflow-x:auto}
+.fleetmap svg{display:block;width:100%;min-width:720px;height:auto}
+.fleetmap .lanes{opacity:.7}
+.fleetmap .ends use{stroke:none}
+.fleetmap .plan use{stroke:#000;stroke-width:1.2;stroke-dasharray:1 5;stroke-linecap:round}
+.fleetmap .plan{opacity:.65}
+.fleetmap .chip{fill:#fff;stroke:#000;stroke-width:1}
+.fleetmap .word{font:400 13px var(--font);fill:#000}
+.fleetmap .key .edge{fill:none;stroke:#000;stroke-width:1}
+.fleetmap .key .hi{stroke:rgba(255,255,255,.6);stroke-width:2}
+.fleetmap .key .lo{stroke:rgba(0,0,0,.3);stroke-width:2}
+.fleetmap .key text{font:400 16px/1 "Silkscreen",var(--mono);text-anchor:middle;text-transform:uppercase;-webkit-font-smoothing:none}
+@media (prefers-reduced-motion:reduce){.fleetmap .agents{display:none}}
 /* opens with the sentence across the top left; after a moment the copy folds into a left column and the control room comes in on the right */
 .hero-grid{display:grid;grid-template-columns:minmax(0,.82fr) minmax(0,1.18fr);column-gap:56px;align-items:start}
 .hero-copy{min-width:0}
@@ -176,40 +171,6 @@ footer p:last-child{color:var(--on-foot2);max-width:96ch}
 </div></nav>
 
 <header class="deep hero" id="top">
-<svg class="graph" aria-hidden="true" viewBox="0 0 1000 360" width="1000" height="360" fill="none">
-<defs>
-<path id="ra" d="M436 300 L684 300 Q700 300 700 311 L700 311 Q700 322 716 322 L737 322"/>
-<path id="rb" d="M596 240 L764 240 Q780 240 780 256 L780 303"/>
-<path id="rc" d="M820 60 L820 164 Q820 180 836 180 L914 180 Q930 180 930 196 L930 243"/>
-<path id="rf" d="M400 288 L400 256 Q400 240 416 240 L517 240"/>
-<path id="rd" d="M816 322 L914 322 Q930 322 930 306 L930 281"/>
-<path id="re" d="M-20 340 L284 340 Q300 340 300 324 L300 316 Q300 300 316 300 L357 300"/>
-<mask id="rails" maskUnits="userSpaceOnUse" x="-40" y="-40" width="1080" height="440"><g fill="none" stroke-linecap="butt" stroke-linejoin="round">
-<use href="#ra" stroke="#fff" stroke-width="7"/>
-<use href="#rb" stroke="#fff" stroke-width="7"/>
-<use href="#rc" stroke="#fff" stroke-width="7"/>
-<use href="#rf" stroke="#fff" stroke-width="7"/>
-<use href="#ra" stroke="#000" stroke-width="4.6"/>
-<use href="#rb" stroke="#000" stroke-width="4.6"/>
-<use href="#rc" stroke="#000" stroke-width="4.6"/>
-<use href="#rf" stroke="#000" stroke-width="4.6"/>
-</g></mask>
-<marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1 L9 5 L1 9" fill="none" stroke="#000" stroke-width="1.3" stroke-linejoin="round"/></marker>
-</defs>
-<rect class="lanes" x="-40" y="-40" width="1080" height="440" fill="#000" mask="url(#rails)"/>
-<g class="ends" stroke="none" marker-end="url(#tip)"><use href="#ra"/><use href="#rb"/><use href="#rc"/><use href="#rf"/></g>
-<g class="plan" stroke="#000" stroke-width="1.2" stroke-dasharray="1 5" stroke-linecap="round" marker-end="url(#tip)"><use href="#rd"/><use href="#re"/></g>
-<g class="agents">
-<g><rect x="-8" y="-8" width="16" height="16" rx="3"/><text y="3.6">A</text><animateMotion dur="9s" begin="-0s" repeatCount="indefinite" rotate="0"><mpath href="#ra"/></animateMotion></g>
-<g><rect x="-8" y="-8" width="16" height="16" rx="3"/><text y="3.6">C</text><animateMotion dur="7s" begin="-2.5s" repeatCount="indefinite" rotate="0"><mpath href="#rb"/></animateMotion></g>
-<g><rect x="-8" y="-8" width="16" height="16" rx="3"/><text y="3.6">E</text><animateMotion dur="11s" begin="-5s" repeatCount="indefinite" rotate="0"><mpath href="#rc"/></animateMotion></g>
-</g><g class="bubbles">
-<g transform="translate(400 300)"><rect x="-36" y="-12" width="72" height="24" rx="12"/><text y="3.8">SHELF I</text></g>
-<g transform="translate(560 240)"><rect x="-36" y="-12" width="72" height="24" rx="12"/><text y="3.8">SHELF J</text></g>
-<g transform="translate(820 48)"><rect x="-36" y="-12" width="72" height="24" rx="12"/><text y="3.8">SHELF K</text></g>
-<g transform="translate(780 322)"><rect x="-36" y="-12" width="72" height="24" rx="12"/><text y="3.8">TRUCK 3</text></g>
-<g transform="translate(930 262)"><rect x="-33" y="-12" width="66" height="24" rx="12"/><text y="3.8">DOCK 2</text></g>
-</g></svg>
 <div class="wrap hero-grid">
   <div class="hero-copy">
     <h1><span class="l1">You say what to load.</span> <em>The forklifts do it!</em></h1>
@@ -262,6 +223,39 @@ footer p:last-child{color:var(--on-foot2);max-width:96ch}
     <div><b>Watch</b><span>Every robot's status is read live</span></div>
     <div><b>Re-plan</b><span>No human needed</span></div>
   </div>
+  <figure class="fleetmap"><div class="scroll"><svg viewBox="0 0 1000 330" width="1000" height="330" fill="none" role="img" aria-label="Forklifts A, C and E driving lanes from shelves I, J and K to Truck 3 and Dock 2; dotted lines are planned routes">
+<defs>
+<path id="fma" d="M300 250 L524 250 Q540 250 540 261 L540 261 Q540 272 556 272 L592 272"/>
+<path id="fmb" d="M470 150 L624 150 Q640 150 640 166 L640 248"/>
+<path id="fmc" d="M720 76 L720 108 Q720 124 736 124 L864 124 Q880 124 880 140 L880 176"/>
+<path id="fmf" d="M260 234 L260 166 Q260 150 276 150 L382 150"/>
+<path id="fmd" d="M680 272 L864 272 Q880 272 880 256 L880 224"/>
+<path id="fme" d="M20 306 L154 306 Q170 306 170 290 L170 266 Q170 250 186 250 L212 250"/>
+<mask id="fmrails" maskUnits="userSpaceOnUse" x="0" y="0" width="1000" height="330"><g fill="none" stroke-linejoin="round">
+<use href="#fma" stroke="#fff" stroke-width="7"/>
+<use href="#fmb" stroke="#fff" stroke-width="7"/>
+<use href="#fmc" stroke="#fff" stroke-width="7"/>
+<use href="#fmf" stroke="#fff" stroke-width="7"/>
+<use href="#fma" stroke="#000" stroke-width="4.6"/>
+<use href="#fmb" stroke="#000" stroke-width="4.6"/>
+<use href="#fmc" stroke="#000" stroke-width="4.6"/>
+<use href="#fmf" stroke="#000" stroke-width="4.6"/>
+</g></mask>
+<marker id="fmtip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1 L9 5 L1 9" fill="none" stroke="#000" stroke-width="1.3" stroke-linejoin="round"/></marker></defs>
+<rect class="lanes" width="1000" height="330" fill="#000" mask="url(#fmrails)"/>
+<g class="ends" marker-end="url(#fmtip)"><use href="#fma"/><use href="#fmb"/><use href="#fmc"/><use href="#fmf"/></g>
+<g class="plan" marker-end="url(#fmtip)"><use href="#fmd"/><use href="#fme"/></g>
+<g class="agents">
+<g><g class="key" transform="translate(0 0)"><rect x="-11.0" y="-11.0" width="22" height="22" rx="4" fill="#F2B705"/><path class="hi" d="M-9.0 9.0 V-9.0 H9.0"/><path class="lo" d="M-9.0 9.0 H9.0 V-9.0"/><rect x="-11.0" y="-11.0" width="22" height="22" rx="4" class="edge"/><text y="6" fill="#000">A</text></g><animateMotion dur="9s" begin="-0s" repeatCount="indefinite" rotate="0"><mpath href="#fma"/></animateMotion></g>
+<g><g class="key" transform="translate(0 0)"><rect x="-11.0" y="-11.0" width="22" height="22" rx="4" fill="#E0589A"/><path class="hi" d="M-9.0 9.0 V-9.0 H9.0"/><path class="lo" d="M-9.0 9.0 H9.0 V-9.0"/><rect x="-11.0" y="-11.0" width="22" height="22" rx="4" class="edge"/><text y="6" fill="#000">C</text></g><animateMotion dur="7s" begin="-2.5s" repeatCount="indefinite" rotate="0"><mpath href="#fmb"/></animateMotion></g>
+<g><g class="key" transform="translate(0 0)"><rect x="-11.0" y="-11.0" width="22" height="22" rx="4" fill="#F2762E"/><path class="hi" d="M-9.0 9.0 V-9.0 H9.0"/><path class="lo" d="M-9.0 9.0 H9.0 V-9.0"/><rect x="-11.0" y="-11.0" width="22" height="22" rx="4" class="edge"/><text y="6" fill="#000">E</text></g><animateMotion dur="11s" begin="-5s" repeatCount="indefinite" rotate="0"><mpath href="#fmc"/></animateMotion></g>
+</g><g class="chips">
+<g transform="translate(220 234)"><rect class="chip" x="0.5" y="0.5" width="79" height="31" rx="9"/><g class="key" transform="translate(17.0 16.0)"><rect x="-11.0" y="-11.0" width="22" height="22" rx="4" fill="#4E8FE0"/><path class="hi" d="M-9.0 9.0 V-9.0 H9.0"/><path class="lo" d="M-9.0 9.0 H9.0 V-9.0"/><rect x="-11.0" y="-11.0" width="22" height="22" rx="4" class="edge"/><text y="6" fill="#fff">I</text></g><text class="word" x="35" y="20.5">shelf</text></g>
+<g transform="translate(390 134)"><rect class="chip" x="0.5" y="0.5" width="79" height="31" rx="9"/><g class="key" transform="translate(17.0 16.0)"><rect x="-11.0" y="-11.0" width="22" height="22" rx="4" fill="#4E8FE0"/><path class="hi" d="M-9.0 9.0 V-9.0 H9.0"/><path class="lo" d="M-9.0 9.0 H9.0 V-9.0"/><rect x="-11.0" y="-11.0" width="22" height="22" rx="4" class="edge"/><text y="6" fill="#fff">J</text></g><text class="word" x="35" y="20.5">shelf</text></g>
+<g transform="translate(680 44)"><rect class="chip" x="0.5" y="0.5" width="79" height="31" rx="9"/><g class="key" transform="translate(17.0 16.0)"><rect x="-11.0" y="-11.0" width="22" height="22" rx="4" fill="#4E8FE0"/><path class="hi" d="M-9.0 9.0 V-9.0 H9.0"/><path class="lo" d="M-9.0 9.0 H9.0 V-9.0"/><rect x="-11.0" y="-11.0" width="22" height="22" rx="4" class="edge"/><text y="6" fill="#fff">K</text></g><text class="word" x="35" y="20.5">shelf</text></g>
+<g transform="translate(600 256)"><rect class="chip" x="0.5" y="0.5" width="79" height="31" rx="9"/><g class="key" transform="translate(17.0 16.0)"><rect x="-11.0" y="-11.0" width="22" height="22" rx="4" fill="#fff"/><path class="hi" d="M-9.0 9.0 V-9.0 H9.0"/><path class="lo" d="M-9.0 9.0 H9.0 V-9.0"/><rect x="-11.0" y="-11.0" width="22" height="22" rx="4" class="edge"/><text y="6" fill="#000">3</text></g><text class="word" x="35" y="20.5">truck</text></g>
+<g transform="translate(844 184)"><rect class="chip" x="0.5" y="0.5" width="72" height="31" rx="9"/><g class="key" transform="translate(17.0 16.0)"><rect x="-11.0" y="-11.0" width="22" height="22" rx="4" fill="#fff"/><path class="hi" d="M-9.0 9.0 V-9.0 H9.0"/><path class="lo" d="M-9.0 9.0 H9.0 V-9.0"/><rect x="-11.0" y="-11.0" width="22" height="22" rx="4" class="edge"/><text y="6" fill="#000">2</text></g><text class="word" x="35" y="20.5">dock</text></g>
+</g></svg></div></figure>
   <div class="say">
     <div><b>"Move 8 pallets from shelf I to Truck 2 with 3 forklifts"</b>A team is picked and loading starts.</div>
     <div><b>"Truck 2 is late, prioritize Truck 3"</b>Empty forklifts turn round at once.</div>

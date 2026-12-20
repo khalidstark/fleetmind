@@ -12,18 +12,23 @@
 /* FleetMind: a drawing-office sheet. White paper with a faint square grid on the cover, black ink, plain grotesk at regular weight,
    thin black rules under headings, a bold lowercase monospace wordmark, one solid black footer band.
    No gradients, no shadows, no accent colour, no icons in boxes. Cards and media are squircles. */
-:root{--paper:#fff;--paper2:#fff;--card:#fff;--ink:#000;--ink2:#262626;--line:rgba(0,0,0,.26);--brand:#000;--warn:#b81d14;--green:#14683a;--yellow:#111;
+:root{--paper:#fff;--paper2:#fff;--card:#fff;--floor:#f4c430;--ink:#000;--ink2:#262626;--line:rgba(0,0,0,.26);--brand:#000;--warn:#b81d14;--green:#14683a;--yellow:#111;
   --deep:#fff;--on-deep:#000;--on-deep2:#262626;--foot:#000;--on-foot:#fff;--on-foot2:#e8e8e8;--grid:rgba(17,17,17,.075);
   --font:"Helvetica Neue",Helvetica,Arial,"Liberation Sans",sans-serif;--mono:"Geist Mono",ui-monospace,Menlo,Consolas,monospace;--display:var(--font);
   --ease:cubic-bezier(.22,1,.36,1);--r-card:20px;--r-media:16px;--r-ctl:9px}
-@media (prefers-color-scheme:dark){body{background-image:url(site/trails-dark.svg)}:root{--paper:#0c0c0d;--paper2:#0c0c0d;--card:#0c0c0d;--ink:#f3f3f3;--ink2:#d2d2d2;--line:rgba(255,255,255,.3);--green:#5cc58a;--brand:#f3f3f3;--warn:#ff7b72;--yellow:#f3f3f3;
+@media (prefers-color-scheme:dark){body{background-image:url(site/trails-dark.svg)}.trails-shine path{stroke:rgba(255,214,90,.55)}:root{--floor:#1d1a10;--paper:#0c0c0d;--paper2:#0c0c0d;--card:#0c0c0d;--ink:#f3f3f3;--ink2:#d2d2d2;--line:rgba(255,255,255,.3);--green:#5cc58a;--brand:#f3f3f3;--warn:#ff7b72;--yellow:#f3f3f3;
   --deep:#0c0c0d;--on-deep:#f3f3f3;--on-deep2:#d2d2d2;--foot:#000;--grid:rgba(255,255,255,.07);color-scheme:dark}}
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
-/* forklift trails: driven routes (solid), planned routes (dotted), pickup (ring), drop (square) */
-body{margin:0;background:var(--paper) url(site/trails-light.svg) top center/1600px 1400px repeat;color:var(--ink);font:15px/1.6 var(--font);-webkit-font-smoothing:antialiased}
+/* forklift trails engraved into a yellow floor: driven routes (solid), planned (dotted), pickups (ring); a glint runs along the driven ones */
+body{margin:0;background:var(--floor) url(site/trails-light.svg) top center/1600px 1400px repeat;position:relative;color:var(--ink);font:15px/1.6 var(--font);-webkit-font-smoothing:antialiased}
 a{color:inherit}
 img,video{max-width:100%;display:block}
+.trails-shine{position:absolute;left:0;right:0;top:0;height:1400px;overflow:hidden;z-index:-1;pointer-events:none}
+.trails-shine svg{position:absolute;left:50%;top:0;transform:translateX(-50%)}
+.trails-shine path{stroke:rgba(255,255,255,.95);stroke-width:2.4;stroke-dasharray:22 978;stroke-dashoffset:1000;animation:glint 14s linear infinite}
+@keyframes glint{to{stroke-dashoffset:0}}
+@media (prefers-reduced-motion:reduce){.trails-shine{display:none}}
 .wrap{max-width:1160px;margin:0 auto;padding-left:max(24px,env(safe-area-inset-left,0px));padding-right:max(24px,env(safe-area-inset-right,0px))}
 section{padding-block:84px;border-top:1px solid var(--line)}
 nav{position:sticky;top:0;z-index:5;background:var(--paper);color:var(--ink);border-bottom:1px solid var(--ink)}
@@ -129,6 +134,12 @@ footer p:last-child{color:var(--on-foot2);max-width:96ch}
 </style>
 </head>
 <body>
+<div class="trails-shine" aria-hidden="true"><svg viewBox="0 0 1600 1400" width="1600" height="1400" fill="none" stroke-linecap="round">
+<path pathLength="1000" d="M20 1100 L286 1100 Q320 1100 320 1066 L320 859 Q320 825 354 825 L706 825 Q740 825 740 791 L740 749 Q740 715 774 715 L1126 715 Q1160 715 1160 681 L1160 639 Q1160 605 1194 605 L1486 605 Q1520 605 1520 571 L1520 385" style="animation-delay:-0.0s"/>
+<path pathLength="1000" d="M20 1100 L286 1100 Q320 1100 320 1066 L320 1024 Q320 990 354 990 L586 990 Q620 990 620 956 L620 749 Q620 715 654 715 L1006 715 Q1040 715 1040 681 L1040 474 Q1040 440 1074 440 L1366 440 Q1400 440 1400 406 L1400 199 Q1400 165 1434 165 L1640 165" style="animation-delay:-4.6s"/>
+<path pathLength="1000" d="M20 715 L166 715 Q200 715 200 681 L200 584 Q200 550 234 550 L526 550 Q560 550 560 516 L560 419 Q560 385 594 385 L826 385 Q860 385 860 351 L860 144 Q860 110 894 110 L1126 110 Q1160 110 1160 144 L1160 296 Q1160 330 1194 330 L1486 330 Q1520 330 1520 364 L1520 550" style="animation-delay:-6.9s"/>
+<path pathLength="1000" d="M-40 935 L106 935 Q140 935 140 969 L140 1121 Q140 1155 174 1155 L286 1155 Q320 1155 320 1121 L320 1079 Q320 1045 354 1045 L466 1045 Q500 1045 500 1011 L500 859 Q500 825 534 825 L826 825 Q860 825 860 791 L860 584 Q860 550 894 550 L1006 550 Q1040 550 1040 516 L1040 474 Q1040 440 1074 440 L1426 440 Q1460 440 1460 406 L1460 364 Q1460 330 1494 330 L1640 330" style="animation-delay:-11.5s"/>
+</svg></div>
 
 <nav><div class="wrap">
   <a class="logo" href="#top"><span class="mark">FM</span>FleetMind</a>

@@ -12,11 +12,11 @@
 /* FleetMind: a drawing-office sheet. White paper with a faint square grid on the cover, black ink, plain grotesk at regular weight,
    thin black rules under headings, a bold lowercase monospace wordmark, one solid black footer band.
    No gradients, no shadows, no accent colour, no icons in boxes. Cards and media are squircles. */
-:root{--paper:#fff;--paper2:#fff;--card:#fff;--floor:#f4c430;--ink:#000;--ink2:#262626;--line:rgba(0,0,0,.26);--brand:#000;--warn:#b81d14;--green:#14683a;--yellow:#111;
+:root{--paper:#fff;--paper2:#fff;--card:#fff;--floor:#c6c3bc;--ink:#000;--ink2:#262626;--line:rgba(0,0,0,.26);--brand:#000;--warn:#b81d14;--green:#14683a;--yellow:#111;
   --deep:#fff;--on-deep:#000;--on-deep2:#262626;--foot:#000;--on-foot:#fff;--on-foot2:#e8e8e8;--grid:rgba(17,17,17,.075);
   --font:"Helvetica Neue",Helvetica,Arial,"Liberation Sans",sans-serif;--mono:"Geist Mono",ui-monospace,Menlo,Consolas,monospace;--display:var(--font);
   --ease:cubic-bezier(.22,1,.36,1);--r-card:20px;--r-media:16px;--r-ctl:9px}
-@media (prefers-color-scheme:dark){.hero{background-image:url(site/trails-hero-dark.svg)!important}.trails-shine path{stroke:rgba(255,214,90,.55)}.glass{background:rgba(255,255,255,.07)!important;border-color:rgba(255,255,255,.18)!important}.slidenav .dot i{background:rgba(255,255,255,.25)!important}:root{--floor:#1d1a10;--paper:#0c0c0d;--paper2:#0c0c0d;--card:#0c0c0d;--ink:#f3f3f3;--ink2:#d2d2d2;--line:rgba(255,255,255,.3);--green:#5cc58a;--brand:#f3f3f3;--warn:#ff7b72;--yellow:#f3f3f3;
+@media (prefers-color-scheme:dark){.hero{background-image:url(site/trails-hero-dark.svg)!important}.trails-shine path{stroke:rgba(255,255,255,.45)}.glass{background:rgba(255,255,255,.07)!important;border-color:rgba(255,255,255,.18)!important}.slidenav .dot i{background:rgba(255,255,255,.25)!important}:root{--floor:#1b1d21;--paper:#0c0c0d;--paper2:#0c0c0d;--card:#0c0c0d;--ink:#f3f3f3;--ink2:#d2d2d2;--line:rgba(255,255,255,.3);--green:#5cc58a;--brand:#f3f3f3;--warn:#ff7b72;--yellow:#f3f3f3;
   --deep:#0c0c0d;--on-deep:#f3f3f3;--on-deep2:#d2d2d2;--foot:#000;--grid:rgba(255,255,255,.07);color-scheme:dark}}
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
@@ -40,7 +40,7 @@ h3{font-size:21px;letter-spacing:-.02em}
 .lede{font-size:clamp(16px,1.6vw,19px);line-height:1.5;color:var(--ink2);max-width:58ch;margin:0}
 .hero{position:relative;overflow:hidden;padding-block:36px 104px;border-top:0;background:var(--floor) url(site/trails-hero-light.svg) bottom center/1600px 900px no-repeat}
 .hero .wrap{position:relative;z-index:1;max-width:1480px}
-/* forklift routes cut into the yellow floor: driven (solid), planned (dotted), a pickup (ring); one glint travels the floor route */
+/* forklift routes cut into a concrete floor: driven (solid), planned (dotted), a pickup (ring); one glint travels the floor route */
 .trails-shine{position:absolute;inset:0;overflow:hidden;pointer-events:none}
 .trails-shine svg{position:absolute;left:50%;bottom:0;transform:translateX(-50%)}
 .trails-shine path{stroke:rgba(255,255,255,.95);stroke-width:2.4;stroke-dasharray:26 974;stroke-dashoffset:1000;animation:glint 20s linear infinite}
@@ -55,7 +55,7 @@ h3{font-size:21px;letter-spacing:-.02em}
 .hero h1{margin:0 0 40px;max-width:none;font-size:clamp(40px,6vw,96px);line-height:.98;letter-spacing:-.05em;text-wrap:pretty}
 .hero h1 em{display:inline}
 .s-text .row{display:flex;gap:28px;align-items:flex-end;flex-wrap:wrap}
-/* the description sits in an ink window: white on black, 19.7:1 (white straight on the yellow would be 1.6:1) */
+/* the description sits in an ink window: white on black, 19.7:1 (white straight on the concrete would be 1.8:1) */
 .hero .lede{flex:0 1 620px;margin:0;background:#0b0b0b;color:#fff;padding:22px 24px 24px;border-radius:var(--r-card)}
 .hero .btns{margin:0}
 .s-pic{align-self:center;justify-self:center;width:min(100%,1120px)}

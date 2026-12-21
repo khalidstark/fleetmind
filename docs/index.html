@@ -88,7 +88,7 @@ section>.wrap>*,footer>.wrap>*{max-width:1160px}
 .hero-pic{margin:0;align-self:center}
 
 @media (max-width:900px){.hero-grid{grid-template-columns:1fr}.hero-pic{margin-top:32px}}
-.statband{padding-bottom:12px}
+.statband{padding-block:6px 18px}
 .statband .stats{margin-top:0;border-top:0}
 .btns{display:flex;gap:10px;flex-wrap:wrap;margin-top:30px}
 .btn{display:inline-flex;align-items:center;gap:8px;padding:12px 20px;border-radius:var(--r-ctl);font-weight:500;text-decoration:none;font-size:14px;border:1px solid var(--ink);transition:background-color .12s var(--ease),color .12s var(--ease)}
@@ -165,6 +165,18 @@ footer p:last-child{color:var(--on-foot2);max-width:96ch}
 }
 .btn:active{transform:translateY(1px)}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.btn{transition-duration:.01ms}*{animation-duration:.01ms!important;animation-delay:0s!important;animation-timeline:auto!important}}
+/* the site as a stack of rounded cards on a slightly darker page: hero, numbers, each section, footer */
+:root{--page:#e9e9e6}
+:root[data-theme=dark]{--page:#050505;--paper:#141415;--paper2:#141415;--card:#141415;--deep:#141415;--foot:#1f1f21}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--page:#050505;--paper:#141415;--paper2:#141415;--card:#141415;--deep:#141415;--foot:#1f1f21}}
+body{background:var(--page)}
+nav{background:var(--page);border-bottom:0}
+nav .wrap{padding-left:36px;padding-right:36px}
+@media (max-width:600px){nav .wrap{padding-left:30px;padding-right:30px}}
+.hero,.statband,section,footer{margin:0 12px 12px;border-radius:26px;border-top:0;background:var(--paper)}
+footer{background:var(--foot)}
+@supports (corner-shape:squircle){.hero,.statband,section,footer{corner-shape:squircle}}
+@media (max-width:600px){.hero,.statband,section,footer{margin:0 6px 6px;border-radius:20px}}
 </style>
 <script>document.documentElement.classList.add("js");try{var t=localStorage.getItem("fm-theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
 </head>
@@ -214,14 +226,14 @@ footer p:last-child{color:var(--on-foot2);max-width:96ch}
 <g transform="translate(538 374)"><rect class="chip" x="0.5" y="0.5" width="72" height="31" rx="9"/><g class="key" transform="translate(17.0 16.0)"><rect x="-11.0" y="-11.0" width="22" height="22" rx="4" fill="#fff"/><path class="hi" d="M-9.0 9.0 V-9.0 H9.0"/><path class="lo" d="M-9.0 9.0 H9.0 V-9.0"/><rect x="-11.0" y="-11.0" width="22" height="22" rx="4" class="edge"/><text y="6" fill="#000">1</text></g><text class="word" x="35" y="20.5">dock</text></g>
 </g></svg></figure>
 </div></header>
-<div class="wrap statband">
+<div class="statband"><div class="wrap">
   <div class="stats">
     <div><b>~90 ms</b><span>to re-plan the whole fleet</span></div>
     <div><b>300+</b><span>pallets planned in one go</span></div>
     <div><b>0</b><span>collisions in 24 long random test runs</span></div>
     <div><b>2,292</b><span>storage positions on the real site it runs</span></div>
   </div>
-</div>
+</div></div>
 
 <section class="alt" id="idea"><div class="wrap">
   <h2>One sentence in. <em>A whole fleet working.</em></h2>

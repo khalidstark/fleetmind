@@ -10,7 +10,6 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,300..900&family=Geist+Mono:wght@400;500;700&family=Silkscreen&display=swap" rel="stylesheet">
-<script type="importmap">{"imports":{"three":"./site/vendor/three.module.min.js","three/addons/":"./site/vendor/"}}</script>
 <style>
 /* FleetMind, night shift: a black floor, white type, one safety-yellow line that is always a route.
    Planned routes are dotted, driven routes are solid; every moving line on the page follows that rule. */
@@ -96,24 +95,43 @@ section{position:relative;padding-block:clamp(96px,13vw,168px) 0}
 @media (max-width:860px){.sh{grid-template-columns:1fr}}
 .rule{height:1px;background:var(--line2);transform-origin:left;transform:scaleX(var(--k,1))}
 
-/* hero: the scene fills it; copy sits on the left over a dark falloff */
-.hero{position:relative;min-height:max(660px,min(100svh,980px));display:flex;align-items:flex-end;padding:0 0 64px;overflow:hidden;isolation:isolate}
-.stage{position:absolute;inset:0;z-index:-1;cursor:grab}
-.stage:active{cursor:grabbing}
-.stage canvas{width:100%;height:100%;display:block;opacity:0;transition:opacity 1.6s var(--ease)}
-.stage.ready canvas{opacity:1}
-@media (min-width:981px){.stage canvas{-webkit-mask-image:linear-gradient(90deg,transparent 24%,#000 52%);mask-image:linear-gradient(90deg,transparent 24%,#000 52%)}}
-.hero::before{content:"";position:absolute;inset:0;z-index:0;pointer-events:none;
-  background:linear-gradient(90deg,var(--bg) 0%,color-mix(in srgb,var(--bg) 92%,transparent) 30%,color-mix(in srgb,var(--bg) 50%,transparent) 46%,transparent 62%),linear-gradient(0deg,var(--bg) 0%,transparent 26%),linear-gradient(180deg,color-mix(in srgb,var(--bg) 70%,transparent) 0%,transparent 18%)}
-.hero .wrap{position:relative;z-index:1;width:100%;pointer-events:none}
-.hero .wrap>*{pointer-events:auto}
-.hero h1{max-width:13.5ch;margin-bottom:30px}
-.hero .lede{color:var(--tx);max-width:46ch}
-.hero .row{display:flex;gap:44px;align-items:flex-end;flex-wrap:wrap}
-.hint{position:absolute;right:max(28px,5vw);bottom:70px;z-index:1;font:400 12px var(--mono);color:var(--tx3);pointer-events:none}
-@media (max-width:980px){.hero{display:block;padding-top:min(56svh,470px)}.stage{bottom:auto;height:min(64svh,540px)}.hero::before{background:linear-gradient(0deg,var(--bg) 0%,var(--bg) calc(100% - min(64svh,540px)),color-mix(in srgb,var(--bg) 60%,transparent) calc(100% - min(46svh,400px)),transparent calc(100% - min(30svh,260px)))}.hint{display:none}}
-@media (max-width:980px){.hero h1{font-size:clamp(40px,10vw,64px)}}
-
+/* hero: the route map. Shelves on the left, one shared corridor, trucks and the dock on the right.
+   Driven routes are solid, planned ones dotted; each forklift leaves a short lit trail in its own colour. */
+.hero{position:relative;min-height:max(680px,min(100svh,960px));display:flex;align-items:center;padding:110px 0 72px;overflow:hidden;isolation:isolate}
+.hero::after{content:"";position:absolute;inset:-4% -4% -4% 20%;z-index:-1;pointer-events:none;opacity:.9;
+  background:url(site/hero-lineart.svg) right center/auto 110% no-repeat;
+  -webkit-mask-image:linear-gradient(100deg,transparent 8%,#000 46%);mask-image:linear-gradient(100deg,transparent 8%,#000 46%);
+  transform:translate3d(calc(var(--px,0) * -14px),calc(var(--py,0) * -10px),0);transition:transform 1.2s var(--ease)}
+:root:not([data-theme=light]) .hero::after{filter:invert(1)}
+.hero-grid{display:grid;grid-template-columns:minmax(0,.74fr) minmax(0,1.26fr);gap:48px 56px;align-items:center;width:100%}
+.hero h1{font-size:clamp(34px,3.15vw,41px);max-width:none;margin-bottom:28px}
+.hero .lede{color:var(--tx);max-width:44ch}
+.fleetmap{margin:0;color:var(--tx);transform:translate3d(calc(var(--px,0) * 8px),calc(var(--py,0) * 6px),0);transition:transform 1.2s var(--ease)}
+.fleetmap svg{display:block;width:100%;height:auto;overflow:visible}
+.fleetmap .rt{fill:none;stroke:currentColor;stroke-width:1.3;transition:opacity .5s var(--ease),stroke-width .5s var(--ease)}
+.fleetmap .drv{opacity:.62}
+.fleetmap .plan{opacity:.5;stroke-dasharray:1.5 5;stroke-linecap:round;animation:flow 1.6s linear infinite}
+@keyframes flow{to{stroke-dashoffset:-13}}
+.fleetmap .trail{fill:none;stroke-width:2.6;stroke-linecap:round;filter:drop-shadow(0 0 4px currentColor);opacity:0}
+.fleetmap .chip{cursor:pointer;outline:none}
+.fleetmap .cbg{fill:#fff;stroke:#000;stroke-width:1;transition:transform .4s var(--ease)}
+.fleetmap .word{font:400 13px var(--font);fill:#000}
+.fleetmap .key .edge{fill:none;stroke:#000;stroke-width:1}
+.fleetmap .key path{fill:none}
+.fleetmap .key .hi{stroke:rgba(255,255,255,.6);stroke-width:2}
+.fleetmap .key .lo{stroke:rgba(0,0,0,.3);stroke-width:2}
+.fleetmap .key text{font:400 16px/1 "Silkscreen",var(--mono);text-anchor:middle;text-transform:uppercase;-webkit-font-smoothing:none}
+.fleetmap .ping{fill:none;stroke:var(--acc);stroke-width:1.5;opacity:0;transform-box:fill-box;transform-origin:center}
+.fleetmap .dest.hit .ping{animation:ping 1.1s var(--ease)}
+@keyframes ping{0%{opacity:.9;transform:scale(.8)}100%{opacity:0;transform:scale(2.6)}}
+.fleetmap .chip:focus-visible .cbg{stroke:var(--acc);stroke-width:2}
+/* pointing at a shelf or a truck keeps only its routes lit */
+.fleetmap.focus .rt:not(.on),.fleetmap.focus .trail:not(.on),.fleetmap.focus .agent:not(.on){opacity:.12!important}
+.fleetmap.focus .rt.on{opacity:1;stroke-width:1.8}
+.fleetmap .agent{transition:opacity .5s var(--ease)}
+@media (max-width:980px){.hero{padding-top:100px}.hero-grid{grid-template-columns:1fr}.hero h1{font-size:clamp(40px,10vw,64px)}.hero::after{inset:30% -10% -4% -10%}}
+@media (max-width:900px){nav .theme{margin-left:auto}}
+@media (prefers-reduced-motion:reduce){.fleetmap .agents,.fleetmap .trails{display:none}}
 .btns{display:flex;gap:12px;flex-wrap:wrap;margin-top:30px}
 .btn{display:inline-flex;align-items:center;gap:10px;height:48px;padding:0 22px;border-radius:4px;font:600 14px var(--font);font-stretch:110%;text-decoration:none;border:1px solid var(--line2);color:var(--tx);
   transition:background-color .25s var(--ease),color .25s var(--ease),border-color .25s var(--ease)}
@@ -297,15 +315,55 @@ main>.route{z-index:0}
 </div></nav>
 
 <header class="hero" id="top">
-  <div class="stage" aria-label="A forklift moving pallets between two stacks. Drag to turn the view." role="img"><canvas></canvas></div>
-  <div class="wrap">
-    <h1><span>You say what to load.</span> <span class="dim">The forklifts do it.</span></h1>
-    <div class="row">
+  <div class="wrap hero-grid">
+    <div class="hero-copy">
+      <h1><span>You say what to load.</span> <span>The forklifts do it.</span></h1>
       <p class="lede">FleetMind is software that runs a warehouse's forklifts. A supervisor types or says what has to go on which truck; FleetMind decides which forklift moves which pallet, drives them without collisions, and re-plans by itself when something goes wrong.</p>
+      <div class="btns"><a class="btn primary" href="#demo">Watch the demo</a><a class="btn" href="#how">See how it decides</a></div>
     </div>
-    <div class="btns"><a class="btn primary" href="#demo">Watch the demo</a><a class="btn" href="#how">See how it decides</a></div>
+    <figure class="fleetmap"><svg viewBox="-6 0 652 440" role="img" aria-label="Five shelves, I to M, send forklifts A, B, C, E and F along routes that merge into one corridor and branch out again to Trucks 2, 3 and 4 and Dock 1. Dotted lines are planned routes.">
+<defs><marker id="fmtip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1.5 L9 5 L1 8.5" fill="none" stroke="context-stroke" stroke-width="1.2" stroke-linejoin="round"/></marker>
+<path id="fm0" d="M110.0 50.0 C187.0 50.0 173.0 192.0 250.0 192.0 L390 192.0 C464.8 192.0 451.2 66.0 526.0 66.0"/>
+<path id="fm1" d="M110.0 131.0 C187.0 131.0 173.0 200.0 250.0 200.0 L390 200.0 C464.8 200.0 451.2 74.0 526.0 74.0"/>
+<path id="fm2" d="M110.0 139.0 C187.0 139.0 173.0 208.0 250.0 208.0 L390 208.0 C464.8 208.0 451.2 176.0 526.0 176.0"/>
+<path id="fm3" d="M110.0 216.0 C187.0 216.0 173.0 216.0 250.0 216.0 L390 216.0 C464.8 216.0 451.2 184.0 526.0 184.0"/>
+<path id="fm4" d="M110.0 224.0 C187.0 224.0 173.0 224.0 250.0 224.0 L390 224.0 C464.8 224.0 451.2 286.0 526.0 286.0"/>
+<path id="fm5" d="M110.0 301.0 C187.0 301.0 173.0 232.0 250.0 232.0 L390 232.0 C464.8 232.0 451.2 294.0 526.0 294.0"/>
+<path id="fm6" d="M110.0 309.0 C187.0 309.0 173.0 240.0 250.0 240.0 L390 240.0 C466.7 240.0 452.8 386.0 529.5 386.0"/>
+<path id="fm7" d="M110.0 390.0 C187.0 390.0 173.0 248.0 250.0 248.0 L390 248.0 C466.7 248.0 452.8 394.0 529.5 394.0"/>
+</defs><g class="routes">
+<use href="#fm0" class="rt drv" data-from="I" data-to="2" marker-end="url(#fmtip)"/>
+<use href="#fm1" class="rt plan" data-from="J" data-to="2" marker-end="url(#fmtip)"/>
+<use href="#fm2" class="rt drv" data-from="J" data-to="3" marker-end="url(#fmtip)"/>
+<use href="#fm3" class="rt drv" data-from="K" data-to="3" marker-end="url(#fmtip)"/>
+<use href="#fm4" class="rt plan" data-from="K" data-to="4" marker-end="url(#fmtip)"/>
+<use href="#fm5" class="rt drv" data-from="L" data-to="4" marker-end="url(#fmtip)"/>
+<use href="#fm6" class="rt plan" data-from="L" data-to="1" marker-end="url(#fmtip)"/>
+<use href="#fm7" class="rt drv" data-from="M" data-to="1" marker-end="url(#fmtip)"/>
+</g><g class="trails">
+<use href="#fm0" class="trail" data-for="A" data-from="I" data-to="2" style="stroke:#F2B705"/>
+<use href="#fm2" class="trail" data-for="B" data-from="J" data-to="3" style="stroke:#1FA3A3"/>
+<use href="#fm3" class="trail" data-for="C" data-from="K" data-to="3" style="stroke:#E0589A"/>
+<use href="#fm5" class="trail" data-for="E" data-from="L" data-to="4" style="stroke:#F2762E"/>
+<use href="#fm7" class="trail" data-for="F" data-from="M" data-to="1" style="stroke:#6DB33F"/>
+</g><g class="chips">
+<g class="chip" data-node="I" transform="translate(30 34)" tabindex="0" aria-label="Shelf I"><rect class="cbg" x=".5" y=".5" width="79" height="31" rx="9"/><g transform="translate(17 16)"><g class="key"><rect x="-11" y="-11" width="22" height="22" rx="4" fill="#4E8FE0"/><path class="hi" d="M-9 9 V-9 H9"/><path class="lo" d="M-9 9 H9 V-9"/><rect x="-11" y="-11" width="22" height="22" rx="4" class="edge"/><text y="6" fill="#fff">I</text></g></g><text class="word" x="35" y="20.5">shelf</text></g>
+<g class="chip" data-node="J" transform="translate(30 119)" tabindex="0" aria-label="Shelf J"><rect class="cbg" x=".5" y=".5" width="79" height="31" rx="9"/><g transform="translate(17 16)"><g class="key"><rect x="-11" y="-11" width="22" height="22" rx="4" fill="#4E8FE0"/><path class="hi" d="M-9 9 V-9 H9"/><path class="lo" d="M-9 9 H9 V-9"/><rect x="-11" y="-11" width="22" height="22" rx="4" class="edge"/><text y="6" fill="#fff">J</text></g></g><text class="word" x="35" y="20.5">shelf</text></g>
+<g class="chip" data-node="K" transform="translate(30 204)" tabindex="0" aria-label="Shelf K"><rect class="cbg" x=".5" y=".5" width="79" height="31" rx="9"/><g transform="translate(17 16)"><g class="key"><rect x="-11" y="-11" width="22" height="22" rx="4" fill="#4E8FE0"/><path class="hi" d="M-9 9 V-9 H9"/><path class="lo" d="M-9 9 H9 V-9"/><rect x="-11" y="-11" width="22" height="22" rx="4" class="edge"/><text y="6" fill="#fff">K</text></g></g><text class="word" x="35" y="20.5">shelf</text></g>
+<g class="chip" data-node="L" transform="translate(30 289)" tabindex="0" aria-label="Shelf L"><rect class="cbg" x=".5" y=".5" width="79" height="31" rx="9"/><g transform="translate(17 16)"><g class="key"><rect x="-11" y="-11" width="22" height="22" rx="4" fill="#4E8FE0"/><path class="hi" d="M-9 9 V-9 H9"/><path class="lo" d="M-9 9 H9 V-9"/><rect x="-11" y="-11" width="22" height="22" rx="4" class="edge"/><text y="6" fill="#fff">L</text></g></g><text class="word" x="35" y="20.5">shelf</text></g>
+<g class="chip" data-node="M" transform="translate(30 374)" tabindex="0" aria-label="Shelf M"><rect class="cbg" x=".5" y=".5" width="79" height="31" rx="9"/><g transform="translate(17 16)"><g class="key"><rect x="-11" y="-11" width="22" height="22" rx="4" fill="#4E8FE0"/><path class="hi" d="M-9 9 V-9 H9"/><path class="lo" d="M-9 9 H9 V-9"/><rect x="-11" y="-11" width="22" height="22" rx="4" class="edge"/><text y="6" fill="#fff">M</text></g></g><text class="word" x="35" y="20.5">shelf</text></g>
+<g class="chip dest" data-node="2" transform="translate(534 54)" tabindex="0" aria-label="Truck 2"><circle class="ping" cx="39.5" cy="16" r="18"/><rect class="cbg" x=".5" y=".5" width="79" height="31" rx="9"/><g transform="translate(17 16)"><g class="key"><rect x="-11" y="-11" width="22" height="22" rx="4" fill="#fff"/><path class="hi" d="M-9 9 V-9 H9"/><path class="lo" d="M-9 9 H9 V-9"/><rect x="-11" y="-11" width="22" height="22" rx="4" class="edge"/><text y="6" fill="#000">2</text></g></g><text class="word" x="35" y="20.5">truck</text></g>
+<g class="chip dest" data-node="3" transform="translate(534 164)" tabindex="0" aria-label="Truck 3"><circle class="ping" cx="39.5" cy="16" r="18"/><rect class="cbg" x=".5" y=".5" width="79" height="31" rx="9"/><g transform="translate(17 16)"><g class="key"><rect x="-11" y="-11" width="22" height="22" rx="4" fill="#fff"/><path class="hi" d="M-9 9 V-9 H9"/><path class="lo" d="M-9 9 H9 V-9"/><rect x="-11" y="-11" width="22" height="22" rx="4" class="edge"/><text y="6" fill="#000">3</text></g></g><text class="word" x="35" y="20.5">truck</text></g>
+<g class="chip dest" data-node="4" transform="translate(534 274)" tabindex="0" aria-label="Truck 4"><circle class="ping" cx="39.5" cy="16" r="18"/><rect class="cbg" x=".5" y=".5" width="79" height="31" rx="9"/><g transform="translate(17 16)"><g class="key"><rect x="-11" y="-11" width="22" height="22" rx="4" fill="#fff"/><path class="hi" d="M-9 9 V-9 H9"/><path class="lo" d="M-9 9 H9 V-9"/><rect x="-11" y="-11" width="22" height="22" rx="4" class="edge"/><text y="6" fill="#000">4</text></g></g><text class="word" x="35" y="20.5">truck</text></g>
+<g class="chip dest" data-node="1" transform="translate(538 374)" tabindex="0" aria-label="Dock 1"><circle class="ping" cx="36.0" cy="16" r="18"/><rect class="cbg" x=".5" y=".5" width="72" height="31" rx="9"/><g transform="translate(17 16)"><g class="key"><rect x="-11" y="-11" width="22" height="22" rx="4" fill="#fff"/><path class="hi" d="M-9 9 V-9 H9"/><path class="lo" d="M-9 9 H9 V-9"/><rect x="-11" y="-11" width="22" height="22" rx="4" class="edge"/><text y="6" fill="#000">1</text></g></g><text class="word" x="35" y="20.5">dock</text></g>
+</g><g class="agents">
+<g class="agent" data-path="fm0" data-to="2" data-dur="6.5" data-off="0"><g class="key"><rect x="-11" y="-11" width="22" height="22" rx="4" fill="#F2B705"/><path class="hi" d="M-9 9 V-9 H9"/><path class="lo" d="M-9 9 H9 V-9"/><rect x="-11" y="-11" width="22" height="22" rx="4" class="edge"/><text y="6" fill="#000">A</text></g></g>
+<g class="agent" data-path="fm2" data-to="3" data-dur="7.5" data-off="0.35"><g class="key"><rect x="-11" y="-11" width="22" height="22" rx="4" fill="#1FA3A3"/><path class="hi" d="M-9 9 V-9 H9"/><path class="lo" d="M-9 9 H9 V-9"/><rect x="-11" y="-11" width="22" height="22" rx="4" class="edge"/><text y="6" fill="#000">B</text></g></g>
+<g class="agent" data-path="fm3" data-to="3" data-dur="6" data-off="0.65"><g class="key"><rect x="-11" y="-11" width="22" height="22" rx="4" fill="#E0589A"/><path class="hi" d="M-9 9 V-9 H9"/><path class="lo" d="M-9 9 H9 V-9"/><rect x="-11" y="-11" width="22" height="22" rx="4" class="edge"/><text y="6" fill="#000">C</text></g></g>
+<g class="agent" data-path="fm5" data-to="4" data-dur="8" data-off="0.18"><g class="key"><rect x="-11" y="-11" width="22" height="22" rx="4" fill="#F2762E"/><path class="hi" d="M-9 9 V-9 H9"/><path class="lo" d="M-9 9 H9 V-9"/><rect x="-11" y="-11" width="22" height="22" rx="4" class="edge"/><text y="6" fill="#000">E</text></g></g>
+<g class="agent" data-path="fm7" data-to="1" data-dur="7" data-off="0.82"><g class="key"><rect x="-11" y="-11" width="22" height="22" rx="4" fill="#6DB33F"/><path class="hi" d="M-9 9 V-9 H9"/><path class="lo" d="M-9 9 H9 V-9"/><rect x="-11" y="-11" width="22" height="22" rx="4" class="edge"/><text y="6" fill="#000">F</text></g></g>
+</g></svg></figure>
   </div>
-  
 </header>
 
 <main>
@@ -647,7 +705,46 @@ main>.route{z-index:0}
   })(0);
 })();
 </script>
-<script type="module" src="site/hero3d.js"></script>
+<script>
+/* hero map: forklifts glide their routes with a lit trail; a truck pings when one arrives; pointing at a node keeps its routes lit */
+(() => {
+  const fig = document.querySelector(".fleetmap"), svg = fig.querySelector("svg"), still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const A = [...svg.querySelectorAll(".agent")].map(g => {
+    const path = svg.getElementById(g.dataset.path), L = path.getTotalLength(), trail = svg.querySelector(`.trail[data-for="${g.querySelector("text").textContent}"]`);
+    return { g, path, L, trail, dur: +g.dataset.dur, off: +g.dataset.off, to: g.dataset.to, last: 0 };
+  });
+  const dest = k => svg.querySelector(`.dest[data-node="${k}"]`), SEG = 110;
+  let on = true;
+  new IntersectionObserver(([e]) => { on = e.isIntersecting; if (on) requestAnimationFrame(frame); }).observe(fig);
+  function frame(now) {
+    const t = now / 1000;
+    for (const a of A) {
+      const p = (t / a.dur + a.off) % 1, l = a.L * p, q = a.path.getPointAtLength(l);
+      const fade = Math.min(1, p / .05, (1 - p) / .05);
+      a.g.setAttribute("transform", `translate(${q.x} ${q.y})`); a.g.style.opacity = fade;
+      a.trail.style.strokeDasharray = `${Math.min(SEG, l)} ${a.L + SEG}`; a.trail.style.strokeDashoffset = -Math.max(0, l - SEG);
+      a.trail.style.opacity = fade * .95;
+      if (p < a.last) { const d = dest(a.to); d.classList.remove("hit"); void d.getBBox(); d.classList.add("hit"); }
+      a.last = p;
+    }
+    if (on) requestAnimationFrame(frame);
+  }
+  if (!still) requestAnimationFrame(frame);
+  // focus a node
+  const chips = [...svg.querySelectorAll(".chip")];
+  const lit = k => {
+    fig.classList.toggle("focus", !!k);
+    svg.querySelectorAll(".rt,.trail").forEach(r => r.classList.toggle("on", !!k && (r.dataset.from === k || r.dataset.to === k)));
+    A.forEach(a => a.g.classList.toggle("on", !!k && a.trail.classList.contains("on")));
+  };
+  chips.forEach(c => { c.addEventListener("pointerenter", () => lit(c.dataset.node)); c.addEventListener("pointerleave", () => lit(null));
+    c.addEventListener("focus", () => lit(c.dataset.node)); c.addEventListener("blur", () => lit(null)); });
+  // the map and the line art lean slightly with the pointer
+  const hero = document.querySelector(".hero");
+  if (!still) hero.addEventListener("pointermove", e => { const r = hero.getBoundingClientRect();
+    hero.style.setProperty("--px", ((e.clientX - r.left) / r.width - .5).toFixed(3)); hero.style.setProperty("--py", ((e.clientY - r.top) / r.height - .5).toFixed(3)); });
+})();
+</script>
 <script type="module" src="site/explainers.js"></script>
 </body>
 </html>

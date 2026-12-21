@@ -66,21 +66,15 @@ section>.wrap>*,footer>.wrap>*{max-width:1160px}
 /* opens with the sentence across the top left; after a moment the copy folds into a left column and the control room comes in on the right */
 .hero-grid{display:grid;grid-template-columns:minmax(0,.82fr) minmax(0,1.18fr);column-gap:56px;align-items:start}
 .hero-copy{min-width:0}
-.hero h1{margin:0 0 30px;max-width:none;font-size:clamp(34px,3.7vw,58px);line-height:1;letter-spacing:-.045em;text-wrap:pretty;view-transition-name:hero-h1}
+.hero h1{margin:0 0 30px;max-width:none;font-size:clamp(34px,3.7vw,58px);line-height:1;letter-spacing:-.045em;text-wrap:pretty}
 .hero h1 em{display:inline}
 .hero .row{display:flex;flex-direction:column;align-items:flex-start;gap:26px}
 /* description straight on the field, pure black: 8.3:1 on the blue, 5.5:1 on its darkest grain */
-.hero .lede{margin:0;max-width:52ch;color:var(--ink);view-transition-name:hero-lede}
-.hero .btns{margin:0;view-transition-name:hero-btns}
-.hero-pic{margin:0;align-self:center;view-transition-name:hero-pic}
-html.js:not(.revealed) .hero-grid{grid-template-columns:minmax(0,1fr)}
-html.js:not(.revealed) .hero-pic{display:none}
-html.js:not(.revealed) .hero h1{font-size:clamp(40px,6vw,96px);margin-bottom:36px}
+.hero .lede{margin:0;max-width:52ch;color:var(--ink)}
+.hero .btns{margin:0}
+.hero-pic{margin:0;align-self:center}
 
-::view-transition-group(*){animation-duration:.9s;animation-timing-function:cubic-bezier(.22,1,.36,1)}
-::view-transition-new(hero-pic){animation:pic-in .9s cubic-bezier(.22,1,.36,1) .15s both}
-@keyframes pic-in{from{opacity:0;transform:translateX(80px)}}
-@media (max-width:900px){.hero-grid,html.js:not(.revealed) .hero-grid{grid-template-columns:1fr}.hero-pic{margin-top:32px}}
+@media (max-width:900px){.hero-grid{grid-template-columns:1fr}.hero-pic{margin-top:32px}}
 .statband{padding-bottom:12px}
 .statband .stats{margin-top:0;border-top:0}
 .btns{display:flex;gap:10px;flex-wrap:wrap;margin-top:30px}
@@ -159,7 +153,7 @@ footer p:last-child{color:var(--on-foot2);max-width:96ch}
 .btn:active{transform:translateY(1px)}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.btn{transition-duration:.01ms}*{animation-duration:.01ms!important;animation-delay:0s!important;animation-timeline:auto!important}}
 </style>
-<script>document.documentElement.classList.add("js");if(matchMedia("(prefers-reduced-motion: reduce)").matches)document.documentElement.classList.add("revealed")</script>
+<script>document.documentElement.classList.add("js")</script>
 </head>
 <body>
 
@@ -344,25 +338,5 @@ footer p:last-child{color:var(--on-foot2);max-width:96ch}
   <p>Sources: IFR press release for World Robotics 2026 Service Robots (30 Sep 2026); IFR, "VDA 5050 explained". Real site: Order Picking Dataset from a Warehouse of a Footwear Manufacturing Company, Mendeley Data (CC BY 4.0). Research papers used are listed in <a href="https://github.com/khalidstark/fleetmind/blob/main/docs/papers.md">docs/papers.md</a>.</p>
 </div></footer>
 
-<script>
-/* hero: after a moment, fold the copy into the left column and bring the control room in on the right (once).
-   The hero holds the taller of its two heights from the start, so nothing below it moves. */
-(() => {
-  const root = document.documentElement, hero = document.querySelector('.hero');
-  if (!hero || root.classList.contains('revealed')) return;
-  const hold = () => {
-    if (root.classList.contains('revealed')) { hero.style.minHeight = ''; return; }
-    hero.style.minHeight = '';
-    const before = hero.offsetHeight;
-    root.classList.add('revealed'); const after = hero.offsetHeight; root.classList.remove('revealed');
-    hero.style.minHeight = Math.max(before, after) + 'px';
-  };
-  hold(); addEventListener('resize', hold);
-  setTimeout(() => {
-    const go = () => { root.classList.add('revealed'); hero.style.minHeight = ''; };
-    if (document.startViewTransition && !document.hidden) document.startViewTransition(go); else go();
-  }, 2600);
-})();
-</script>
 </body>
 </html>

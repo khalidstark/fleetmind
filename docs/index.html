@@ -175,6 +175,13 @@ nav .wrap{padding-left:36px;padding-right:36px}
 @media (max-width:600px){nav .wrap{padding-left:30px;padding-right:30px}}
 .hero,.statband,section,footer{margin:0 12px 12px;border-radius:26px;border-top:0;background:var(--paper)}
 footer{background:var(--foot)}
+/* the card in view (nearest the middle of the screen) or under the pointer lifts, with a soft shadow spreading beneath it */
+.hero,.statband,section,footer{position:relative;transition:transform .6s var(--ease),box-shadow .6s var(--ease)}
+.hero.lift,.statband.lift,section.lift,footer.lift,.statband:hover,section:hover,footer:hover{z-index:1;transform:translateY(-6px);
+  box-shadow:0 2px 4px rgba(0,0,0,.04),0 18px 36px -12px rgba(0,0,0,.16),0 46px 80px -36px rgba(0,0,0,.28)}
+:root[data-theme=dark] :is(.hero,.statband,section,footer):is(.lift,:hover){box-shadow:0 0 0 1px rgba(255,255,255,.07),0 24px 50px -16px rgba(0,0,0,.9),0 50px 90px -30px rgba(0,0,0,.95)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) :is(.hero,.statband,section,footer):is(.lift,:hover){box-shadow:0 0 0 1px rgba(255,255,255,.07),0 24px 50px -16px rgba(0,0,0,.9),0 50px 90px -30px rgba(0,0,0,.95)}}
+@media (prefers-reduced-motion:reduce){.hero,.statband,section,footer{transform:none!important}}
 @supports (corner-shape:squircle){.hero,.statband,section,footer{corner-shape:squircle}}
 @media (max-width:600px){.hero,.statband,section,footer{margin:0 6px 6px;border-radius:20px}}
 </style>
@@ -378,6 +385,26 @@ footer{background:var(--foot)}
   }));
   sys.addEventListener('change', sync);
   sync();
+})();
+</script>
+<script>
+/* mark the card nearest the middle of the viewport so it lifts */
+(() => {
+  const cards = [...document.querySelectorAll('.hero, .statband, section, footer')];
+  let on = null, queued = false;
+  const pick = () => {
+    queued = false;
+    const mid = innerHeight / 2; let best = null, d = Infinity;
+    for (const c of cards) {
+      const r = c.getBoundingClientRect();
+      if (r.bottom < 0 || r.top > innerHeight) continue;
+      const dist = r.top <= mid && r.bottom >= mid ? 0 : Math.min(Math.abs(r.top - mid), Math.abs(r.bottom - mid));
+      if (dist < d) { d = dist; best = c; }
+    }
+    if (best !== on) { on && on.classList.remove('lift'); best && best.classList.add('lift'); on = best; }
+  };
+  const ask = () => { if (!queued) { queued = true; requestAnimationFrame(pick); } };
+  addEventListener('scroll', ask, { passive: true }); addEventListener('resize', ask); pick();
 })();
 </script>
 </body>

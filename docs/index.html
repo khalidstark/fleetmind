@@ -150,7 +150,7 @@ footer p{margin:0 0 6px}
 footer .wrap p:first-child{font-family:var(--mono);font-weight:700;font-size:13px}
 footer a{color:var(--on-foot)}
 footer p:last-child{color:var(--on-foot2);max-width:96ch}
-@supports (corner-shape:squircle){.card,.shot,video,.loop,.btn{corner-shape:squircle}}
+@supports (corner-shape:squircle){.card,.shot,video,.loop,.btn,.bars i{corner-shape:squircle}}
 /* motion: one staggered entrance on the cover (capped at the 4th child), then content rises into place as it scrolls in */
 @keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
 @keyframes rule{from{transform:scaleX(0)}to{transform:scaleX(1)}}
@@ -177,12 +177,14 @@ nav .wrap{padding-left:36px;padding-right:36px}
 footer{background:var(--foot)}
 /* the card in view (nearest the middle of the screen) or under the pointer lifts, with a soft shadow spreading beneath it */
 .hero,.statband,section,footer{position:relative;transition:transform .6s var(--ease),box-shadow .6s var(--ease)}
-.hero.lift,.statband.lift,section.lift,footer.lift,.statband:hover,section:hover,footer:hover{z-index:1;transform:translateY(-6px);
+.hero.lift,.statband.lift,section.lift,footer.lift,.hero:hover,.statband:hover,section:hover,footer:hover{z-index:1;transform:translateY(-6px);
   box-shadow:0 2px 4px rgba(0,0,0,.04),0 18px 36px -12px rgba(0,0,0,.16),0 46px 80px -36px rgba(0,0,0,.28)}
 :root[data-theme=dark] :is(.hero,.statband,section,footer):is(.lift,:hover){box-shadow:0 0 0 1px rgba(255,255,255,.07),0 24px 50px -16px rgba(0,0,0,.9),0 50px 90px -30px rgba(0,0,0,.95)}
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]) :is(.hero,.statband,section,footer):is(.lift,:hover){box-shadow:0 0 0 1px rgba(255,255,255,.07),0 24px 50px -16px rgba(0,0,0,.9),0 50px 90px -30px rgba(0,0,0,.95)}}
 @media (prefers-reduced-motion:reduce){.hero,.statband,section,footer{transform:none!important}}
-@supports (corner-shape:squircle){.hero,.statband,section,footer{corner-shape:squircle}}
+/* a squircle reads smaller than a circular arc of the same radius, so the cards get a larger one */
+@supports (corner-shape:squircle){.hero,.statband,section,footer{corner-shape:squircle;border-radius:44px}
+  @media (max-width:600px){.hero,.statband,section,footer{border-radius:32px}}}
 @media (max-width:600px){.hero,.statband,section,footer{margin:0 6px 6px;border-radius:20px}}
 </style>
 <script>document.documentElement.classList.add("js");try{var t=localStorage.getItem("fm-theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>

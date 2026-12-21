@@ -170,10 +170,28 @@ footer p:last-child{color:var(--on-foot2);max-width:96ch}
 :root[data-theme=dark]{--page:#050505;--paper:#141415;--paper2:#141415;--card:#141415;--deep:#141415;--foot:#1f1f21}
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]){--page:#050505;--paper:#141415;--paper2:#141415;--card:#141415;--deep:#141415;--foot:#1f1f21}}
 body{background:var(--page)}
-nav{background:var(--page);border-bottom:0}
-nav .wrap{padding-left:36px;padding-right:36px}
-@media (max-width:600px){nav .wrap{padding-left:30px;padding-right:30px}}
-.hero,.statband,section,footer{margin:0 12px 12px;border-radius:26px;border-top:0;background:var(--paper)}
+nav{background:color-mix(in srgb,var(--page) 55%,transparent);-webkit-backdrop-filter:blur(18px) saturate(1.3);backdrop-filter:blur(18px) saturate(1.3);border-bottom:0}
+/* behind the cards: soft colour fields (turquoise, yellow, pink, blue from the app palette) drifting slowly, with grain on top */
+.bgfx{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none;background:var(--page)}
+.bgfx i{position:absolute;inset:-25%;display:block;will-change:transform}
+.bgfx i:nth-child(1){background:
+  radial-gradient(38% 42% at 22% 28%,var(--fx1),transparent 70%),
+  radial-gradient(34% 40% at 78% 70%,var(--fx2),transparent 70%);
+  animation:fx-a 26s ease-in-out infinite alternate}
+.bgfx i:nth-child(2){background:
+  radial-gradient(30% 36% at 70% 22%,var(--fx3),transparent 70%),
+  radial-gradient(36% 40% at 30% 78%,var(--fx4),transparent 70%);
+  animation:fx-b 33s ease-in-out infinite alternate}
+.bgfx i:nth-child(3){inset:0;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");opacity:var(--fx-grain);mix-blend-mode:var(--fx-blend);will-change:auto}
+@keyframes fx-a{0%{transform:translate(0,0) rotate(0deg) scale(1)}50%{transform:translate(8%,6%) rotate(14deg) scale(1.08)}100%{transform:translate(-6%,9%) rotate(-10deg) scale(.96)}}
+@keyframes fx-b{0%{transform:translate(0,0) rotate(0deg) scale(1.05)}50%{transform:translate(-9%,-5%) rotate(-16deg) scale(.95)}100%{transform:translate(7%,-8%) rotate(12deg) scale(1.1)}}
+@media (prefers-reduced-motion:reduce){.bgfx i{animation:none}}
+:root{--page:#e6ecea;--fx1:rgba(31,163,163,.62);--fx2:rgba(242,183,5,.58);--fx3:rgba(224,88,154,.34);--fx4:rgba(78,143,224,.42);--fx-grain:.55;--fx-blend:multiply}
+:root[data-theme=dark]{--page:#06080a;--fx1:rgba(31,163,163,.78);--fx2:rgba(242,183,5,.5);--fx3:rgba(224,88,154,.5);--fx4:rgba(78,143,224,.62);--fx-grain:.5;--fx-blend:overlay}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--page:#06080a;--fx1:rgba(31,163,163,.78);--fx2:rgba(242,183,5,.5);--fx3:rgba(224,88,154,.5);--fx4:rgba(78,143,224,.62);--fx-grain:.5;--fx-blend:overlay}}
+nav .wrap{padding-left:48px;padding-right:48px}
+@media (max-width:600px){nav .wrap{padding-left:36px;padding-right:36px}}
+.hero,.statband,section,footer{margin:0 24px 20px;border-radius:26px;border-top:0;background:var(--paper)}
 footer{background:var(--foot)}
 /* the card in view (nearest the middle of the screen) or under the pointer lifts, with a soft shadow spreading beneath it */
 .hero,.statband,section,footer{position:relative;transition:transform .6s var(--ease),box-shadow .6s var(--ease)}
@@ -185,11 +203,12 @@ footer{background:var(--foot)}
 /* a squircle reads smaller than a circular arc of the same radius, so the cards get a larger one */
 @supports (corner-shape:squircle){.hero,.statband,section,footer{corner-shape:squircle;border-radius:44px}
   @media (max-width:600px){.hero,.statband,section,footer{border-radius:32px}}}
-@media (max-width:600px){.hero,.statband,section,footer{margin:0 6px 6px;border-radius:20px}}
+@media (max-width:600px){.hero,.statband,section,footer{margin:0 12px 12px;border-radius:20px}}
 </style>
 <script>document.documentElement.classList.add("js");try{var t=localStorage.getItem("fm-theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
 </head>
 <body>
+<div class="bgfx" aria-hidden="true"><i></i><i></i><i></i></div>
 
 <nav><div class="wrap">
   <a class="logo" href="#top"><span class="mark">FM</span>FleetMind</a>

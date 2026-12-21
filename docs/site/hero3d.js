@@ -25,7 +25,6 @@ controls.minPolarAngle = 0.55; controls.maxPolarAngle = 1.32;
 controls.autoRotate = !still; controls.autoRotateSpeed = 0.35;
 
 // ---------- light: one hard key from above, a warm rim from behind, a cool fill
-scene.add(new THREE.HemisphereLight(0x8fa3b8, 0x050505, 0.45));
 const key = new THREE.DirectionalLight(0xffffff, 2.6);
 key.position.set(4, 10, 5); key.castShadow = true;
 key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -0.0004; key.shadow.normalBias = 0.02;
@@ -37,8 +36,19 @@ const fill = new THREE.DirectionalLight(0x6f9fff, 0.35); fill.position.set(-6, 2
 // ---------- floor: matte concrete, a faint square grid and painted lane edges
 const floor = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshStandardMaterial({ color: 0x0c0c0c, roughness: 0.92 }));
 floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
-const grid = new THREE.GridHelper(40, 40, 0x2a2a2a, 0x1a1a1a);
-grid.position.y = 0.002; grid.material.transparent = true; grid.material.opacity = 0.7; scene.add(grid);
+let grid = null;
+const hemi = new THREE.HemisphereLight(0x8fa3b8, 0x050505, 0.45); scene.add(hemi);
+function theme() {                    // black floor at night, pale concrete by day
+  const light = document.documentElement.dataset.theme === "light";
+  floor.material.color.set(light ? 0xe9e9e6 : 0x0c0c0c);
+  scene.fog.color.set(light ? 0xffffff : 0x000000);
+  hemi.intensity = light ? 1.1 : 0.45; hemi.groundColor.set(light ? 0xbdbdb8 : 0x050505);
+  renderer.toneMappingExposure = light ? 0.95 : 1.05;
+  if (grid) { scene.remove(grid); grid.geometry.dispose(); }
+  grid = new THREE.GridHelper(40, 40, light ? 0xc9c9c5 : 0x2a2a2a, light ? 0xd8d8d4 : 0x1a1a1a);
+  grid.position.y = 0.002; grid.material.transparent = true; grid.material.opacity = 0.7; scene.add(grid);
+}
+theme(); document.addEventListener("themechange", theme);
 const paint = new THREE.MeshBasicMaterial({ color: 0xf2b705, transparent: true, opacity: 0.55 });
 for (const z of [-1.25, 1.25]) for (let x = -7; x <= 7; x += 0.9) {
   const d = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.06), paint);

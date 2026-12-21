@@ -6,35 +6,45 @@
 <title>FleetMind</title>
 <meta name="description" content="A team of AI agents that runs warehouse forklifts from plain-language commands and re-plans on its own when the day goes wrong.">
 <meta name="theme-color" content="#000000">
+<script>try{var t=localStorage.getItem("fm-theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,300..900&family=Geist+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,300..900&family=Geist+Mono:wght@400;500;700&family=Silkscreen&display=swap" rel="stylesheet">
 <script type="importmap">{"imports":{"three":"./site/vendor/three.module.min.js","three/addons/":"./site/vendor/"}}</script>
 <style>
 /* FleetMind, night shift: a black floor, white type, one safety-yellow line that is always a route.
    Planned routes are dotted, driven routes are solid; every moving line on the page follows that rule. */
 :root{--bg:#000;--tx:#f1f0ec;--tx2:#a3a6ab;--tx3:#6b6e74;--line:rgba(255,255,255,.12);--line2:rgba(255,255,255,.22);
-  --acc:#F2B705;--warn:#ff5a4e;--raise:rgba(255,255,255,.035);
+  --acc:#F2B705;--acc-tx:#F2B705;--warn:#ff5a4e;--raise:rgba(0,0,0,.55);--well:#000;--soft:rgba(255,255,255,.07);--grid:rgba(255,255,255,.06);--rack:#26282c;--rack2:#383b40;
+  --fx-base:.07;--fx-glow:.42;--fx-blend:screen;
   --font:"Archivo","Helvetica Neue",Arial,sans-serif;--mono:"Geist Mono",ui-monospace,Menlo,monospace;
   --ease:cubic-bezier(.22,1,.36,1);color-scheme:dark}
+:root[data-theme=light]{--bg:#fff;--tx:#0b0b0b;--tx2:#45484d;--tx3:#7b7e84;--line:rgba(0,0,0,.12);--line2:rgba(0,0,0,.26);
+  --acc:#F2B705;--acc-tx:#000;--warn:#d63a2f;--raise:rgba(255,255,255,.72);--well:#f6f6f4;--soft:rgba(0,0,0,.06);--grid:rgba(0,0,0,.08);--rack:#d6d7d9;--rack2:#c3c5c8;
+  --fx-base:.06;--fx-glow:.3;--fx-blend:multiply;color-scheme:light}
 *{box-sizing:border-box}
-html{scroll-behavior:smooth;background:var(--bg)}
-body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.6 var(--font);font-stretch:100%;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+html{scroll-behavior:smooth;background:var(--bg);transition:background-color .4s var(--ease)}
+body{margin:0;color:var(--tx);transition:color .4s var(--ease);font:16px/1.6 var(--font);font-stretch:100%;-webkit-font-smoothing:antialiased;overflow-x:hidden}
 a{color:inherit}
 img,video{max-width:100%;display:block}
 ::selection{background:var(--acc);color:#000}
 .wrap{max-width:1240px;margin:0 auto;padding-inline:max(28px,5vw)}
 @media (min-width:1400px){.wrap{padding-inline:40px}}
 
-/* floor: a faint square grid that drifts slower than the page */
-.floor{position:fixed;inset:-40px;z-index:-1;pointer-events:none;
-  background:radial-gradient(1.2px 1.2px at 0 0,rgba(255,255,255,.13) 50%,transparent 51%) 0 0/48px 48px;
-  transform:translate3d(0,calc(var(--sy,0) * -.08px),0);
-  -webkit-mask-image:radial-gradient(ellipse 90% 70% at 50% 40%,#000 30%,transparent 85%);mask-image:radial-gradient(ellipse 90% 70% at 50% 40%,#000 30%,transparent 85%)}
+/* background: the first site's pixel field in the forklift colours, swapping turquoise, blue, orange.
+   Faint everywhere; a soft light follows the pointer (or drifts by itself) and brings it up. */
+@property --fx-c{syntax:'<color>';inherits:true;initial-value:#1FA3A3}
+:root{--fx-tile:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' shape-rendering='crispEdges'%3E%3Crect x='1' y='0' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='3' y='0' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='6' y='0' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='8' y='0' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='10' y='0' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='11' y='0' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='14' y='0' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='15' y='0' width='1' height='1' fill='rgba%280%2C0%2C0%2C.07%29'/%3E%3Crect x='21' y='0' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='0' y='1' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='1' y='1' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='4' y='1' width='1' height='1' fill='rgba%280%2C0%2C0%2C.07%29'/%3E%3Crect x='9' y='1' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='10' y='1' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='11' y='1' width='1' height='1' fill='rgba%280%2C0%2C0%2C.07%29'/%3E%3Crect x='20' y='1' width='1' height='1' fill='rgba%280%2C0%2C0%2C.07%29'/%3E%3Crect x='3' y='2' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='6' y='2' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='8' y='2' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='22' y='2' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='6' y='3' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='8' y='3' width='1' height='1' fill='rgba%280%2C0%2C0%2C.07%29'/%3E%3Crect x='9' y='3' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='10' y='3' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='12' y='3' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='13' y='3' width='1' height='1' fill='rgba%280%2C0%2C0%2C.07%29'/%3E%3Crect x='16' y='3' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='3' y='4' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='4' y='4' width='1' height='1' fill='rgba%280%2C0%2C0%2C.07%29'/%3E%3Crect x='5' y='4' width='1' height='1' fill='rgba%280%2C0%2C0%2C.07%29'/%3E%3Crect x='6' y='4' width='1' height='1' fill='rgba%280%2C0%2C0%2C.07%29'/%3E%3Crect x='10' y='4' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='19' y='4' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='2' y='5' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='4' y='5' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='5' y='5' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='6' y='5' width='1' height='1' fill='rgba%280%2C0%2C0%2C.07%29'/%3E%3Crect x='7' y='5' width='1' height='1' fill='rgba%280%2C0%2C0%2C.07%29'/%3E%3Crect x='9' y='5' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='10' y='5' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='11' y='5' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='12' y='5' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='14' y='5' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='17' y='5' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='18' y='5' width='1' height='1' fill='rgba%280%2C0%2C0%2C.07%29'/%3E%3Crect x='21' y='5' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='2' y='6' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='3' y='6' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='7' y='6' width='1' height='1' fill='rgba%280%2C0%2C0%2C.07%29'/%3E%3Crect x='8' y='6' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='11' y='6' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='13' y='6' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='20' y='6' width='1' height='1' fill='rgba%280%2C0%2C0%2C.07%29'/%3E%3Crect x='1' y='7' width='1' height='1' fill='rgba%280%2C0%2C0%2C.07%29'/%3E%3Crect x='8' y='7' width='1' height='1' fill='rgba%280%2C0%2C0%2C.07%29'/%3E%3Crect x='11' y='7' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='12' y='7' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='14' y='7' width='1' height='1' fill='rgba%280%2C0%2C0%2C.07%29'/%3E%3Crect x='22' y='7' width='1' height='1' fill='rgba%280%2C0%2C0%2C.07%29'/%3E%3Crect x='23' y='7' width='1' height='1' fill='rgba%280%2C0%2C0%2C.07%29'/%3E%3Crect x='0' y='8' width='1' height='1' fill='rgba%280%2C0%2C0%2C.07%29'/%3E%3Crect x='1' y='8' width='1' height='1' fill='rgba%280%2C0%2C0%2C.07%29'/%3E%3Crect x='8' y='8' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='14' y='8' width='1' height='1' fill='rgba%280%2C0%2C0%2C.07%29'/%3E%3Crect x='23' y='8' width='1' height='1' fill='rgba%280%2C0%2C0%2C.07%29'/%3E%3Crect x='0' y='9' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='1' y='9' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='4' y='9' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='10' y='9' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='11' y='9' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='19' y='9' width='1' height='1' fill='rgba%280%2C0%2C0%2C.07%29'/%3E%3Crect x='20' y='9' width='1' height='1' fill='rgba%280%2C0%2C0%2C.07%29'/%3E%3Crect x='22' y='9' width='1' height='1' fill='rgba%280%2C0%2C0%2C.07%29'/%3E%3Crect x='0' y='10' width='1' height='1' fill='rgba%280%2C0%2C0%2C.07%29'/%3E%3Crect x='2' y='10' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='13' y='10' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='15' y='10' width='1' height='1' fill='rgba%280%2C0%2C0%2C.07%29'/%3E%3Crect x='16' y='10' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='18' y='10' width='1' height='1' fill='rgba%280%2C0%2C0%2C.07%29'/%3E%3Crect x='2' y='11' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='4' y='11' width='1' height='1' fill='rgba%280%2C0%2C0%2C.07%29'/%3E%3Crect x='23' y='11' width='1' height='1' fill='rgba%280%2C0%2C0%2C.07%29'/%3E%3Crect x='3' y='12' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='4' y='12' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='6' y='12' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='7' y='12' width='1' height='1' fill='rgba%280%2C0%2C0%2C.07%29'/%3E%3Crect x='8' y='12' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='12' y='12' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='15' y='12' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='18' y='12' width='1' height='1' fill='rgba%280%2C0%2C0%2C.07%29'/%3E%3Crect x='0' y='13' width='1' height='1' fill='rgba%280%2C0%2C0%2C.07%29'/%3E%3Crect x='4' y='13' width='1' height='1' fill='rgba%280%2C0%2C0%2C.07%29'/%3E%3Crect x='7' y='13' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='10' y='13' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='14' y='13' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='18' y='13' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='20' y='13' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='23' y='13' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='3' y='14' width='1' height='1' fill='rgba%280%2C0%2C0%2C.07%29'/%3E%3Crect x='4' y='14' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='8' y='14' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='9' y='14' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='12' y='14' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='16' y='14' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='18' y='14' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='1' y='15' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='3' y='15' width='1' height='1' fill='rgba%280%2C0%2C0%2C.07%29'/%3E%3Crect x='4' y='15' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='5' y='15' width='1' height='1' fill='rgba%280%2C0%2C0%2C.07%29'/%3E%3Crect x='6' y='15' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='7' y='15' width='1' height='1' fill='rgba%280%2C0%2C0%2C.07%29'/%3E%3Crect x='13' y='15' width='1' height='1' fill='rgba%280%2C0%2C0%2C.07%29'/%3E%3Crect x='15' y='15' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='16' y='15' width='1' height='1' fill='rgba%280%2C0%2C0%2C.07%29'/%3E%3Crect x='17' y='15' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='20' y='15' width='1' height='1' fill='rgba%280%2C0%2C0%2C.07%29'/%3E%3Crect x='23' y='15' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='14' y='16' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='15' y='16' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='16' y='16' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='18' y='16' width='1' height='1' fill='rgba%280%2C0%2C0%2C.07%29'/%3E%3Crect x='19' y='16' width='1' height='1' fill='rgba%280%2C0%2C0%2C.07%29'/%3E%3Crect x='20' y='16' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='1' y='17' width='1' height='1' fill='rgba%280%2C0%2C0%2C.07%29'/%3E%3Crect x='4' y='17' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='10' y='17' width='1' height='1' fill='rgba%280%2C0%2C0%2C.07%29'/%3E%3Crect x='14' y='17' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='18' y='17' width='1' height='1' fill='rgba%280%2C0%2C0%2C.07%29'/%3E%3Crect x='20' y='17' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='22' y='17' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='0' y='18' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='1' y='18' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='3' y='18' width='1' height='1' fill='rgba%280%2C0%2C0%2C.07%29'/%3E%3Crect x='13' y='18' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='16' y='18' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='22' y='18' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='8' y='19' width='1' height='1' fill='rgba%280%2C0%2C0%2C.07%29'/%3E%3Crect x='9' y='19' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='10' y='19' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='12' y='19' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='19' y='19' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='1' y='20' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='3' y='20' width='1' height='1' fill='rgba%280%2C0%2C0%2C.07%29'/%3E%3Crect x='4' y='20' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='7' y='20' width='1' height='1' fill='rgba%280%2C0%2C0%2C.07%29'/%3E%3Crect x='17' y='20' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='18' y='20' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='19' y='20' width='1' height='1' fill='rgba%280%2C0%2C0%2C.07%29'/%3E%3Crect x='23' y='20' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='0' y='21' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='9' y='21' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='11' y='21' width='1' height='1' fill='rgba%280%2C0%2C0%2C.07%29'/%3E%3Crect x='14' y='21' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='20' y='21' width='1' height='1' fill='rgba%280%2C0%2C0%2C.07%29'/%3E%3Crect x='22' y='21' width='1' height='1' fill='rgba%280%2C0%2C0%2C.07%29'/%3E%3Crect x='0' y='22' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='3' y='22' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='8' y='22' width='1' height='1' fill='rgba%280%2C0%2C0%2C.07%29'/%3E%3Crect x='11' y='22' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='12' y='22' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='16' y='22' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='20' y='22' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='23' y='22' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='11' y='23' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='12' y='23' width='1' height='1' fill='rgba%28255%2C255%2C255%2C.2%29'/%3E%3Crect x='16' y='23' width='1' height='1' fill='rgba%280%2C0%2C0%2C.07%29'/%3E%3Crect x='19' y='23' width='1' height='1' fill='rgba%280%2C0%2C0%2C.07%29'/%3E%3C/svg%3E")}
+.bgfx{position:fixed;inset:0;z-index:-1;pointer-events:none;background:var(--fx-tile) 0 0/144px 144px repeat,var(--fx-c);image-rendering:pixelated;
+  mix-blend-mode:var(--fx-blend);opacity:var(--fx-base);animation:fx-swap 24s linear infinite;transition:opacity .6s var(--ease)}
+.bgfx.lit{opacity:var(--fx-glow);
+  -webkit-mask-image:radial-gradient(circle var(--fx-r,460px) at var(--mx,72%) var(--my,30%),#000 0%,rgba(0,0,0,.45) 40%,transparent 100%);
+  mask-image:radial-gradient(circle var(--fx-r,460px) at var(--mx,72%) var(--my,30%),#000 0%,rgba(0,0,0,.45) 40%,transparent 100%)}
+@keyframes fx-swap{0%{--fx-c:#1FA3A3}27.33%{--fx-c:#1FA3A3}33.33%{--fx-c:#4E8FE0}60.67%{--fx-c:#4E8FE0}66.67%{--fx-c:#F2762E}94%{--fx-c:#F2762E}100%{--fx-c:#1FA3A3}}
 
 /* top bar */
 nav{position:fixed;inset:0 0 auto;z-index:20;transition:background-color .4s var(--ease),box-shadow .4s var(--ease)}
-nav.solid{background:rgba(0,0,0,.72);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:inset 0 -1px 0 var(--line)}
+nav.solid{background:color-mix(in srgb,var(--bg) 74%,transparent);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:inset 0 -1px 0 var(--line)}
 nav .wrap{display:flex;align-items:center;gap:28px;height:68px;max-width:none}
 .logo{display:flex;align-items:center;font:700 22px/1 var(--mono);letter-spacing:-.01em;text-transform:lowercase;text-decoration:none;color:var(--tx)}
 .wm{position:relative;display:inline-flex;align-items:baseline;white-space:nowrap;line-height:1;padding-right:var(--wm-pad,.5em)}
@@ -49,15 +59,30 @@ nav .links a{text-decoration:none;position:relative;padding:6px 0;transition:col
 nav .links a::after{content:"";position:absolute;left:0;right:0;bottom:0;height:1px;background:var(--acc);transform:scaleX(0);transform-origin:left;transition:transform .35s var(--ease)}
 nav .links a:hover,nav .links a.here{color:var(--tx)}
 nav .links a:hover::after,nav .links a.here::after{transform:scaleX(1)}
-@media (max-width:900px){nav .links{display:none}}
+@media (max-width:900px){nav .links{display:none}.theme{margin-left:auto}}
+.theme{display:flex;align-items:flex-start;gap:8px;margin-left:4px;height:38px;padding-top:4px}
+/* 0 | 1 push buttons: a squat keycap face on a tall extruded side; the chosen one is held down */
+.theme button{--ext:9px;position:relative;width:30px;height:28px;margin:0;padding:0;border:2px solid #000;border-radius:7px;
+  background:#fff;color:#000;font:400 16px/1 "Silkscreen",var(--mono);cursor:pointer;-webkit-font-smoothing:none;
+  box-shadow:0 var(--ext) 0 -2px #5c5c5c,0 var(--ext) 0 0 #000,inset 0 -3px 0 #d4d4d4,inset 0 2px 0 #fff;
+  transform:translateY(0);transition:transform .09s var(--ease),box-shadow .09s var(--ease)}
+.theme button:hover{transform:translateY(1px);box-shadow:0 calc(var(--ext) - 1px) 0 -2px #5c5c5c,0 calc(var(--ext) - 1px) 0 0 #000,inset 0 -3px 0 #d4d4d4,inset 0 2px 0 #fff}
+.theme button:active,.theme button[aria-pressed=true]{transform:translateY(calc(var(--ext) - 2px));box-shadow:0 2px 0 -2px #000,0 2px 0 0 #000,inset 0 3px 0 #cfcfcf}
+.theme button[aria-pressed=true]{background:#000;color:#fff;box-shadow:0 2px 0 -2px #000,0 2px 0 0 #000,inset 0 3px 0 #333}
+.theme button:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+:root[data-theme=dark] .theme button[aria-pressed=true]{box-shadow:0 0 0 1px rgba(255,255,255,.45),0 2px 0 -2px #000,0 2px 0 0 #000,inset 0 3px 0 #333}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .theme button[aria-pressed=true]{box-shadow:0 0 0 1px rgba(255,255,255,.45),0 2px 0 -2px #000,0 2px 0 0 #000,inset 0 3px 0 #333}}
+@media (prefers-reduced-motion:reduce){.theme button{transition:none}}
+
+
 
 /* type */
 h1,h2,h3{margin:0;font-weight:700;text-wrap:balance}
 h1{font-size:clamp(40px,4.9vw,78px);line-height:.95;letter-spacing:-.025em;font-stretch:118%;font-weight:800;text-transform:uppercase}
 h1 span{display:block}
-h1 .dim{color:var(--tx3)}
-h2{font-size:clamp(30px,3.9vw,54px);line-height:1.02;letter-spacing:-.022em;font-stretch:112%;max-width:20ch}
-h2 em{font-style:normal;display:block;color:var(--tx2);font-weight:500}
+h1 .dim{color:inherit}
+h2{font-size:clamp(30px,3.9vw,54px);line-height:1.02;letter-spacing:-.022em;font-stretch:112%;max-width:22ch}
+h2 em{font-style:normal}
 h3{font-size:19px;letter-spacing:-.01em;font-stretch:108%;line-height:1.25}
 p{margin:0}
 .lede{font-size:clamp(16px,1.4vw,19px);line-height:1.6;color:var(--tx2);max-width:58ch}
@@ -79,14 +104,14 @@ section{position:relative;padding-block:clamp(96px,13vw,168px) 0}
 .stage.ready canvas{opacity:1}
 @media (min-width:981px){.stage canvas{-webkit-mask-image:linear-gradient(90deg,transparent 24%,#000 52%);mask-image:linear-gradient(90deg,transparent 24%,#000 52%)}}
 .hero::before{content:"";position:absolute;inset:0;z-index:0;pointer-events:none;
-  background:linear-gradient(90deg,#000 0%,rgba(0,0,0,.92) 30%,rgba(0,0,0,.5) 46%,rgba(0,0,0,0) 62%),linear-gradient(0deg,#000 0%,rgba(0,0,0,0) 26%),linear-gradient(180deg,rgba(0,0,0,.7) 0%,rgba(0,0,0,0) 18%)}
+  background:linear-gradient(90deg,var(--bg) 0%,color-mix(in srgb,var(--bg) 92%,transparent) 30%,color-mix(in srgb,var(--bg) 50%,transparent) 46%,transparent 62%),linear-gradient(0deg,var(--bg) 0%,transparent 26%),linear-gradient(180deg,color-mix(in srgb,var(--bg) 70%,transparent) 0%,transparent 18%)}
 .hero .wrap{position:relative;z-index:1;width:100%;pointer-events:none}
 .hero .wrap>*{pointer-events:auto}
 .hero h1{max-width:13.5ch;margin-bottom:30px}
-.hero .lede{color:#c9cbcf;max-width:46ch}
+.hero .lede{color:var(--tx);max-width:46ch}
 .hero .row{display:flex;gap:44px;align-items:flex-end;flex-wrap:wrap}
 .hint{position:absolute;right:max(28px,5vw);bottom:70px;z-index:1;font:400 12px var(--mono);color:var(--tx3);pointer-events:none}
-@media (max-width:980px){.hero{display:block;padding-top:min(56svh,470px)}.stage{bottom:auto;height:min(64svh,540px)}.hero::before{background:linear-gradient(0deg,#000 0%,#000 calc(100% - min(64svh,540px)),rgba(0,0,0,.6) calc(100% - min(46svh,400px)),rgba(0,0,0,0) calc(100% - min(30svh,260px)))}.hint{display:none}}
+@media (max-width:980px){.hero{display:block;padding-top:min(56svh,470px)}.stage{bottom:auto;height:min(64svh,540px)}.hero::before{background:linear-gradient(0deg,var(--bg) 0%,var(--bg) calc(100% - min(64svh,540px)),color-mix(in srgb,var(--bg) 60%,transparent) calc(100% - min(46svh,400px)),transparent calc(100% - min(30svh,260px)))}.hint{display:none}}
 @media (max-width:980px){.hero h1{font-size:clamp(40px,10vw,64px)}}
 
 .btns{display:flex;gap:12px;flex-wrap:wrap;margin-top:30px}
@@ -110,7 +135,7 @@ section{position:relative;padding-block:clamp(96px,13vw,168px) 0}
 .three{display:grid;grid-template-columns:repeat(3,1fr);gap:0;border-top:1px solid var(--line2)}
 .three>div{padding:28px 32px 8px 0;position:relative}
 .three>div+div{padding-left:32px;border-left:1px solid var(--line)}
-.three .n{font:500 12px var(--mono);color:var(--acc);display:block;margin-bottom:28px}
+.three .n{font:500 12px var(--mono);color:var(--acc-tx);display:block;margin-bottom:28px}
 .three p{color:var(--tx2);margin-top:12px;font-size:15px}
 .three .quote{color:var(--tx);font-size:17px;line-height:1.45;margin-top:18px;font-stretch:104%}
 @media (max-width:860px){.three{grid-template-columns:1fr}.three>div+div{padding-left:0;border-left:0;border-top:1px solid var(--line)}}
@@ -118,7 +143,7 @@ section{position:relative;padding-block:clamp(96px,13vw,168px) 0}
 .versus p{font-size:clamp(17px,1.5vw,21px);line-height:1.45;padding-left:22px;border-left:2px solid var(--line2);color:var(--tx2)}
 .versus p:last-child{border-color:var(--acc);color:var(--tx)}
 .versus b{display:block;font:500 12px var(--mono);color:var(--tx3);margin-bottom:10px}
-.versus p:last-child b{color:var(--acc)}
+.versus p:last-child b{color:var(--acc-tx)}
 @media (max-width:760px){.versus{grid-template-columns:1fr}}
 
 /* problem: columns of text between hairlines */
@@ -128,11 +153,11 @@ section{position:relative;padding-block:clamp(96px,13vw,168px) 0}
 .cols p{color:var(--tx2);margin-top:12px;font-size:15px}
 .cols.two{grid-template-columns:1fr 1fr;border-top:1px solid var(--line)}
 .big{font:300 clamp(44px,5vw,72px)/1 var(--font);font-stretch:112%;letter-spacing:-.03em;display:block;margin-bottom:14px}
-.big small{font-size:.38em;color:var(--acc);font-weight:500;margin-left:10px;letter-spacing:0}
+.big small{font-size:.38em;color:var(--acc-tx);font-weight:500;margin-left:10px;letter-spacing:0}
 @media (max-width:860px){.cols,.cols.two{grid-template-columns:1fr}.cols>div+div{padding-left:0;border-left:0;border-top:1px solid var(--line)}}
 
 /* explainer frames */
-.x{position:relative;background:var(--raise);border:1px solid var(--line);border-radius:6px}
+.x{position:relative;background:var(--raise);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);border:1px solid var(--line);border-radius:6px}
 .x canvas{display:block;width:100%}
 
 /* the loop */
@@ -140,12 +165,12 @@ section{position:relative;padding-block:clamp(96px,13vw,168px) 0}
 .xl-say{display:flex;gap:10px;flex-wrap:wrap}
 .xl-say button{font:500 13.5px var(--font);color:var(--tx2);background:transparent;border:1px solid var(--line2);border-radius:999px;padding:9px 16px;cursor:pointer;text-align:left;transition:all .25s var(--ease)}
 .xl-say button:hover{color:var(--tx);border-color:var(--tx2)}
-.xl-say button[aria-pressed=true]{color:#000;background:var(--tx);border-color:var(--tx)}
+.xl-say button[aria-pressed=true]{color:var(--bg);background:var(--tx);border-color:var(--tx)}
 .xloop svg{width:100%;height:auto;margin:18px 0 6px;overflow:visible}
 .xl-track{stroke:var(--line2);stroke-width:1.5;fill:none}
 .xl-back{stroke:var(--line2);stroke-width:1.5;fill:none;stroke-dasharray:2 6;stroke-linecap:round;animation:dash 1.4s linear infinite}
 @keyframes dash{to{stroke-dashoffset:-16}}
-.xl-node circle{fill:#000;stroke:var(--line2);stroke-width:1.5;transition:all .4s var(--ease)}
+.xl-node circle{fill:var(--bg);stroke:var(--line2);stroke-width:1.5;transition:all .4s var(--ease)}
 .xl-node text{fill:var(--tx3);font:600 15px var(--font);font-stretch:110%;text-anchor:middle;transition:fill .4s}
 .xl-node.done circle{stroke:var(--tx2)}
 .xl-node.done text{fill:var(--tx2)}
@@ -153,7 +178,7 @@ section{position:relative;padding-block:clamp(96px,13vw,168px) 0}
 .xl-node.on text{fill:var(--tx)}
 .xl-pulse{fill:var(--acc);filter:drop-shadow(0 0 8px rgba(242,183,5,.8))}
 .xl-head{font-size:15px;color:var(--tx);min-height:3.2em}
-.xl-out{margin:12px 0 0;min-height:6.4em;padding:16px 18px;border-radius:4px;background:#000;border:1px solid var(--line);font:400 13px/1.7 var(--mono);color:#d8dade;white-space:pre-wrap;overflow-wrap:anywhere}
+.xl-out{margin:12px 0 0;min-height:6.4em;padding:16px 18px;border-radius:4px;background:var(--well);border:1px solid var(--line);font:400 13px/1.7 var(--mono);color:var(--tx);white-space:pre-wrap;overflow-wrap:anywhere}
 .xl-out::after{content:"";display:inline-block;width:7px;height:14px;margin-left:2px;vertical-align:-2px;background:var(--acc);animation:blink 1s steps(1) infinite}
 @keyframes blink{50%{opacity:0}}
 
@@ -161,7 +186,7 @@ section{position:relative;padding-block:clamp(96px,13vw,168px) 0}
 .dsteps{margin-top:120px;border-top:1px solid var(--line2)}
 .dstep{display:grid;grid-template-columns:minmax(0,.78fr) minmax(0,1.22fr);gap:56px;padding:72px 0 64px;border-bottom:1px solid var(--line)}
 .dstep .txt{position:relative;padding-left:52px}
-.dstep .n{position:absolute;left:0;top:4px;font:500 12px var(--mono);color:var(--acc)}
+.dstep .n{position:absolute;left:0;top:4px;font:500 12px var(--mono);color:var(--acc-tx)}
 .dstep .n::after{content:"";position:absolute;left:4px;top:30px;width:1px;height:calc(var(--h,0) * 1px);background:linear-gradient(var(--acc),transparent)}
 .dstep h3{font-size:clamp(24px,2.4vw,32px);font-stretch:112%;letter-spacing:-.02em;line-height:1.1}
 .dstep .txt p{color:var(--tx2);margin-top:16px;max-width:42ch}
@@ -185,7 +210,7 @@ section{position:relative;padding-block:clamp(96px,13vw,168px) 0}
 .xf-sum::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--acc);margin-right:10px;vertical-align:1px}
 
 /* assign + route */
-.xassign canvas{height:340px}
+.xassign canvas{height:360px}
 .xroute canvas{height:auto;aspect-ratio:17/9.6;cursor:crosshair}
 .xfoot{display:flex;gap:16px;align-items:center;justify-content:space-between;padding:14px 18px;border-top:1px solid var(--line);font-size:13.5px;color:var(--tx2);min-height:56px}
 .xfoot button{flex:none;font:500 12.5px var(--font);color:var(--tx);background:transparent;border:1px solid var(--line2);border-radius:999px;padding:7px 14px;cursor:pointer}
@@ -196,10 +221,10 @@ section{position:relative;padding-block:clamp(96px,13vw,168px) 0}
 .xsend{padding:18px}
 .xsend svg{width:100%;height:auto;display:block}
 .xsend .wire{stroke:var(--line2);stroke-width:1.2;stroke-dasharray:2 5;fill:none}
-.xsend .box{fill:#000;stroke:var(--line2)}
+.xsend .box{fill:var(--bg);stroke:var(--line2)}
 .xsend text{fill:var(--tx2);font:500 12px var(--mono)}
 .xsend text.t{fill:var(--tx);font:600 14px var(--font);font-stretch:110%}
-.xs-log{list-style:none;margin:12px 0 0;padding:12px 14px;background:#000;border:1px solid var(--line);border-radius:4px;font:400 12px/1.75 var(--mono);height:128px;overflow:hidden}
+.xs-log{list-style:none;margin:12px 0 0;padding:12px 14px;background:var(--well);border:1px solid var(--line);border-radius:4px;font:400 12px/1.75 var(--mono);height:128px;overflow:hidden}
 .xs-log li{display:flex;gap:14px;white-space:nowrap;animation:in .5s var(--ease)}
 .xs-log b{font-weight:500;flex:none;width:15ch}
 .xs-log span{color:var(--tx2);overflow:hidden;text-overflow:ellipsis}
@@ -222,7 +247,7 @@ section{position:relative;padding-block:clamp(96px,13vw,168px) 0}
 @media (max-width:560px){.bars{grid-template-columns:110px 1fr 58px;font-size:13.5px}}
 
 /* demo */
-video{width:100%;border-radius:6px;border:1px solid var(--line);background:#000}
+video{width:100%;border-radius:6px;border:1px solid var(--line);background:var(--well)}
 .trio{display:grid;grid-template-columns:repeat(3,1fr);gap:24px;margin-top:28px}
 .trio figure{margin:0}
 @media (max-width:860px){.trio{grid-template-columns:1fr}}
@@ -241,12 +266,12 @@ footer{position:relative;margin-top:clamp(120px,14vw,190px);padding-block:44px 3
 footer p{margin:0 0 8px;max-width:100ch}
 footer .fm{font:700 13px var(--mono);color:var(--tx)}
 .endmark{overflow:hidden;padding:0 max(28px,5vw) 18px;font:800 calc((100vw - 10vw)/6.2)/.8 var(--font);font-stretch:125%;letter-spacing:-.04em;white-space:nowrap;user-select:none;
-  color:transparent;-webkit-text-stroke:1px rgba(255,255,255,.18)}
+  color:transparent;-webkit-text-stroke:1px color-mix(in srgb,var(--tx) 22%,transparent)}
 .endmark i{font-style:normal;-webkit-text-stroke:0;color:var(--acc)}
 
 /* the route: one line that runs the length of the page, solid where you have been, dotted ahead */
 .route{position:absolute;left:0;top:0;width:100%;pointer-events:none;z-index:0;overflow:visible}
-.route .ahead{fill:none;stroke:rgba(255,255,255,.16);stroke-width:1.5;stroke-dasharray:1.5 7;stroke-linecap:round}
+.route .ahead{fill:none;stroke:var(--line2);stroke-width:1.5;stroke-dasharray:1.5 7;stroke-linecap:round}
 .route .done{fill:none;stroke:var(--acc);stroke-width:1.5}
 .route .tip{fill:var(--acc)}
 .route .tip-ring{fill:none;stroke:var(--acc);opacity:.5}
@@ -262,11 +287,12 @@ main>.route{z-index:0}
 </style>
 </head>
 <body>
-<div class="floor" aria-hidden="true"></div>
+<div class="bgfx" aria-hidden="true"></div><div class="bgfx lit" aria-hidden="true"></div>
 
 <nav><div class="wrap">
   <a class="logo" href="#top" aria-label="FleetMind"><span class="wm" aria-hidden="true"><span class="wm-f">f</span><span class="wm-rest"><span>leetmind</span></span><i class="wm-bl"></i><svg class="wm-ast" viewBox="-50 -50 100 100"><defs><filter id="wm-mb" filterUnits="userSpaceOnUse" x="-120" y="-120" width="240" height="240"><feGaussianBlur stdDeviation="0 0"/></filter></defs><circle class="wm-disc" r="0"/><g filter="url(#wm-mb)"><g class="wm-rot"><rect x="-10" y="-50" width="20" height="100"/><rect x="-10" y="-50" width="20" height="100" transform="rotate(60)"/><rect x="-10" y="-50" width="20" height="100" transform="rotate(120)"/></g></g></svg></span></a>
   <div class="links"><a href="#idea">The idea</a><a href="#problem">Problem</a><a href="#how">How it decides</a><a href="#results">Results</a><a href="#demo">Demo</a><a href="#business">Business</a><a href="https://github.com/khalidstark/fleetmind">GitHub</a></div>
+  <div class="theme" role="group" aria-label="Colour theme"><button type="button" data-set="light" aria-pressed="false" aria-label="0, light" title="Light">0</button><button type="button" data-set="dark" aria-pressed="false" aria-label="1, dark" title="Dark">1</button></div>
 </div></nav>
 
 <header class="hero" id="top">
@@ -278,7 +304,7 @@ main>.route{z-index:0}
     </div>
     <div class="btns"><a class="btn primary" href="#demo">Watch the demo</a><a class="btn" href="#how">See how it decides</a></div>
   </div>
-  <p class="hint">Drag to turn</p>
+  
 </header>
 
 <main>
@@ -320,7 +346,7 @@ main>.route{z-index:0}
 </div></section>
 
 <section id="how"><div class="wrap">
-  <div class="sh"><h2>It replaces the waiting, <em>not the maths.</em></h2><p class="lede">Five agents run one loop. The supervisor just talks to it, by typing or speaking. Pick something to say and watch where it goes.</p></div>
+  <div class="sh"><h2>It replaces the waiting, <em>not the maths.</em></h2></div>
 
   <div class="x xloop" id="xloop">
     <div class="xl-say" role="group" aria-label="What happens">
@@ -338,13 +364,12 @@ main>.route{z-index:0}
       <g class="xl-node"><circle cx="900" cy="70" r="9"/><text x="900" y="34">Re-plan</text></g>
       <circle class="xl-pulse" cx="100" cy="70" r="5"/>
     </svg>
-    <p class="xl-head" aria-live="polite"></p>
-    <pre class="xl-out"></pre>
+        <pre class="xl-out"></pre>
   </div>
 
   <div class="dsteps">
     <div class="dstep">
-      <div class="txt"><span class="n">1</span><h3>Filter</h3><p>Broken, offline or low-battery forklifts are taken out; a loaded forklift keeps its pallet; team sizes and held trucks are respected.</p><p class="cap">Click a forklift to break it or fix it.</p></div>
+      <div class="txt"><span class="n">1</span><h3>Filter</h3><p>Broken, offline or low-battery forklifts are taken out; a loaded forklift keeps its pallet; team sizes and held trucks are respected.</p></div>
       <div class="vis"><div class="x xfilter" id="xfilter">
         <div class="xf-row" data-id="A" data-ok="Free"><button type="button" style="background:#F2B705" aria-label="Forklift A">A</button><span class="nm">Forklift A</span><span class="xf-bat"><i style="width:81%"></i></span><span class="xf-why">Free</span></div>
         <div class="xf-row" data-id="B" data-ok="Free" data-bad="Broken down"><button type="button" style="background:#1FA3A3" aria-label="Forklift B">B</button><span class="nm">Forklift B</span><span class="xf-bat"><i style="width:57%"></i></span><span class="xf-why">Broken down</span></div>
@@ -357,19 +382,19 @@ main>.route{z-index:0}
     </div>
 
     <div class="dstep">
-      <div class="txt"><span class="n">2</span><h3>Assign with our own solver</h3><p>Large neighbourhood search: build a plan, then keep pulling pallets out and putting them back where they cost least, most at-risk pallet first. It runs beside Google OR-Tools and the cheaper plan wins.</p><p class="cap">A small version of it running live: three forklifts, fourteen pallets, two trucks. Each round pulls four pallets out and puts them back; the pallet that would lose most by waiting chooses first (its regret).</p></div>
+      <div class="txt"><span class="n">2</span><h3>Assign with our own solver</h3><p>Large neighbourhood search: build a plan, then keep pulling pallets out and putting them back where they cost least, most at-risk pallet first. It runs beside Google OR-Tools and the cheaper plan wins.</p></div>
       <div class="vis"><div class="x xassign" id="xassign"><canvas aria-label="Pallets on a floor plan coloured by the forklift assigned to them, with a bar for each forklift's finish time"></canvas>
         <div class="xfoot"><span class="xa-status" aria-live="polite"></span><button type="button" class="xa-new">New warehouse</button></div></div></div>
     </div>
 
     <div class="dstep">
-      <div class="txt"><span class="n">3</span><h3>Route in space and time</h3><p>Space-time A*: forklifts stop to turn, never meet head-on, and every square is booked for the moment each forklift will be on it.</p><p class="cap">Click any open square to block it. Forklifts whose route crossed it re-plan from where they are. Dotted lines are planned routes; a ring means a forklift is waiting for another to pass.</p></div>
+      <div class="txt"><span class="n">3</span><h3>Route in space and time</h3><p>Space-time A*: forklifts stop to turn, never meet head-on, and every square is booked for the moment each forklift will be on it.</p></div>
       <div class="vis"><div class="x xroute" id="xroute"><canvas aria-label="A warehouse grid with four forklifts driving planned routes between rack rows"></canvas>
-        <div class="xfoot"><span class="xr-stat mono" aria-live="off"></span></div></div></div>
+        <div class="xfoot"><span class="xr-stat"></span></div></div></div>
     </div>
 
     <div class="dstep">
-      <div class="txt"><span class="n">4</span><h3>Send as VDA 5050 messages</h3><p>Through Mosquitto, an open-source MQTT broker. Swap the simulated forklifts for real ones and nothing above changes.</p><p class="cap">Yellow: orders going out. Coloured: each forklift's state coming back.</p></div>
+      <div class="txt"><span class="n">4</span><h3>Send as VDA 5050 messages</h3><p>Through Mosquitto, an open-source MQTT broker. Swap the simulated forklifts for real ones and nothing above changes.</p></div>
       <div class="vis"><div class="x xsend" id="xsend">
         <svg viewBox="0 0 600 240" aria-hidden="true">
           <path class="wire" d="M70 120 H300"/><path class="wire" d="M300 120 L530 40"/><path class="wire" d="M300 120 L530 120"/><path class="wire" d="M300 120 L530 200"/>
@@ -385,7 +410,7 @@ main>.route{z-index:0}
 
     <div class="dstep">
       <div class="txt"><span class="n">5</span><h3>Explain everything</h3><p>Every step is listed with its numbers and timings, and the whole decision log can be downloaded for audit.</p></div>
-      <div class="vis"><figure style="margin:0"><img class="shot panel" src="site/decided-panel.jpg" alt="The How it decided panel listing each agent's step with timings" loading="lazy"><figcaption class="cap">"How it decided": each agent's step, with what it cost in milliseconds.</figcaption></figure></div>
+      <div class="vis"><figure style="margin:0"><img class="shot panel" src="site/decided-panel.jpg" alt="The How it decided panel listing each agent's step with timings" loading="lazy"></figure></div>
     </div>
   </div>
 </div></section>
@@ -395,13 +420,13 @@ main>.route{z-index:0}
   <div class="res">
     <div>
       <h3>Extra cost over the best plan found</h3>
-      <p style="margin-top:10px">300-pallet orders built from the real site's picking data, six forklifts, same time limit.</p>
+      <p style="margin-top:10px">300 pallets from the real site's picking data, six forklifts.</p>
       <div class="bars" id="bars">
         <span>Greedy</span><i style="width:100%"></i><b>+10.3%</b>
         <span>60 pallets at a time</span><i style="width:52%"></i><b>+5.4%</b>
         <span class="me">FleetMind</span><i class="me" style="width:2%;min-width:8px"></i><b>+0.1%</b>
       </div>
-      <p style="margin-top:28px">At 60 pallets with 90 ms, Google OR-Tools alone was 62% worse; FleetMind's solver matched the best plan.</p>
+      <p style="margin-top:28px">At 60 pallets and 90 ms, OR-Tools alone was 62% worse.</p>
       <p class="cap">Measured in simulation (<code>tools/bench_solvers.py</code>, <code>tools/soak.py</code>), not on real forklifts.</p>
     </div>
     <div class="papers">
@@ -414,13 +439,13 @@ main>.route{z-index:0}
 </div></section>
 
 <section id="demo"><div class="wrap">
-  <div class="sh"><h2>A real warehouse, <em>in 3D.</em></h2><p class="lede">The Footwear DC uses the rack rows, aisles and pick rates of a real footwear manufacturer's site (150 m × 70 m, 2,292 storage positions) from a published dataset. The forklifts are drawn to the size of a real reach truck.</p></div>
+  <div class="sh"><h2>A real warehouse, <em>in 3D.</em></h2><p class="lede">Rack rows, aisles and pick rates from a real footwear manufacturer's site: 150 m × 70 m, 2,292 storage positions.</p></div>
   <video controls preload="metadata" playsinline poster="site/3d-floor.jpg" src="fleetmind-3d-demo.mp4"></video>
-  <p class="cap">The guided demo: two orders, a late truck, a blocked aisle nobody reported, and the fleet re-planning itself.</p>
+  
   <div class="trio">
-    <figure><img class="shot" src="site/chat-panel.jpg" alt="Chat between the supervisor and FleetMind" loading="lazy"><figcaption class="cap">The supervisor's chat: who does what, and new finish times.</figcaption></figure>
-    <figure><img class="shot" src="site/messages-panel.jpg" alt="Live robot messages over MQTT" loading="lazy"><figcaption class="cap">Robot messages: every order and status report, live.</figcaption></figure>
-    <figure><img class="shot" src="site/2d-floor.jpg" alt="Top-down 2D view of the warehouse with coloured routes" loading="lazy"><figcaption class="cap">The 2D view: every forklift's planned route.</figcaption></figure>
+    <figure><img class="shot" src="site/chat-panel.jpg" alt="Chat between the supervisor and FleetMind" loading="lazy"></figure>
+    <figure><img class="shot" src="site/messages-panel.jpg" alt="Live robot messages over MQTT" loading="lazy"></figure>
+    <figure><img class="shot" src="site/2d-floor.jpg" alt="Top-down 2D view of the warehouse with coloured routes" loading="lazy"></figure>
   </div>
 </div></section>
 
@@ -593,6 +618,29 @@ main>.route{z-index:0}
   if (!still) bars.querySelectorAll("i").forEach(i => i.style.setProperty("--k", 0));
   io.observe(bars);
   paint();
+})();
+</script>
+<script>
+/* 0 | 1: light or dark, remembered; the light on the pixel field follows the pointer, or drifts when there is none */
+(() => {
+  const root = document.documentElement, btns = [...document.querySelectorAll(".theme button")];
+  const cur = () => root.dataset.theme || "dark";
+  const sync = () => btns.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.set === cur())));
+  btns.forEach(b => b.addEventListener("click", () => {
+    root.dataset.theme = b.dataset.set; try { localStorage.setItem("fm-theme", b.dataset.set); } catch (e) {}
+    sync(); document.dispatchEvent(new Event("themechange"));
+  }));
+  sync();
+  const lit = document.querySelector(".bgfx.lit"), still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let tx = innerWidth * .72, ty = innerHeight * .3, x = tx, y = ty, lastMove = -1e9;
+  addEventListener("pointermove", e => { if (e.pointerType === "mouse") { tx = e.clientX; ty = e.clientY; lastMove = performance.now(); } }, { passive: true });
+  if (still) return;
+  (function f(now) {
+    if (now - lastMove > 2500) { const t = now / 1000; tx = innerWidth * (.5 + .32 * Math.sin(t * .13)); ty = innerHeight * (.42 + .3 * Math.sin(t * .21 + 1)); }
+    x += (tx - x) * .06; y += (ty - y) * .06;
+    lit.style.setProperty("--mx", x + "px"); lit.style.setProperty("--my", y + "px");
+    requestAnimationFrame(f);
+  })(0);
 })();
 </script>
 <script type="module" src="site/hero3d.js"></script>

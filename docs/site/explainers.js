@@ -1,7 +1,14 @@
 // Small working models of what FleetMind does. Each runs only while it is on screen.
 const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const COL = { A: "#F2B705", B: "#1FA3A3", C: "#E0589A", D: "#4E8FE0", E: "#F2762E", F: "#6DB33F" };
-const ACC = "#F2B705", WARN = "#ff5a4e", INK = "#f1f0ec", INK2 = "#a3a6ab", LINE = "rgba(255,255,255,.12)";
+const ACC = "#F2B705";
+// colours follow the page theme
+const C = {};
+function readTheme() {
+  const cs = getComputedStyle(document.documentElement), v = n => cs.getPropertyValue(n).trim();
+  Object.assign(C, { bg: v("--bg"), line: v("--line2"), ink: v("--tx"), ink2: v("--tx2"), ink3: v("--tx3"), soft: v("--soft"), grid: v("--grid"), rack: v("--rack"), rack2: v("--rack2"), warn: v("--warn"), acc: v("--acc-tx") });
+}
+readTheme(); document.addEventListener("themechange", readTheme);
 const MONO = '500 12px "Geist Mono", ui-monospace, Menlo, monospace';
 
 function whenVisible(el, cb) {
@@ -25,7 +32,7 @@ function rr(g, x, y, w, h, r) { g.beginPath(); g.roundRect(x, y, w, h, r); }
 (() => {
   const root = document.getElementById("xloop"); if (!root) return;
   const btns = [...root.querySelectorAll(".xl-say button")], nodes = [...root.querySelectorAll(".xl-node")];
-  const out = root.querySelector(".xl-out"), pulse = root.querySelector(".xl-pulse"), head = root.querySelector(".xl-head");
+  const out = root.querySelector(".xl-out"), pulse = root.querySelector(".xl-pulse");
   const svg = root.querySelector("svg");
   const P = [100, 300, 500, 700, 900].map(x => ({ x, y: 70 }));
   const NAMES = ["Understand", "Plan", "Act", "Watch", "Re-plan"];
@@ -58,7 +65,6 @@ function rr(g, x, y, w, h, r) { g.beginPath(); g.roundRect(x, y, w, h, r); }
   function render() {
     const [st, txt, note] = S[sc][i];
     nodes.forEach((n, j) => { n.classList.toggle("on", j === st); n.classList.toggle("done", S[sc].slice(0, i).some(s => s[0] === j)); });
-    head.textContent = NAMES[st] + ". " + note;
     out.textContent = txt.slice(0, Math.floor(typed));
     const p = move ? move.f(mt) : P[st]; pulse.setAttribute("cx", p.x); pulse.setAttribute("cy", p.y);
   }
@@ -103,53 +109,42 @@ function rr(g, x, y, w, h, r) { g.beginPath(); g.roundRect(x, y, w, h, r); }
   update();
 })();
 
-/* ------------------------------------------------------------------ 3. assignment: large neighbourhood search with regret repair */
+/* ------------------------------------------------------------------ 3. assignment: pull pallets out, put them back, biggest regret first */
 (() => {
   const root = document.getElementById("xassign"); if (!root) return;
   const c = root.querySelector("canvas"), status = root.querySelector(".xa-status");
-  const FL = [{ id: "A", x: 6, y: 12 }, { id: "C", x: 6, y: 30 }, { id: "E", x: 6, y: 48 }];
-  const TR = [{ id: "Truck 2", x: 97, y: 18 }, { id: "Truck 3", x: 97, y: 42 }];
-  const HANDLE = 8, SPEED = 1.4;
-  let P, plan, best0, ms, shown, phase, t, removed, inserting, noGain, round, lastMsg, flash;
+  const FL = [{ id: "A", x: 8, y: 16 }, { id: "C", x: 8, y: 46 }], TRUCK = { x: 96, y: 31 };
+  const HANDLE = 10, SPEED = 1.2;
   const d = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) / SPEED;
-  function finish(f, list) {                 // nearest-next order: drive to the pallet, carry it to its truck
+  let P, plan, first, best, shown, phase, t, out, tags, msg, flash, tries, saved, layout = 0;
+  // finish time of one forklift: from where it is to the nearest pallet, carry it to the truck, repeat
+  function finish(f, list) {
     let at = FL[f], time = 0; const left = list.slice();
     while (left.length) {
       let k = 0; for (let j = 1; j < left.length; j++) if (d(at, P[left[j]]) < d(at, P[left[k]])) k = j;
-      const p = P[left.splice(k, 1)[0]]; time += d(at, p) + d(p, TR[p.t]) + HANDLE; at = TR[p.t];
+      const p = P[left.splice(k, 1)[0]]; time += d(at, p) + d(p, TRUCK) + HANDLE; at = TRUCK;
     }
     return time;
   }
-  const span = pl => Math.max(...pl.map((l, f) => finish(f, l)));
+  const done = pl => Math.max(finish(0, pl[0]), finish(1, pl[1]));
+  const LAYOUTS = [
+    [[22, 8], [30, 20], [44, 12], [26, 30], [52, 26], [40, 50]],
+    [[20, 12], [34, 8], [50, 18], [24, 26], [62, 40], [30, 52]],
+    [[18, 22], [36, 14], [28, 34], [48, 30], [60, 10], [44, 50]],
+  ];
   function fresh() {
-    P = []; for (let k = 0; k < 14; k++) P.push({ x: rnd(16, 82), y: rnd(6, 54), t: Math.random() < 0.5 ? 0 : 1 });
-    // a first, greedy plan: every pallet to the forklift that starts nearest it
-    plan = [[], [], []];
-    P.forEach((p, k) => { let f = 0; for (let j = 1; j < 3; j++) if (d(FL[j], p) < d(FL[f], p)) f = j; plan[f].push(k); });
-    best0 = ms = span(plan); shown = plan.map((l, f) => finish(f, l));
-    phase = "look"; t = 0; noGain = 0; round = 0; removed = []; inserting = null; flash = null;
-    lastMsg = "First plan: each pallet goes to the nearest forklift.";
+    P = LAYOUTS[layout++ % LAYOUTS.length].map(([x, y]) => ({ x, y }));
+    plan = [[], []];        // first plan: every pallet to the forklift that starts nearest it
+    P.forEach((p, k) => plan[d(FL[0], p) <= d(FL[1], p) ? 0 : 1].push(k));
+    first = best = done(plan); shown = [finish(0, plan[0]), finish(1, plan[1])];
+    phase = "look"; t = 0; out = []; tags = []; flash = null; tries = 0;
+    msg = "First plan: each pallet to the nearest forklift.";
   }
-  let saved;
-  function destroy() {
-    saved = plan.map(l => l.slice());
-    const times = plan.map((l, f) => finish(f, l)), busy = times.indexOf(Math.max(...times));
-    const pool = plan[busy].slice().sort(() => Math.random() - 0.5).slice(0, 2);
-    const all = plan.flat().filter(k => !pool.includes(k)).sort(() => Math.random() - 0.5);
-    removed = pool.concat(all.slice(0, 4 - pool.length));
-    plan = plan.map(l => l.filter(k => !removed.includes(k)));
-    lastMsg = `Round ${++round}: pull out ${removed.length} pallets, most from forklift ${FL[busy].id}, the last to finish.`;
-  }
-  function repairOne() {                     // the pallet with the most to lose chooses first
-    let pick = null;
-    for (const k of removed) {
-      const opts = plan.map((l, f) => { const tr = plan.map(x => x.slice()); tr[f].push(k); return { f, v: span(tr) }; }).sort((a, b) => a.v - b.v);
-      const regret = opts[1].v - opts[0].v;
-      if (!pick || regret > pick.regret) pick = { k, f: opts[0].f, regret };
-    }
-    plan[pick.f].push(pick.k); removed = removed.filter(k => k !== pick.k);
-    flash = { k: pick.k, life: 1 };
-    lastMsg = `Put back the pallet with most to lose first: regret ${Math.round(pick.regret)} s. It goes to ${FL[pick.f].id}.`;
+  function score() {        // for every pallet still out: truck done time if A takes it, if C takes it
+    tags = out.map(k => {
+      const v = [0, 1].map(f => { const tr = plan.map(l => l.slice()); tr[f].push(k); return done(tr); });
+      return { k, v, regret: Math.abs(v[0] - v[1]), to: v[0] <= v[1] ? 0 : 1 };
+    });
   }
   fresh();
   let W, Hh, g;
@@ -159,69 +154,77 @@ function rr(g, x, y, w, h, r) { g.beginPath(); g.roundRect(x, y, w, h, r); }
 
   function draw() {
     g.clearRect(0, 0, W, Hh);
-    const narrow = W < 560, mapW = narrow ? W : W * 0.62, mapH = narrow ? Hh * 0.62 : Hh;
-    const sx = x => 12 + (x / 100) * (mapW - 24), sy = y => 12 + (y / 60) * (mapH - 24);
-    g.strokeStyle = "rgba(255,255,255,.05)"; g.lineWidth = 1;
-    for (let x = 0; x <= 100; x += 5) { g.beginPath(); g.moveTo(sx(x), sy(0)); g.lineTo(sx(x), sy(60)); g.stroke(); }
-    for (let y = 0; y <= 60; y += 5) { g.beginPath(); g.moveTo(sx(0), sy(y)); g.lineTo(sx(100), sy(y)); g.stroke(); }
-    // trips: forklift start to its pallets, each pallet to its truck
-    plan.forEach((l, f) => {
-      g.strokeStyle = COL[FL[f].id]; g.globalAlpha = 0.35; g.lineWidth = 1; g.setLineDash([2, 4]);
-      for (const k of l) { const p = P[k]; g.beginPath(); g.moveTo(sx(p.x), sy(p.y)); g.lineTo(sx(TR[p.t].x), sy(TR[p.t].y)); g.stroke(); }
-      g.setLineDash([]); g.globalAlpha = 1;
-    });
-    TR.forEach(tr => {
-      g.fillStyle = "rgba(255,255,255,.08)"; rr(g, sx(tr.x) - 6, sy(tr.y) - 18, 12, 36, 3); g.fill();
-      g.fillStyle = INK2; g.font = MONO; g.textAlign = "right"; g.fillText(tr.id, sx(tr.x) - 12, sy(tr.y) + 4);
-    });
-    FL.forEach((fl, f) => {
-      g.fillStyle = COL[fl.id]; rr(g, sx(fl.x) - 9, sy(fl.y) - 9, 18, 18, 4); g.fill();
-      g.fillStyle = "#000"; g.font = '700 11px "Geist Mono", monospace'; g.textAlign = "center"; g.fillText(fl.id, sx(fl.x), sy(fl.y) + 4);
-    });
+    const narrow = W < 560, mapW = narrow ? W : W * 0.6, mapH = narrow ? Hh * 0.6 : Hh;
+    const sx = x => 16 + (x / 100) * (mapW - 32), sy = y => 16 + (y / 62) * (mapH - 32);
+    g.font = MONO; g.textBaseline = "middle";
+    // trips: each pallet to the truck, in its forklift's colour
+    plan.forEach((l, f) => { g.strokeStyle = COL[FL[f].id]; g.globalAlpha = .45; g.setLineDash([2, 4]);
+      for (const k of l) { g.beginPath(); g.moveTo(sx(P[k].x), sy(P[k].y)); g.lineTo(sx(TRUCK.x), sy(TRUCK.y)); g.stroke(); }
+      g.setLineDash([]); g.globalAlpha = 1; });
+    g.fillStyle = C.soft; rr(g, sx(TRUCK.x) - 7, sy(TRUCK.y) - 26, 14, 52, 3); g.fill();
+    g.fillStyle = C.ink2; g.textAlign = "right"; g.fillText("Truck", sx(TRUCK.x) - 14, sy(TRUCK.y));
+    FL.forEach(fl => { g.fillStyle = COL[fl.id]; rr(g, sx(fl.x) - 11, sy(fl.y) - 11, 22, 22, 4); g.fill();
+      g.fillStyle = "#000"; g.font = '700 12px "Geist Mono", monospace'; g.textAlign = "center"; g.fillText(fl.id, sx(fl.x), sy(fl.y) + 1); g.font = MONO; });
     P.forEach((p, k) => {
       const f = plan.findIndex(l => l.includes(k)), X = sx(p.x), Y = sy(p.y);
-      if (f < 0) { g.strokeStyle = INK; g.setLineDash([2, 2]); rr(g, X - 6, Y - 6, 12, 12, 2); g.stroke(); g.setLineDash([]); return; }
-      g.fillStyle = COL[FL[f].id]; rr(g, X - 5, Y - 5, 10, 10, 2); g.fill();
-      if (flash && flash.k === k) { g.strokeStyle = INK; g.globalAlpha = flash.life; g.lineWidth = 1.5; g.beginPath(); g.arc(X, Y, 10 + (1 - flash.life) * 14, 0, 7); g.stroke(); g.globalAlpha = 1; g.lineWidth = 1; }
+      if (f < 0) { g.strokeStyle = C.ink; g.setLineDash([3, 2]); rr(g, X - 8, Y - 8, 16, 16, 3); g.stroke(); g.setLineDash([]); }
+      else { g.fillStyle = COL[FL[f].id]; rr(g, X - 7, Y - 7, 14, 14, 3); g.fill(); }
+      if (flash && flash.k === k) { g.strokeStyle = C.ink; g.globalAlpha = flash.life; g.beginPath(); g.arc(X, Y, 12 + (1 - flash.life) * 16, 0, 7); g.stroke(); g.globalAlpha = 1; }
     });
-    // finish time per forklift, the time the last one finishes, and the first plan's for comparison
-    const bx = narrow ? 12 : mapW + 28, by = narrow ? mapH + 22 : 36, bw = (narrow ? W : W - mapW) - (narrow ? 24 : 44);
-    const rowH = narrow ? 24 : 34, max = best0 * 1.12, X = v => bx + (v / max) * bw;
-    g.textAlign = "left"; g.font = MONO; g.fillStyle = INK2;
-    if (!narrow) g.fillText("Finish time per forklift", bx, by - 14);
-    const now = plan.map((l, f) => finish(f, l));
-    shown = shown.map((v, f) => lerp(v, now[f], 0.12));
-    shown.forEach((v, f) => {
-      const y = by + f * rowH;
-      g.fillStyle = "rgba(255,255,255,.06)"; rr(g, bx, y, bw, rowH - 12, 3); g.fill();
-      g.fillStyle = COL[FL[f].id]; rr(g, bx, y, Math.max(4, X(v) - bx), rowH - 12, 3); g.fill();
-      g.fillStyle = "#000"; g.font = '700 11px "Geist Mono", monospace'; g.fillText(FL[f].id, bx + 6, y + (rowH - 12) / 2 + 4);
-    });
-    const top = by - 6, bot = by + 3 * rowH - 6, cur = Math.max(...shown);
-    g.strokeStyle = INK2; g.setLineDash([3, 3]); g.beginPath(); g.moveTo(X(best0), top); g.lineTo(X(best0), bot); g.stroke(); g.setLineDash([]);
-    g.strokeStyle = INK; g.lineWidth = 1.5; g.beginPath(); g.moveTo(X(cur), top); g.lineTo(X(cur), bot); g.stroke(); g.lineWidth = 1;
-    g.font = MONO; g.fillStyle = INK;
-    const gain = (1 - ms / best0) * 100;
-    g.fillText(`Last forklift done: ${Math.round(cur)} s`, bx, bot + 22);
-    g.fillStyle = INK2; g.fillText(`First plan: ${Math.round(best0)} s${gain > 0.5 ? `  (now ${gain.toFixed(0)}% faster)` : ""}`, bx, bot + 40);
+    // beside each pallet that is out: when the truck is done if A takes it, if C takes it
+    for (const tg of tags) {
+      const p = P[tg.k], X = sx(p.x) + 16, Y = sy(p.y) - 14, top = tags.reduce((m, q) => q.regret > m.regret ? q : m) === tg;
+      g.fillStyle = C.bg; rr(g, X, Y - 4, 122, 52, 4); g.fill();
+      g.strokeStyle = top && tags.length > 1 ? C.ink : C.line; g.lineWidth = 1; rr(g, X, Y - 4, 122, 52, 4); g.stroke();
+      g.textAlign = "left";
+      [0, 1].forEach(f => { g.fillStyle = f === tg.to ? C.ink : C.ink3; g.fillText(`to ${FL[f].id}: ${Math.round(tg.v[f])} s`, X + 9, Y + 8 + f * 15); });
+      g.fillStyle = C.acc; g.fillText(`regret ${Math.round(tg.regret)} s`, X + 9, Y + 38);
+    }
+    // finish time of each forklift; the truck is done when the slower one is
+    const bx = narrow ? 16 : mapW + 24, by = narrow ? mapH + 26 : 60, bw = (narrow ? W - 32 : W - mapW - 48);
+    const max = first * 1.08, X = v => bx + (v / max) * bw, now = [finish(0, plan[0]), finish(1, plan[1])];
+    shown = shown.map((v, f) => lerp(v, now[f], 0.1));
+    g.textAlign = "left";
+    shown.forEach((v, f) => { const y = by + f * 40;
+      g.fillStyle = C.soft; rr(g, bx, y, bw, 22, 3); g.fill();
+      g.fillStyle = COL[FL[f].id]; rr(g, bx, y, Math.max(22, X(v) - bx), 22, 3); g.fill();
+      g.fillStyle = "#000"; g.font = '700 12px "Geist Mono", monospace'; g.fillText(FL[f].id, bx + 7, y + 12); g.font = MONO;
+      g.fillStyle = C.ink2; g.textAlign = "right"; g.fillText(Math.round(v) + " s", bx + bw, y + 34); g.textAlign = "left"; });
+    const yb = by + 92;
+    g.strokeStyle = C.ink3; g.setLineDash([3, 3]); g.beginPath(); g.moveTo(X(first), by - 8); g.lineTo(X(first), by + 70); g.stroke(); g.setLineDash([]);
+    g.fillStyle = C.ink; g.fillText(out.length ? `${out.length} pallet${out.length > 1 ? "s" : ""} out` : `Truck done: ${Math.round(Math.max(...shown))} s`, bx, yb);
+    g.fillStyle = C.ink3; g.fillText(`First plan: ${Math.round(first)} s`, bx, yb + 20);
   }
-  if (still) { draw(); status.textContent = lastMsg; return; }
-  animate(root, dt => {
-    t += dt; if (flash) flash.life = Math.max(0, flash.life - dt * 1.6);
-    if (phase === "look" && t > 1.6) { destroy(); phase = "out"; t = 0; }
-    else if (phase === "out" && t > 1.1) { phase = "in"; t = 0; }
-    else if (phase === "in" && t > 0.75) {
-      if (removed.length) { repairOne(); t = 0; }
-      else {
-        const v = span(plan);
-        if (v < ms - 0.01) { lastMsg = `Better by ${Math.round(ms - v)} s: keep it.`; ms = v; noGain = 0; }
-        else { lastMsg = "Not better: undo and try other pallets."; plan = saved; noGain++; }
-        phase = noGain >= 8 ? "rest" : "look"; t = 0;
-        if (phase === "rest") lastMsg = `No better plan in 8 rounds. Done: ${((1 - ms / best0) * 100).toFixed(0)}% faster than the first plan.`;
+  const STEP = { look: 2.2, pull: 2.4, put: 2.2, judge: 2.4, rest: 5 };
+  function next() {
+    if (phase === "look") {          // pull out two pallets: one from the forklift that finishes last, one other
+      saved = plan.map(l => l.slice());
+      const slow = finish(0, plan[0]) >= finish(1, plan[1]) ? 0 : 1;
+      const a = plan[slow][Math.floor(Math.random() * plan[slow].length)];
+      const rest = plan.flat().filter(k => k !== a), b = rest[Math.floor(Math.random() * rest.length)];
+      out = [a, b]; plan = plan.map(l => l.filter(k => !out.includes(k))); score();
+      msg = "Pull two pallets out. Each one gets a regret: how much worse its second choice is.";
+      phase = "pull";
+    } else if (phase === "pull" || phase === "put") {
+      if (out.length) {
+        const tg = tags.reduce((m, q) => q.regret > m.regret ? q : m);
+        plan[tg.to].push(tg.k); out = out.filter(k => k !== tg.k); flash = { k: tg.k, life: 1 }; score();
+        msg = `Biggest regret goes back first: to ${FL[tg.to].id}.`; phase = "put";
+      } else {
+        const v = done(plan);
+        if (v < best - 0.5) { msg = `Truck done ${Math.round(best - v)} s sooner. Keep.`; best = v; tries = 0; }
+        else { msg = "Not sooner. Undo."; plan = saved; tries++; }
+        phase = tries >= 3 ? "rest" : "judge";
       }
-    } else if (phase === "rest" && t > 4) fresh();
-    status.textContent = lastMsg;
-    draw();
+    } else if (phase === "judge") phase = "look";
+    else if (phase === "rest") fresh();
+    if (phase === "rest") msg = `Best plan found: ${Math.round((1 - best / first) * 100)}% sooner than the first.`;
+  }
+  if (still) { draw(); status.textContent = msg; return; }
+  animate(root, dt => {
+    t += dt; if (flash) flash.life = Math.max(0, flash.life - dt * 1.2);
+    if (t > STEP[phase]) { t = 0; next(); }
+    status.textContent = msg; draw();
   });
 })();
 
@@ -326,13 +329,13 @@ function rr(g, x, y, w, h, r) { g.beginPath(); g.roundRect(x, y, w, h, r); }
     g.clearRect(0, 0, cw, ch);
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       const k = x + "," + y;
-      if (rack.has(k)) { g.fillStyle = "#26282c"; g.fillRect(X(x) + 1, Y(y) + 3, cs - 2, cs - 6); g.fillStyle = "#33363b"; g.fillRect(X(x) + 1, Y(y) + 3, cs - 2, 2); }
+      if (rack.has(k)) { g.fillStyle = C.rack; g.fillRect(X(x) + 1, Y(y) + 3, cs - 2, cs - 6); g.fillStyle = C.rack2; g.fillRect(X(x) + 1, Y(y) + 3, cs - 2, 2); }
       else if (blocked.has(k)) {
         g.fillStyle = "rgba(255,90,78,.16)"; g.fillRect(X(x) + 1, Y(y) + 1, cs - 2, cs - 2);
-        g.strokeStyle = WARN; g.lineWidth = 1.5; g.beginPath(); g.moveTo(X(x) + 6, Y(y) + 6); g.lineTo(X(x) + cs - 6, Y(y) + cs - 6); g.moveTo(X(x) + cs - 6, Y(y) + 6); g.lineTo(X(x) + 6, Y(y) + cs - 6); g.stroke(); g.lineWidth = 1;
-      } else { g.fillStyle = "rgba(255,255,255,.07)"; g.fillRect(X(x) + cs / 2 - 1, Y(y) + cs / 2 - 1, 2, 2); }
+        g.strokeStyle = C.warn; g.lineWidth = 1.5; g.beginPath(); g.moveTo(X(x) + 6, Y(y) + 6); g.lineTo(X(x) + cs - 6, Y(y) + cs - 6); g.moveTo(X(x) + cs - 6, Y(y) + 6); g.lineTo(X(x) + 6, Y(y) + cs - 6); g.stroke(); g.lineWidth = 1;
+      } else { g.fillStyle = C.grid; g.fillRect(X(x) + cs / 2 - 1, Y(y) + cs / 2 - 1, 2, 2); }
     }
-    if (hover) { g.strokeStyle = WARN; g.setLineDash([3, 3]); g.strokeRect(X(hover.x) + 2, Y(hover.y) + 2, cs - 4, cs - 4); g.setLineDash([]); }
+    if (hover) { g.strokeStyle = C.warn; g.setLineDash([3, 3]); g.strokeRect(X(hover.x) + 2, Y(hover.y) + 2, cs - 4, cs - 4); g.setLineDash([]); }
     R.forEach(r => {
       const col = COL[r.id], rest = r.path.slice(Math.max(0, T - r.t0));
       // planned: dotted; driven: solid fading trail
@@ -349,15 +352,15 @@ function rr(g, x, y, w, h, r) { g.beginPath(); g.roundRect(x, y, w, h, r); }
       let da = (b.h - a.h + 4) % 4; if (da === 3) da = -1;
       const ang = (a.h + da * e) * Math.PI / 2, s = cs * 0.62;
       const waiting = a.x === b.x && a.y === b.y && a.h === b.h && T - r.t0 < r.path.length - 1;
-      if (waiting || r.stuck) { g.strokeStyle = r.stuck ? WARN : INK; g.globalAlpha = 1 - frac; g.beginPath(); g.arc(x, y, s * 0.6 + frac * cs * 0.4, 0, 7); g.stroke(); g.globalAlpha = 1; }
+      if (waiting || r.stuck) { g.strokeStyle = r.stuck ? C.warn : C.ink; g.globalAlpha = 1 - frac; g.beginPath(); g.arc(x, y, s * 0.6 + frac * cs * 0.4, 0, 7); g.stroke(); g.globalAlpha = 1; }
       g.save(); g.translate(x, y); g.rotate(ang);
       g.fillStyle = COL[r.id]; rr(g, -s / 2, -s / 2, s, s, 4); g.fill();
-      g.fillStyle = "#cfd2d6"; g.fillRect(s / 2, -s * 0.3, s * 0.34, 2.5); g.fillRect(s / 2, s * 0.3 - 2.5, s * 0.34, 2.5);   // forks point the way it faces
+      g.fillStyle = C.ink2; g.fillRect(s / 2, -s * 0.3, s * 0.34, 2.5); g.fillRect(s / 2, s * 0.3 - 2.5, s * 0.34, 2.5);   // forks point the way it faces
       g.rotate(-ang); g.fillStyle = "#000"; g.font = `700 ${Math.round(s * 0.5)}px "Geist Mono", monospace`; g.textAlign = "center"; g.fillText(r.id, 0, s * 0.18);
       g.restore();
     });
   }
-  const say = () => stat.textContent = `Stops to turn: ${turns}. Waits for another forklift: ${waits}. Re-plans after a block: ${replans}.`;
+  const say = () => stat.textContent = replans ? `Re-planned ${replans} times.` : "Click a square to block it.";
   if (still) { draw(); say(); return; }
   animate(root, dt => { clock += dt; frac += dt / TICK; while (frac >= 1) { frac -= 1; step(); } draw(); say(); });
 })();

@@ -9,7 +9,7 @@ function readTheme() {
   Object.assign(C, { bg: v("--bg"), line: v("--line2"), ink: v("--tx"), ink2: v("--tx2"), ink3: v("--tx3"), soft: v("--soft"), grid: v("--grid"), rack: v("--rack"), rack2: v("--rack2"), warn: v("--warn"), acc: v("--acc-tx") });
 }
 readTheme(); document.addEventListener("themechange", readTheme);
-const MONO = '500 12px "Geist Mono", ui-monospace, Menlo, monospace';
+const MONO = 'semi-condensed 500 13px "Archivo", sans-serif', KEY = 'semi-condensed 700 12px "Archivo", sans-serif';
 
 function whenVisible(el, cb) {
   new IntersectionObserver(([e]) => cb(e.isIntersecting), { threshold: 0.12 }).observe(el);
@@ -36,6 +36,7 @@ function rr(g, x, y, w, h, r) { g.beginPath(); g.roundRect(x, y, w, h, r); }
   const svg = root.querySelector("svg");
   const P = [100, 300, 500, 700, 900].map(x => ({ x, y: 70 }));
   const NAMES = ["Understand", "Plan", "Act", "Watch", "Re-plan"];
+  const T = x => x.replace(/ {2,}/g, "\t");
   const S = [
     [[0, '{ "action": "move", "pallets": 8, "shelf": "I",\n  "truck": "Truck 2", "forklifts": 3 }', "The Command agent turns the sentence into an order. Muse Spark reads it; a rule parser answers if the model is slow."],
      [1, "A, C and E are free and closest.\nA takes 3 pallets, C takes 3, E takes 2.\nEvery route is booked square by square, in time.", "The Planner splits the work and routes every forklift."],
@@ -65,7 +66,7 @@ function rr(g, x, y, w, h, r) { g.beginPath(); g.roundRect(x, y, w, h, r); }
   function render() {
     const [st, txt, note] = S[sc][i];
     nodes.forEach((n, j) => { n.classList.toggle("on", j === st); n.classList.toggle("done", S[sc].slice(0, i).some(s => s[0] === j)); });
-    out.textContent = txt.slice(0, Math.floor(typed));
+    out.textContent = T(txt).slice(0, Math.floor(typed));
     const p = move ? move.f(mt) : P[st]; pulse.setAttribute("cx", p.x); pulse.setAttribute("cy", p.y);
   }
   btns.forEach((b, j) => b.addEventListener("click", () => { auto = false; show(j); }));
@@ -163,8 +164,8 @@ function rr(g, x, y, w, h, r) { g.beginPath(); g.roundRect(x, y, w, h, r); }
       g.setLineDash([]); g.globalAlpha = 1; });
     g.fillStyle = C.soft; rr(g, sx(TRUCK.x) - 7, sy(TRUCK.y) - 26, 14, 52, 3); g.fill();
     g.fillStyle = C.ink2; g.textAlign = "right"; g.fillText("Truck", sx(TRUCK.x) - 14, sy(TRUCK.y));
-    FL.forEach(fl => { g.fillStyle = COL[fl.id]; rr(g, sx(fl.x) - 11, sy(fl.y) - 11, 22, 22, 4); g.fill();
-      g.fillStyle = "#000"; g.font = '700 12px "Geist Mono", monospace'; g.textAlign = "center"; g.fillText(fl.id, sx(fl.x), sy(fl.y) + 1); g.font = MONO; });
+    FL.forEach(fl => { g.fillStyle = COL[fl.id]; g.beginPath(); g.arc(sx(fl.x), sy(fl.y), 12, 0, 7); g.fill();
+      g.fillStyle = "#000"; g.font = KEY; g.textAlign = "center"; g.fillText(fl.id, sx(fl.x), sy(fl.y) + 1); g.font = MONO; });
     P.forEach((p, k) => {
       const f = plan.findIndex(l => l.includes(k)), X = sx(p.x), Y = sy(p.y);
       if (f < 0) { g.strokeStyle = C.ink; g.setLineDash([3, 2]); rr(g, X - 8, Y - 8, 16, 16, 3); g.stroke(); g.setLineDash([]); }
@@ -188,8 +189,8 @@ function rr(g, x, y, w, h, r) { g.beginPath(); g.roundRect(x, y, w, h, r); }
     shown.forEach((v, f) => { const y = by + f * 40;
       g.fillStyle = C.soft; rr(g, bx, y, bw, 22, 3); g.fill();
       g.fillStyle = COL[FL[f].id]; rr(g, bx, y, Math.max(22, X(v) - bx), 22, 3); g.fill();
-      g.fillStyle = "#000"; g.font = '700 12px "Geist Mono", monospace'; g.fillText(FL[f].id, bx + 7, y + 12); g.font = MONO;
-      g.fillStyle = C.ink2; g.textAlign = "right"; g.fillText(Math.round(v) + " s", bx + bw, y + 34); g.textAlign = "left"; });
+      g.fillStyle = "#000"; g.font = KEY; g.fillText(FL[f].id, bx + 7, y + 12); g.font = MONO;
+      g.fillStyle = C.ink2; g.textAlign = "right"; g.fillText(Math.round(v) + " s", bx + bw - 6, y + 12); g.textAlign = "left"; });
     const yb = by + 92;
     g.strokeStyle = C.ink3; g.setLineDash([3, 3]); g.beginPath(); g.moveTo(X(first), by - 8); g.lineTo(X(first), by + 70); g.stroke(); g.setLineDash([]);
     g.fillStyle = C.ink; g.fillText(out.length ? `${out.length} pallet${out.length > 1 ? "s" : ""} out` : `Truck done: ${Math.round(Math.max(...shown))} s`, bx, yb);
@@ -356,7 +357,7 @@ function rr(g, x, y, w, h, r) { g.beginPath(); g.roundRect(x, y, w, h, r); }
       g.save(); g.translate(x, y); g.rotate(ang);
       g.fillStyle = COL[r.id]; rr(g, -s / 2, -s / 2, s, s, 4); g.fill();
       g.fillStyle = C.ink2; g.fillRect(s / 2, -s * 0.3, s * 0.34, 2.5); g.fillRect(s / 2, s * 0.3 - 2.5, s * 0.34, 2.5);   // forks point the way it faces
-      g.rotate(-ang); g.fillStyle = "#000"; g.font = `700 ${Math.round(s * 0.5)}px "Geist Mono", monospace`; g.textAlign = "center"; g.fillText(r.id, 0, s * 0.18);
+      g.rotate(-ang); g.fillStyle = "#000"; g.font = `semi-condensed 700 ${Math.round(s * 0.5)}px "Archivo", sans-serif`; g.textAlign = "center"; g.fillText(r.id, 0, s * 0.18);
       g.restore();
     });
   }
@@ -368,31 +369,38 @@ function rr(g, x, y, w, h, r) { g.beginPath(); g.roundRect(x, y, w, h, r); }
 /* ------------------------------------------------------------------ 5. messages over MQTT */
 (() => {
   const root = document.getElementById("xsend"); if (!root) return;
-  const svg = root.querySelector("svg"), log = root.querySelector(".xs-log");
-  const NS = "http://www.w3.org/2000/svg", robots = ["A", "C", "E"];
-  const FM = { x: 70, y: 120 }, BR = { x: 300, y: 120 }, RB = robots.map((id, k) => ({ id, x: 530, y: 40 + k * 80 }));
+  const svg = root.querySelector("svg"), log = root.querySelector(".xs-log"), NS = "http://www.w3.org/2000/svg";
+  const robots = ["A", "C", "E"], w0 = svg.querySelector("#w0"), wr = [1, 2, 3].map(k => svg.querySelector("#w" + k));
+  const L0 = w0.getTotalLength(), Lr = wr.map(w => w.getTotalLength());
   const packets = []; let t = 0, next = 0, n = 118;
   const msgs = [
-    r => [`fleet/${r}/order`, `{"orderId":"o-${n}","nodes":["K3","K4","T2"],"actions":["pick","drop"]}`, true],
-    r => [`fleet/${r}/state`, `{"battery":${60 + Math.floor(Math.random() * 35)},"status":"driving","load":null}`, false],
-    r => [`fleet/${r}/state`, `{"battery":${60 + Math.floor(Math.random() * 35)},"status":"lifting","load":"I-04"}`, false],
+    r => [`fleet/${r}/order`, `order o-${n}: pick at K3, drop at Truck 2`, true],
+    r => [`fleet/${r}/state`, `driving, battery ${60 + Math.floor(Math.random() * 35)}%`, false],
+    r => [`fleet/${r}/state`, `lifting pallet I-04, battery ${60 + Math.floor(Math.random() * 35)}%`, false],
   ];
   function send() {
-    const r = RB[Math.floor(Math.random() * 3)], [topic, body, down] = msgs[Math.floor(Math.random() * 3)](r.id); n++;
-    const dot = document.createElementNS(NS, "rect"); dot.setAttribute("width", 10); dot.setAttribute("height", 6); dot.setAttribute("rx", 1.5);
-    dot.setAttribute("fill", down ? ACC : COL[r.id]); svg.insertBefore(dot, svg.querySelector(".box"));
-    packets.push({ dot, path: down ? [FM, BR, r] : [r, BR, FM], t: 0 });
-    const li = document.createElement("li"); li.innerHTML = `<b></b><span></span>`; li.firstChild.textContent = topic; li.firstChild.style.color = down ? ACC : COL[r.id]; li.lastChild.textContent = body;
-    log.prepend(li); while (log.children.length > 5) log.lastChild.remove();
+    const k = Math.floor(Math.random() * 3), id = robots[k], [topic, text, down] = msgs[Math.floor(Math.random() * 3)](id); n++;
+    const col = down ? ACC : COL[id], dot = document.createElementNS(NS, "circle");
+    dot.setAttribute("r", 3.2); dot.setAttribute("fill", col); dot.setAttribute("class", "pk"); dot.style.color = col;
+    svg.insertBefore(dot, svg.querySelector(".hub"));
+    packets.push({ dot, k, down, t: 0 });
+    const li = document.createElement("li"); li.innerHTML = "<b></b><span></span>";
+    li.firstChild.textContent = topic; li.firstChild.style.color = col; li.lastChild.textContent = text;
+    log.prepend(li); while (log.children.length > 6) log.lastChild.remove();
+  }
+  function at(p) {      // first half: FleetMind to Mosquitto (or robot to Mosquitto); second half: on to the other end
+    const u = p.t < 0.5 ? p.t * 2 : (p.t - 0.5) * 2, e = u < .5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
+    const leg = p.down ? (p.t < 0.5 ? [w0, L0, e] : [wr[p.k], Lr[p.k], e]) : (p.t < 0.5 ? [wr[p.k], Lr[p.k], 1 - e] : [w0, L0, 1 - e]);
+    return leg[0].getPointAtLength(leg[1] * leg[2]);
   }
   if (still) { for (let k = 0; k < 5; k++) send(); packets.forEach(p => p.dot.remove()); return; }
   animate(root, dt => {
-    t += dt; if (t > next) { send(); next = t + rnd(0.5, 1.1); }
+    t += dt; if (t > next) { send(); next = t + rnd(0.7, 1.3); }
     for (let k = packets.length - 1; k >= 0; k--) {
-      const p = packets[k]; p.t += dt / 1.3;
+      const p = packets[k]; p.t += dt / 1.8;
       if (p.t >= 1) { p.dot.remove(); packets.splice(k, 1); continue; }
-      const seg = p.t < 0.5 ? 0 : 1, u = (p.t - seg * 0.5) * 2, a = p.path[seg], b = p.path[seg + 1];
-      p.dot.setAttribute("x", lerp(a.x, b.x, u) - 5); p.dot.setAttribute("y", lerp(a.y, b.y, u) - 3);
+      const q = at(p); p.dot.setAttribute("cx", q.x); p.dot.setAttribute("cy", q.y);
+      p.dot.style.opacity = Math.min(1, p.t * 8, (1 - p.t) * 8);
     }
   });
 })();

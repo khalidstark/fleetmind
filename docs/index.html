@@ -135,14 +135,14 @@ section{position:relative;padding-block:clamp(96px,13vw,168px) 0}
 .three{display:grid;grid-template-columns:repeat(3,1fr);gap:0;border-top:1px solid var(--line2)}
 .three>div{padding:28px 32px 8px 0;position:relative}
 .three>div+div{padding-left:32px;border-left:1px solid var(--line)}
-.three .n{font:500 12px var(--mono);color:var(--acc-tx);display:block;margin-bottom:28px}
+.three .n{font:500 14px var(--font);font-stretch:82%;color:var(--acc-tx);display:block;margin-bottom:28px}
 .three p{color:var(--tx2);margin-top:12px;font-size:15px}
 .three .quote{color:var(--tx);font-size:17px;line-height:1.45;margin-top:18px;font-stretch:104%}
 @media (max-width:860px){.three{grid-template-columns:1fr}.three>div+div{padding-left:0;border-left:0;border-top:1px solid var(--line)}}
 .versus{display:grid;grid-template-columns:1fr 1fr;gap:32px;margin-top:64px}
 .versus p{font-size:clamp(17px,1.5vw,21px);line-height:1.45;padding-left:22px;border-left:2px solid var(--line2);color:var(--tx2)}
 .versus p:last-child{border-color:var(--acc);color:var(--tx)}
-.versus b{display:block;font:500 12px var(--mono);color:var(--tx3);margin-bottom:10px}
+.versus b{display:block;font:500 14px var(--font);font-stretch:82%;color:var(--tx3);margin-bottom:10px}
 .versus p:last-child b{color:var(--acc-tx)}
 @media (max-width:760px){.versus{grid-template-columns:1fr}}
 
@@ -156,82 +156,83 @@ section{position:relative;padding-block:clamp(96px,13vw,168px) 0}
 .big small{font-size:.38em;color:var(--acc-tx);font-weight:500;margin-left:10px;letter-spacing:0}
 @media (max-width:860px){.cols,.cols.two{grid-template-columns:1fr}.cols>div+div{padding-left:0;border-left:0;border-top:1px solid var(--line)}}
 
-/* explainer frames */
-.x{position:relative;background:var(--raise);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);border:1px solid var(--line);border-radius:6px}
+/* explainers sit straight on the page: no frames, no wells; data is set in Archivo condensed, the same family as the text */
+.x{position:relative}
 .x canvas{display:block;width:100%}
+.data{font-family:var(--font);font-stretch:82%;font-variant-numeric:tabular-nums;letter-spacing:.005em}
 
 /* the loop */
-.xloop{padding:26px 26px 28px}
-.xl-say{display:flex;gap:10px;flex-wrap:wrap}
-.xl-say button{font:500 13.5px var(--font);color:var(--tx2);background:transparent;border:1px solid var(--line2);border-radius:999px;padding:9px 16px;cursor:pointer;text-align:left;transition:all .25s var(--ease)}
-.xl-say button:hover{color:var(--tx);border-color:var(--tx2)}
-.xl-say button[aria-pressed=true]{color:var(--bg);background:var(--tx);border-color:var(--tx)}
-.xloop svg{width:100%;height:auto;margin:18px 0 6px;overflow:visible}
-.xl-track{stroke:var(--line2);stroke-width:1.5;fill:none}
-.xl-back{stroke:var(--line2);stroke-width:1.5;fill:none;stroke-dasharray:2 6;stroke-linecap:round;animation:dash 1.4s linear infinite}
+.xl-say{display:flex;gap:8px 34px;flex-wrap:wrap}
+.xl-say button{position:relative;font:500 clamp(16px,1.35vw,19px)/1.35 var(--font);color:var(--tx3);background:none;border:0;padding:6px 0 10px;cursor:pointer;text-align:left;transition:color .4s var(--ease)}
+.xl-say button::after{content:"";position:absolute;left:0;right:0;bottom:0;height:1.5px;background:var(--acc);transform:scaleX(0);transform-origin:left;transition:transform .7s var(--ease)}
+.xl-say button:hover{color:var(--tx2)}
+.xl-say button[aria-pressed=true]{color:var(--tx)}
+.xl-say button[aria-pressed=true]::after{transform:scaleX(1)}
+.xloop svg{width:100%;height:auto;margin:40px 0 0;overflow:visible}
+.xl-track{stroke:var(--line2);stroke-width:1;fill:none}
+.xl-back{stroke:var(--line2);stroke-width:1;fill:none;stroke-dasharray:1 7;stroke-linecap:round;animation:dash 1.6s linear infinite}
 @keyframes dash{to{stroke-dashoffset:-16}}
-.xl-node circle{fill:var(--bg);stroke:var(--line2);stroke-width:1.5;transition:all .4s var(--ease)}
-.xl-node text{fill:var(--tx3);font:600 15px var(--font);font-stretch:110%;text-anchor:middle;transition:fill .4s}
-.xl-node.done circle{stroke:var(--tx2)}
+.xl-node circle{fill:var(--bg);stroke:var(--tx3);stroke-width:1;transition:all .6s var(--ease)}
+.xl-node text{fill:var(--tx3);font:500 14px var(--font);font-stretch:100%;text-anchor:middle;transition:fill .6s var(--ease)}
+.xl-node.done circle{stroke:var(--tx2);fill:var(--tx2)}
 .xl-node.done text{fill:var(--tx2)}
-.xl-node.on circle{fill:var(--acc);stroke:var(--acc);r:13px}
+.xl-node.on circle{fill:var(--acc);stroke:var(--acc);r:7px}
 .xl-node.on text{fill:var(--tx)}
-.xl-pulse{fill:var(--acc);filter:drop-shadow(0 0 8px rgba(242,183,5,.8))}
-.xl-head{font-size:15px;color:var(--tx);min-height:3.2em}
-.xl-out{margin:12px 0 0;min-height:6.4em;padding:16px 18px;border-radius:4px;background:var(--well);border:1px solid var(--line);font:400 13px/1.7 var(--mono);color:var(--tx);white-space:pre-wrap;overflow-wrap:anywhere}
-.xl-out::after{content:"";display:inline-block;width:7px;height:14px;margin-left:2px;vertical-align:-2px;background:var(--acc);animation:blink 1s steps(1) infinite}
+.xl-pulse{fill:var(--acc);filter:drop-shadow(0 0 6px var(--acc)) drop-shadow(0 0 16px color-mix(in srgb,var(--acc) 60%,transparent))}
+.xl-out{margin:0;min-height:5.2em;padding:2px 0 2px 20px;border-left:1.5px solid var(--acc);font:400 clamp(17px,1.45vw,20px)/1.7 var(--font);font-stretch:86%;color:var(--tx);white-space:pre-wrap;tab-size:16;overflow-wrap:anywhere}
+.xl-out::after{content:"";display:inline-block;width:1.5px;height:1.05em;margin-left:3px;vertical-align:-3px;background:var(--acc);animation:blink 1s steps(1) infinite}
 @keyframes blink{50%{opacity:0}}
 
-/* decision steps: text on the left, its working model held on the right while you read */
-.dsteps{margin-top:120px;border-top:1px solid var(--line2)}
+/* decision steps: text on the left, its working model beside it */
+.dsteps{margin-top:120px;border-top:1px solid var(--line)}
 .dstep{display:grid;grid-template-columns:minmax(0,.78fr) minmax(0,1.22fr);gap:56px;padding:72px 0 64px;border-bottom:1px solid var(--line)}
 .dstep .txt{position:relative;padding-left:52px}
-.dstep .n{position:absolute;left:0;top:4px;font:500 12px var(--mono);color:var(--acc-tx)}
+.dstep .n{position:absolute;left:0;top:4px;font:500 13px var(--font);font-stretch:82%;color:var(--acc-tx)}
 .dstep .n::after{content:"";position:absolute;left:4px;top:30px;width:1px;height:calc(var(--h,0) * 1px);background:linear-gradient(var(--acc),transparent)}
 .dstep h3{font-size:clamp(24px,2.4vw,32px);font-stretch:112%;letter-spacing:-.02em;line-height:1.1}
 .dstep .txt p{color:var(--tx2);margin-top:16px;max-width:42ch}
-.dstep .txt .cap{margin-top:22px}
 .dstep .vis{position:sticky;top:110px;align-self:start}
-@media (max-width:960px){.dstep{grid-template-columns:1fr;min-height:0;gap:28px}.dstep .vis{position:relative;top:0}}
+@media (max-width:960px){.dstep{grid-template-columns:1fr;gap:28px}.dstep .vis{position:relative;top:0}}
 
 /* filter */
-.xfilter{padding:22px}
-.xf-row{display:grid;grid-template-columns:38px 1fr 110px 1.2fr;align-items:center;gap:14px;padding:11px 6px;border-bottom:1px solid var(--line);transition:opacity .5s var(--ease),transform .5s var(--ease)}
-.xf-row button{width:30px;height:30px;border-radius:5px;border:0;font:700 13px var(--mono);color:#000;cursor:pointer}
-.xf-row .nm{font-size:14px}
-.xf-bat{height:6px;border-radius:3px;background:rgba(255,255,255,.08);overflow:hidden}
+.xf-row{display:grid;grid-template-columns:34px 1fr 110px 1.3fr;align-items:center;gap:16px;padding:12px 0;border-bottom:1px solid var(--line);transition:opacity .6s var(--ease),transform .6s var(--ease)}
+.xf-row:first-child{border-top:1px solid var(--line)}
+.xf-row button{width:28px;height:28px;border-radius:50%;border:0;font:700 12.5px var(--font);font-stretch:90%;color:#000;cursor:pointer}
+.xf-row .nm{font-size:15px}
+.xf-bat{height:3px;border-radius:2px;background:var(--soft);overflow:hidden}
 .xf-bat i{display:block;height:100%;background:var(--tx2)}
-.xf-why{font:400 12.5px var(--mono);color:var(--tx3)}
+.xf-why{font:400 14px var(--font);font-stretch:84%;color:var(--tx3)}
 .xf-row.seen .xf-why{color:var(--tx2)}
-.xf-row.out{opacity:.38;transform:translateX(14px)}
+.xf-row.out{opacity:.35;transform:translateX(12px)}
 .xf-row.out .xf-why{color:var(--warn)}
 .xf-row.out .nm{text-decoration:line-through;text-decoration-color:var(--warn)}
-.xf-sum{margin-top:16px;font-size:14.5px;color:var(--tx)}
-.xf-sum::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--acc);margin-right:10px;vertical-align:1px}
+.xf-sum{margin-top:18px;font-size:15px;color:var(--tx)}
+.xf-sum::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--acc);margin-right:12px;vertical-align:1px;box-shadow:0 0 10px var(--acc)}
 
 /* assign + route */
 .xassign canvas{height:360px}
 .xroute canvas{height:auto;aspect-ratio:17/9.6;cursor:crosshair}
-.xfoot{display:flex;gap:16px;align-items:center;justify-content:space-between;padding:14px 18px;border-top:1px solid var(--line);font-size:13.5px;color:var(--tx2);min-height:56px}
-.xfoot button{flex:none;font:500 12.5px var(--font);color:var(--tx);background:transparent;border:1px solid var(--line2);border-radius:999px;padding:7px 14px;cursor:pointer}
-.xfoot button:hover{border-color:var(--tx)}
-.xfoot .mono{font-size:12px;color:var(--tx3)}
+.xfoot{display:flex;gap:16px;align-items:center;justify-content:space-between;padding:14px 0 0;font-size:15px;color:var(--tx2);min-height:48px}
+.xfoot button{flex:none;font:500 14px var(--font);color:var(--tx);background:none;border:0;border-bottom:1.5px solid var(--acc);padding:4px 0;cursor:pointer}
+.xfoot button:hover{color:var(--acc-tx)}
 
 /* send */
-.xsend{padding:18px}
-.xsend svg{width:100%;height:auto;display:block}
-.xsend .wire{stroke:var(--line2);stroke-width:1.2;stroke-dasharray:2 5;fill:none}
-.xsend .box{fill:var(--bg);stroke:var(--line2)}
-.xsend text{fill:var(--tx2);font:500 12px var(--mono)}
-.xsend text.t{fill:var(--tx);font:600 14px var(--font);font-stretch:110%}
-.xs-log{list-style:none;margin:12px 0 0;padding:12px 14px;background:var(--well);border:1px solid var(--line);border-radius:4px;font:400 12px/1.75 var(--mono);height:128px;overflow:hidden}
-.xs-log li{display:flex;gap:14px;white-space:nowrap;animation:in .5s var(--ease)}
-.xs-log b{font-weight:500;flex:none;width:15ch}
+.xsend svg{width:100%;height:auto;display:block;overflow:visible}
+.xsend .wire{stroke:var(--line2);stroke-width:1;fill:none}
+.xsend .hub{fill:var(--bg);stroke:var(--tx2);stroke-width:1}
+.xsend text{fill:var(--tx);font:600 15px var(--font);font-stretch:108%}
+.xsend text.k{fill:#000;font:700 12px var(--font);font-stretch:90%;text-anchor:middle}
+.xsend .pk{filter:drop-shadow(0 0 5px currentColor)}
+.xs-log{list-style:none;margin:20px 0 0;padding:0;height:150px;overflow:hidden;font:400 15px/1.9 var(--font);font-stretch:84%;
+  -webkit-mask-image:linear-gradient(#000 40%,transparent);mask-image:linear-gradient(#000 40%,transparent)}
+.xs-log li{display:flex;gap:18px;white-space:nowrap;animation:in .6s var(--ease)}
+.xs-log b{font-weight:500;flex:none;width:13ch}
 .xs-log span{color:var(--tx2);overflow:hidden;text-overflow:ellipsis}
-@keyframes in{from{opacity:0;transform:translateY(-6px)}}
+@keyframes in{from{opacity:0;transform:translateY(-8px)}}
 
 .shot{border-radius:6px;border:1px solid var(--line);width:100%;height:auto}
-.panel{max-height:560px;object-fit:cover;object-position:top}
+.panel{max-height:560px;object-fit:cover;object-position:top;border:0;-webkit-mask-image:linear-gradient(#000 62%,transparent);mask-image:linear-gradient(#000 62%,transparent)}
+:root:not([data-theme=light]) .panel{filter:invert(.93) hue-rotate(180deg) contrast(.95)}
 
 /* results */
 .res{display:grid;grid-template-columns:1.1fr .9fr;gap:64px;align-items:start}
@@ -239,7 +240,7 @@ section{position:relative;padding-block:clamp(96px,13vw,168px) 0}
 .bars{display:grid;grid-template-columns:180px 1fr 70px;gap:22px 18px;align-items:center;margin-top:28px;font-size:15px}
 .bars i{display:block;height:10px;border-radius:2px;background:var(--tx3);transform-origin:left;transform:scaleX(var(--k,1));transition:transform 1.4s var(--ease)}
 .bars i.me{background:var(--acc)}
-.bars b{font:500 14px var(--mono);font-variant-numeric:tabular-nums;text-align:right}
+.bars b{font:500 16px var(--font);font-stretch:84%;font-variant-numeric:tabular-nums;text-align:right}
 .bars span.me{color:var(--tx);font-weight:600}
 .res p{color:var(--tx2)}
 .papers p{padding:18px 0;border-top:1px solid var(--line);font-size:15px}
@@ -255,7 +256,7 @@ video{width:100%;border-radius:6px;border:1px solid var(--line);background:var(-
 /* business */
 .scroll{overflow-x:auto;margin-top:56px}
 table{border-collapse:collapse;width:100%;min-width:640px;font-size:15px}
-th{text-align:left;font:500 12.5px var(--mono);color:var(--tx3);padding:0 18px 14px 0;border-bottom:1px solid var(--line2)}
+th{text-align:left;font:500 14px var(--font);font-stretch:84%;color:var(--tx3);padding:0 18px 14px 0;border-bottom:1px solid var(--line2)}
 td{padding:18px 18px 18px 0;border-bottom:1px solid var(--line);vertical-align:top}
 td.m{color:var(--tx2)}
 ul.limits{list-style:none;padding:0;margin:24px 0 0}
@@ -357,12 +358,12 @@ main>.route{z-index:0}
     <svg viewBox="0 0 1000 170" aria-hidden="true">
       <path class="xl-track" d="M100 70 H900"/>
       <path class="xl-back" d="M900 70 C900 165 300 165 300 70"/>
-      <g class="xl-node"><circle cx="100" cy="70" r="9"/><text x="100" y="34">Understand</text></g>
-      <g class="xl-node"><circle cx="300" cy="70" r="9"/><text x="300" y="34">Plan</text></g>
-      <g class="xl-node"><circle cx="500" cy="70" r="9"/><text x="500" y="34">Act</text></g>
-      <g class="xl-node"><circle cx="700" cy="70" r="9"/><text x="700" y="34">Watch</text></g>
-      <g class="xl-node"><circle cx="900" cy="70" r="9"/><text x="900" y="34">Re-plan</text></g>
-      <circle class="xl-pulse" cx="100" cy="70" r="5"/>
+      <g class="xl-node"><circle cx="100" cy="70" r="5"/><text x="100" y="34">Understand</text></g>
+      <g class="xl-node"><circle cx="300" cy="70" r="5"/><text x="300" y="34">Plan</text></g>
+      <g class="xl-node"><circle cx="500" cy="70" r="5"/><text x="500" y="34">Act</text></g>
+      <g class="xl-node"><circle cx="700" cy="70" r="5"/><text x="700" y="34">Watch</text></g>
+      <g class="xl-node"><circle cx="900" cy="70" r="5"/><text x="900" y="34">Re-plan</text></g>
+      <circle class="xl-pulse" cx="100" cy="70" r="4"/>
     </svg>
         <pre class="xl-out"></pre>
   </div>
@@ -397,12 +398,15 @@ main>.route{z-index:0}
       <div class="txt"><span class="n">4</span><h3>Send as VDA 5050 messages</h3><p>Through Mosquitto, an open-source MQTT broker. Swap the simulated forklifts for real ones and nothing above changes.</p></div>
       <div class="vis"><div class="x xsend" id="xsend">
         <svg viewBox="0 0 600 240" aria-hidden="true">
-          <path class="wire" d="M70 120 H300"/><path class="wire" d="M300 120 L530 40"/><path class="wire" d="M300 120 L530 120"/><path class="wire" d="M300 120 L530 200"/>
-          <rect class="box" x="10" y="96" width="120" height="48" rx="4"/><text class="t" x="70" y="125" text-anchor="middle">FleetMind</text>
-          <rect class="box" x="240" y="96" width="120" height="48" rx="4"/><text class="t" x="300" y="125" text-anchor="middle">Mosquitto</text>
-          <rect x="516" y="26" width="28" height="28" rx="5" fill="#F2B705"/><text x="530" y="45" text-anchor="middle" style="fill:#000;font-weight:700">A</text>
-          <rect x="516" y="106" width="28" height="28" rx="5" fill="#E0589A"/><text x="530" y="125" text-anchor="middle" style="fill:#000;font-weight:700">C</text>
-          <rect x="516" y="186" width="28" height="28" rx="5" fill="#F2762E"/><text x="530" y="205" text-anchor="middle" style="fill:#000;font-weight:700">E</text>
+          <path class="wire" id="w0" d="M86 120 C180 120 210 120 290 120"/>
+          <path class="wire" id="w1" d="M300 120 C400 120 430 40 520 40"/>
+          <path class="wire" id="w2" d="M300 120 C400 120 430 120 520 120"/>
+          <path class="wire" id="w3" d="M300 120 C400 120 430 200 520 200"/>
+          <circle class="hub" cx="80" cy="120" r="6"/><text x="80" y="96" text-anchor="middle">FleetMind</text>
+          <circle class="hub" cx="300" cy="120" r="6"/><text x="300" y="96" text-anchor="middle">Mosquitto</text>
+          <circle cx="532" cy="40" r="12" fill="#F2B705"/><text class="k" x="532" y="44">A</text>
+          <circle cx="532" cy="120" r="12" fill="#E0589A"/><text class="k" x="532" y="124">C</text>
+          <circle cx="532" cy="200" r="12" fill="#F2762E"/><text class="k" x="532" y="204">E</text>
         </svg>
         <ul class="xs-log" aria-hidden="true"></ul>
       </div></div>

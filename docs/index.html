@@ -51,10 +51,11 @@ section>.wrap>*,footer>.wrap>*{max-width:1160px}
    planned routes dotted; forklifts A, C and E (their app colours) drive the lanes */
 .fleetmap{color:var(--ink)}
 .fleetmap svg{display:block;width:100%;height:auto;max-width:720px;overflow:visible}
-.fleetmap .lanes{opacity:.75}
-.fleetmap .ends use{stroke:none}
-.fleetmap .plan use{stroke:currentColor;stroke-width:1.2;stroke-dasharray:1 5;stroke-linecap:round}
-.fleetmap .plan{opacity:.7}
+.fleetmap .routes use{stroke:currentColor;stroke-width:1.3;opacity:.8}
+.fleetmap .plan use{stroke:currentColor;stroke-width:1.3;stroke-dasharray:1.5 5;stroke-linecap:round;opacity:.6;animation:flow 1.6s linear infinite}
+
+@keyframes flow{to{stroke-dashoffset:-13}}
+@media (prefers-reduced-motion:reduce){.fleetmap .plan use{animation:none}}
 .fleetmap .chip{fill:#fff;stroke:#000;stroke-width:1}
 .fleetmap .word{font:400 13px var(--font);fill:#000}
 .fleetmap .key .edge{fill:none;stroke:#000;stroke-width:1}
@@ -173,42 +174,36 @@ footer p:last-child{color:var(--on-foot2);max-width:96ch}
     <h1><span class="l1">You say what to load.</span> <em>The forklifts do it!</em></h1>
     <div class="row"><p class="lede">FleetMind is software that runs a warehouse's forklifts. A supervisor types or says what has to go on which truck; FleetMind decides which forklift moves which pallet, drives them without collisions, and re-plans by itself when something goes wrong.</p><div class="btns"><a class="btn primary" href="#demo">Watch the demo</a><a class="btn ghost" href="https://github.com/khalidstark/fleetmind">Code on GitHub</a></div></div>
   </div>
-  <figure class="hero-pic fleetmap"><svg viewBox="0 0 640 440" width="640" height="440" fill="none" role="img" aria-label="Forklifts A, B, C and E driving lanes from shelves I, J and K to Truck 3 and Dock 2; dotted lines are planned routes">
+  <figure class="hero-pic fleetmap"><svg viewBox="0 0 640 440" width="640" height="440" fill="none" role="img" aria-label="Five shelves, I to M, send forklifts A, B, C, E and F along routes that merge into one corridor and branch out again to Trucks 2, 3 and 4 and Dock 1; dotted lines are planned routes">
 <defs>
-<path id="fma" d="M136 272 L234 272 Q250 272 250 288 L250 320 Q250 336 266 336 L292 336"/>
-<path id="fmb" d="M290 150 L324 150 Q340 150 340 166 L340 312"/>
-<path id="fmc" d="M470 68 L470 124 Q470 140 486 140 L550 140 Q566 140 566 156 L566 212"/>
-<path id="fmf" d="M96 256 L96 166 Q96 150 112 150 L202 150"/>
-<path id="fmg" d="M250 134 L250 68 Q250 52 266 52 L422 52"/>
-<path id="fmd" d="M380 336 L550 336 Q566 336 566 320 L566 260"/>
-<path id="fme" d="M4 420 L17 420 Q30 420 30 404 L30 288 Q30 272 39 272 L48 272"/>
-<mask id="fmrails" maskUnits="userSpaceOnUse" x="0" y="0" width="640" height="440"><g fill="none" stroke-linejoin="round">
-<use href="#fma" stroke="#fff" stroke-width="7"/>
-<use href="#fmb" stroke="#fff" stroke-width="7"/>
-<use href="#fmc" stroke="#fff" stroke-width="7"/>
-<use href="#fmf" stroke="#fff" stroke-width="7"/>
-<use href="#fmg" stroke="#fff" stroke-width="7"/>
-<use href="#fma" stroke="#000" stroke-width="4.6"/>
-<use href="#fmb" stroke="#000" stroke-width="4.6"/>
-<use href="#fmc" stroke="#000" stroke-width="4.6"/>
-<use href="#fmf" stroke="#000" stroke-width="4.6"/>
-<use href="#fmg" stroke="#000" stroke-width="4.6"/>
-</g></mask>
-<marker id="fmtip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1 L9 5 L1 9" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></marker></defs>
-<rect class="lanes" width="640" height="440" fill="currentColor" mask="url(#fmrails)"/>
-<g class="ends" marker-end="url(#fmtip)"><use href="#fma"/><use href="#fmb"/><use href="#fmc"/><use href="#fmf"/><use href="#fmg"/></g>
-<g class="plan" marker-end="url(#fmtip)"><use href="#fmd"/><use href="#fme"/></g>
+<marker id="fmtip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1.5 L9 5 L1 8.5" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></marker>
+<path id="fm0" d="M110.0 50.0 C187.0 50.0 173.0 192.0 250.0 192.0 L390 192.0 C464.8 192.0 451.2 66.0 526.0 66.0"/>
+<path id="fm1" d="M110.0 131.0 C187.0 131.0 173.0 200.0 250.0 200.0 L390 200.0 C464.8 200.0 451.2 74.0 526.0 74.0"/>
+<path id="fm2" d="M110.0 139.0 C187.0 139.0 173.0 208.0 250.0 208.0 L390 208.0 C464.8 208.0 451.2 176.0 526.0 176.0"/>
+<path id="fm3" d="M110.0 216.0 C187.0 216.0 173.0 216.0 250.0 216.0 L390 216.0 C464.8 216.0 451.2 184.0 526.0 184.0"/>
+<path id="fm4" d="M110.0 224.0 C187.0 224.0 173.0 224.0 250.0 224.0 L390 224.0 C464.8 224.0 451.2 286.0 526.0 286.0"/>
+<path id="fm5" d="M110.0 301.0 C187.0 301.0 173.0 232.0 250.0 232.0 L390 232.0 C464.8 232.0 451.2 294.0 526.0 294.0"/>
+<path id="fm6" d="M110.0 309.0 C187.0 309.0 173.0 240.0 250.0 240.0 L390 240.0 C466.7 240.0 452.8 386.0 529.5 386.0"/>
+<path id="fm7" d="M110.0 390.0 C187.0 390.0 173.0 248.0 250.0 248.0 L390 248.0 C466.7 248.0 452.8 394.0 529.5 394.0"/>
+</defs>
+<g class="routes" marker-end="url(#fmtip)"><use href="#fm0"/><use href="#fm2"/><use href="#fm3"/><use href="#fm5"/><use href="#fm7"/></g>
+<g class="plan" marker-end="url(#fmtip)"><use href="#fm1"/><use href="#fm4"/><use href="#fm6"/></g>
 <g class="agents">
-<g><g class="key" transform="translate(0 0)"><rect x="-11.0" y="-11.0" width="22" height="22" rx="4" fill="#F2B705"/><path class="hi" d="M-9.0 9.0 V-9.0 H9.0"/><path class="lo" d="M-9.0 9.0 H9.0 V-9.0"/><rect x="-11.0" y="-11.0" width="22" height="22" rx="4" class="edge"/><text y="6" fill="#000">A</text></g><animateMotion dur="7s" begin="-0s" repeatCount="indefinite" rotate="0"><mpath href="#fma"/></animateMotion></g>
-<g><g class="key" transform="translate(0 0)"><rect x="-11.0" y="-11.0" width="22" height="22" rx="4" fill="#E0589A"/><path class="hi" d="M-9.0 9.0 V-9.0 H9.0"/><path class="lo" d="M-9.0 9.0 H9.0 V-9.0"/><rect x="-11.0" y="-11.0" width="22" height="22" rx="4" class="edge"/><text y="6" fill="#000">C</text></g><animateMotion dur="5.5s" begin="-2s" repeatCount="indefinite" rotate="0"><mpath href="#fmb"/></animateMotion></g>
-<g><g class="key" transform="translate(0 0)"><rect x="-11.0" y="-11.0" width="22" height="22" rx="4" fill="#F2762E"/><path class="hi" d="M-9.0 9.0 V-9.0 H9.0"/><path class="lo" d="M-9.0 9.0 H9.0 V-9.0"/><rect x="-11.0" y="-11.0" width="22" height="22" rx="4" class="edge"/><text y="6" fill="#000">E</text></g><animateMotion dur="8s" begin="-4s" repeatCount="indefinite" rotate="0"><mpath href="#fmc"/></animateMotion></g>
-<g><g class="key" transform="translate(0 0)"><rect x="-11.0" y="-11.0" width="22" height="22" rx="4" fill="#1FA3A3"/><path class="hi" d="M-9.0 9.0 V-9.0 H9.0"/><path class="lo" d="M-9.0 9.0 H9.0 V-9.0"/><rect x="-11.0" y="-11.0" width="22" height="22" rx="4" class="edge"/><text y="6" fill="#000">B</text></g><animateMotion dur="6.5s" begin="-1s" repeatCount="indefinite" rotate="0"><mpath href="#fmg"/></animateMotion></g>
+<g><g class="key" transform="translate(0 0)"><rect x="-11.0" y="-11.0" width="22" height="22" rx="4" fill="#F2B705"/><path class="hi" d="M-9.0 9.0 V-9.0 H9.0"/><path class="lo" d="M-9.0 9.0 H9.0 V-9.0"/><rect x="-11.0" y="-11.0" width="22" height="22" rx="4" class="edge"/><text y="6" fill="#000">A</text></g><animateMotion dur="6.5s" begin="-0.0s" repeatCount="indefinite" rotate="0"><mpath href="#fm0"/></animateMotion></g>
+<g><g class="key" transform="translate(0 0)"><rect x="-11.0" y="-11.0" width="22" height="22" rx="4" fill="#1FA3A3"/><path class="hi" d="M-9.0 9.0 V-9.0 H9.0"/><path class="lo" d="M-9.0 9.0 H9.0 V-9.0"/><rect x="-11.0" y="-11.0" width="22" height="22" rx="4" class="edge"/><text y="6" fill="#000">B</text></g><animateMotion dur="7.5s" begin="-2.6s" repeatCount="indefinite" rotate="0"><mpath href="#fm2"/></animateMotion></g>
+<g><g class="key" transform="translate(0 0)"><rect x="-11.0" y="-11.0" width="22" height="22" rx="4" fill="#E0589A"/><path class="hi" d="M-9.0 9.0 V-9.0 H9.0"/><path class="lo" d="M-9.0 9.0 H9.0 V-9.0"/><rect x="-11.0" y="-11.0" width="22" height="22" rx="4" class="edge"/><text y="6" fill="#000">C</text></g><animateMotion dur="6s" begin="-3.9s" repeatCount="indefinite" rotate="0"><mpath href="#fm3"/></animateMotion></g>
+<g><g class="key" transform="translate(0 0)"><rect x="-11.0" y="-11.0" width="22" height="22" rx="4" fill="#F2762E"/><path class="hi" d="M-9.0 9.0 V-9.0 H9.0"/><path class="lo" d="M-9.0 9.0 H9.0 V-9.0"/><rect x="-11.0" y="-11.0" width="22" height="22" rx="4" class="edge"/><text y="6" fill="#000">E</text></g><animateMotion dur="8s" begin="-6.5s" repeatCount="indefinite" rotate="0"><mpath href="#fm5"/></animateMotion></g>
+<g><g class="key" transform="translate(0 0)"><rect x="-11.0" y="-11.0" width="22" height="22" rx="4" fill="#6DB33F"/><path class="hi" d="M-9.0 9.0 V-9.0 H9.0"/><path class="lo" d="M-9.0 9.0 H9.0 V-9.0"/><rect x="-11.0" y="-11.0" width="22" height="22" rx="4" class="edge"/><text y="6" fill="#000">F</text></g><animateMotion dur="7s" begin="-9.1s" repeatCount="indefinite" rotate="0"><mpath href="#fm7"/></animateMotion></g>
 </g><g class="chips">
-<g transform="translate(430 36)"><rect class="chip" x="0.5" y="0.5" width="79" height="31" rx="9"/><g class="key" transform="translate(17.0 16.0)"><rect x="-11.0" y="-11.0" width="22" height="22" rx="4" fill="#4E8FE0"/><path class="hi" d="M-9.0 9.0 V-9.0 H9.0"/><path class="lo" d="M-9.0 9.0 H9.0 V-9.0"/><rect x="-11.0" y="-11.0" width="22" height="22" rx="4" class="edge"/><text y="6" fill="#fff">K</text></g><text class="word" x="35" y="20.5">shelf</text></g>
-<g transform="translate(210 134)"><rect class="chip" x="0.5" y="0.5" width="79" height="31" rx="9"/><g class="key" transform="translate(17.0 16.0)"><rect x="-11.0" y="-11.0" width="22" height="22" rx="4" fill="#4E8FE0"/><path class="hi" d="M-9.0 9.0 V-9.0 H9.0"/><path class="lo" d="M-9.0 9.0 H9.0 V-9.0"/><rect x="-11.0" y="-11.0" width="22" height="22" rx="4" class="edge"/><text y="6" fill="#fff">J</text></g><text class="word" x="35" y="20.5">shelf</text></g>
-<g transform="translate(56 256)"><rect class="chip" x="0.5" y="0.5" width="79" height="31" rx="9"/><g class="key" transform="translate(17.0 16.0)"><rect x="-11.0" y="-11.0" width="22" height="22" rx="4" fill="#4E8FE0"/><path class="hi" d="M-9.0 9.0 V-9.0 H9.0"/><path class="lo" d="M-9.0 9.0 H9.0 V-9.0"/><rect x="-11.0" y="-11.0" width="22" height="22" rx="4" class="edge"/><text y="6" fill="#fff">I</text></g><text class="word" x="35" y="20.5">shelf</text></g>
-<g transform="translate(300 320)"><rect class="chip" x="0.5" y="0.5" width="79" height="31" rx="9"/><g class="key" transform="translate(17.0 16.0)"><rect x="-11.0" y="-11.0" width="22" height="22" rx="4" fill="#fff"/><path class="hi" d="M-9.0 9.0 V-9.0 H9.0"/><path class="lo" d="M-9.0 9.0 H9.0 V-9.0"/><rect x="-11.0" y="-11.0" width="22" height="22" rx="4" class="edge"/><text y="6" fill="#000">3</text></g><text class="word" x="35" y="20.5">truck</text></g>
-<g transform="translate(530 220)"><rect class="chip" x="0.5" y="0.5" width="72" height="31" rx="9"/><g class="key" transform="translate(17.0 16.0)"><rect x="-11.0" y="-11.0" width="22" height="22" rx="4" fill="#fff"/><path class="hi" d="M-9.0 9.0 V-9.0 H9.0"/><path class="lo" d="M-9.0 9.0 H9.0 V-9.0"/><rect x="-11.0" y="-11.0" width="22" height="22" rx="4" class="edge"/><text y="6" fill="#000">2</text></g><text class="word" x="35" y="20.5">dock</text></g>
+<g transform="translate(30 34)"><rect class="chip" x="0.5" y="0.5" width="79" height="31" rx="9"/><g class="key" transform="translate(17.0 16.0)"><rect x="-11.0" y="-11.0" width="22" height="22" rx="4" fill="#4E8FE0"/><path class="hi" d="M-9.0 9.0 V-9.0 H9.0"/><path class="lo" d="M-9.0 9.0 H9.0 V-9.0"/><rect x="-11.0" y="-11.0" width="22" height="22" rx="4" class="edge"/><text y="6" fill="#fff">I</text></g><text class="word" x="35" y="20.5">shelf</text></g>
+<g transform="translate(30 119)"><rect class="chip" x="0.5" y="0.5" width="79" height="31" rx="9"/><g class="key" transform="translate(17.0 16.0)"><rect x="-11.0" y="-11.0" width="22" height="22" rx="4" fill="#4E8FE0"/><path class="hi" d="M-9.0 9.0 V-9.0 H9.0"/><path class="lo" d="M-9.0 9.0 H9.0 V-9.0"/><rect x="-11.0" y="-11.0" width="22" height="22" rx="4" class="edge"/><text y="6" fill="#fff">J</text></g><text class="word" x="35" y="20.5">shelf</text></g>
+<g transform="translate(30 204)"><rect class="chip" x="0.5" y="0.5" width="79" height="31" rx="9"/><g class="key" transform="translate(17.0 16.0)"><rect x="-11.0" y="-11.0" width="22" height="22" rx="4" fill="#4E8FE0"/><path class="hi" d="M-9.0 9.0 V-9.0 H9.0"/><path class="lo" d="M-9.0 9.0 H9.0 V-9.0"/><rect x="-11.0" y="-11.0" width="22" height="22" rx="4" class="edge"/><text y="6" fill="#fff">K</text></g><text class="word" x="35" y="20.5">shelf</text></g>
+<g transform="translate(30 289)"><rect class="chip" x="0.5" y="0.5" width="79" height="31" rx="9"/><g class="key" transform="translate(17.0 16.0)"><rect x="-11.0" y="-11.0" width="22" height="22" rx="4" fill="#4E8FE0"/><path class="hi" d="M-9.0 9.0 V-9.0 H9.0"/><path class="lo" d="M-9.0 9.0 H9.0 V-9.0"/><rect x="-11.0" y="-11.0" width="22" height="22" rx="4" class="edge"/><text y="6" fill="#fff">L</text></g><text class="word" x="35" y="20.5">shelf</text></g>
+<g transform="translate(30 374)"><rect class="chip" x="0.5" y="0.5" width="79" height="31" rx="9"/><g class="key" transform="translate(17.0 16.0)"><rect x="-11.0" y="-11.0" width="22" height="22" rx="4" fill="#4E8FE0"/><path class="hi" d="M-9.0 9.0 V-9.0 H9.0"/><path class="lo" d="M-9.0 9.0 H9.0 V-9.0"/><rect x="-11.0" y="-11.0" width="22" height="22" rx="4" class="edge"/><text y="6" fill="#fff">M</text></g><text class="word" x="35" y="20.5">shelf</text></g>
+<g transform="translate(534 54)"><rect class="chip" x="0.5" y="0.5" width="79" height="31" rx="9"/><g class="key" transform="translate(17.0 16.0)"><rect x="-11.0" y="-11.0" width="22" height="22" rx="4" fill="#fff"/><path class="hi" d="M-9.0 9.0 V-9.0 H9.0"/><path class="lo" d="M-9.0 9.0 H9.0 V-9.0"/><rect x="-11.0" y="-11.0" width="22" height="22" rx="4" class="edge"/><text y="6" fill="#000">2</text></g><text class="word" x="35" y="20.5">truck</text></g>
+<g transform="translate(534 164)"><rect class="chip" x="0.5" y="0.5" width="79" height="31" rx="9"/><g class="key" transform="translate(17.0 16.0)"><rect x="-11.0" y="-11.0" width="22" height="22" rx="4" fill="#fff"/><path class="hi" d="M-9.0 9.0 V-9.0 H9.0"/><path class="lo" d="M-9.0 9.0 H9.0 V-9.0"/><rect x="-11.0" y="-11.0" width="22" height="22" rx="4" class="edge"/><text y="6" fill="#000">3</text></g><text class="word" x="35" y="20.5">truck</text></g>
+<g transform="translate(534 274)"><rect class="chip" x="0.5" y="0.5" width="79" height="31" rx="9"/><g class="key" transform="translate(17.0 16.0)"><rect x="-11.0" y="-11.0" width="22" height="22" rx="4" fill="#fff"/><path class="hi" d="M-9.0 9.0 V-9.0 H9.0"/><path class="lo" d="M-9.0 9.0 H9.0 V-9.0"/><rect x="-11.0" y="-11.0" width="22" height="22" rx="4" class="edge"/><text y="6" fill="#000">4</text></g><text class="word" x="35" y="20.5">truck</text></g>
+<g transform="translate(538 374)"><rect class="chip" x="0.5" y="0.5" width="72" height="31" rx="9"/><g class="key" transform="translate(17.0 16.0)"><rect x="-11.0" y="-11.0" width="22" height="22" rx="4" fill="#fff"/><path class="hi" d="M-9.0 9.0 V-9.0 H9.0"/><path class="lo" d="M-9.0 9.0 H9.0 V-9.0"/><rect x="-11.0" y="-11.0" width="22" height="22" rx="4" class="edge"/><text y="6" fill="#000">1</text></g><text class="word" x="35" y="20.5">dock</text></g>
 </g></svg></figure>
 </div></header>
 <div class="wrap statband">

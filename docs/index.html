@@ -192,6 +192,7 @@ nav{background:color-mix(in srgb,var(--page) 55%,transparent);-webkit-backdrop-f
 nav .wrap{padding-left:48px;padding-right:48px}
 @media (max-width:600px){nav .wrap{padding-left:36px;padding-right:36px}}
 .hero,.statband,section,footer{margin:0 24px 20px;border-radius:26px;border-top:0;background:var(--paper)}
+.hero{margin-top:16px}
 footer{background:var(--foot)}
 /* the card in view (nearest the middle of the screen) or under the pointer lifts, with a soft shadow spreading beneath it */
 .hero,.statband,section,footer{position:relative;transition:transform .6s var(--ease),box-shadow .6s var(--ease)}
@@ -204,6 +205,7 @@ footer{background:var(--foot)}
 @supports (corner-shape:squircle){.hero,.statband,section,footer{corner-shape:squircle;border-radius:44px}
   @media (max-width:600px){.hero,.statband,section,footer{border-radius:32px}}}
 @media (max-width:600px){.hero,.statband,section,footer{margin:0 12px 12px;border-radius:20px}}
+@media (max-width:600px){.hero{margin-top:12px}}
 </style>
 <script>document.documentElement.classList.add("js");try{var t=localStorage.getItem("fm-theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
 </head>

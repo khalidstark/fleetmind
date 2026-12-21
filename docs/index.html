@@ -35,10 +35,13 @@ nav{position:sticky;top:0;z-index:5;background:var(--paper);color:var(--ink);bor
 nav .wrap{display:flex;align-items:center;gap:22px;height:56px;max-width:none}
 .logo{display:flex;align-items:center;gap:10px;font:700 17px/1 var(--mono);letter-spacing:-.01em;text-transform:lowercase;text-decoration:none}
 .mark{display:none}
-/* box logo: red letter fill under ink outlines; outlines follow the theme ink */
-.logo svg{display:block;height:34px;width:auto;overflow:visible}
-.logo svg .f{fill:#ff2a1a}
-.logo svg .o{fill:none;stroke:currentColor;stroke-width:1.7px;vector-effect:non-scaling-stroke;stroke-linecap:round;stroke-linejoin:round}
+/* logo: compact "f*"; on scroll the asterisk rolls right unrolling "leetmind", then grows to the d's height and halves */
+.logo{font-size:22px}
+.wm{position:relative;display:inline-flex;align-items:baseline;white-space:nowrap;line-height:1;padding-right:var(--wm-pad,.5em)}
+.wm-rest{display:inline-block;overflow:hidden;width:var(--wm-rest,0px);vertical-align:baseline}
+.wm-bl{display:inline-block;width:0;height:0}
+.wm-ast{position:absolute;left:0;top:0;width:var(--wm-dh,.7em);height:var(--wm-dh,.7em);overflow:visible;fill:currentColor;transform-origin:50% 50%;
+  transform:translate(var(--wm-x,.62em),var(--wm-y,0)) scale(var(--wm-s,.45))}
 nav .links{margin-left:auto;display:flex;gap:22px;font-size:14px;color:var(--ink2)}
 nav .links a{text-decoration:none}nav .links a:hover{color:var(--ink);text-decoration:underline;text-underline-offset:4px}
 @media (max-width:760px){nav .links{display:none}}
@@ -231,7 +234,7 @@ footer{background:var(--foot)}
 <div class="bgfx" aria-hidden="true"></div>
 
 <nav><div class="wrap">
-  <a class="logo" href="#top" aria-label="FleetMind"><svg viewBox="0 0 389.28 351.15" aria-hidden="true" focusable="false"><path class="f" d="M4.00 4.00L4.00 347.14L49.28 347.14L49.28 175.57L87.41 175.57L89.25 175.44L91.07 175.13L92.85 174.65L94.57 174.00L96.23 173.18L97.79 172.21L99.26 171.09L100.61 169.83L101.83 168.46L102.92 166.96L103.86 165.37L104.63 163.70L105.25 161.96L105.69 160.17L105.95 158.35L106.04 156.50L105.95 154.66L105.69 152.84L105.25 151.05L104.63 149.31L103.86 147.64L102.92 146.05L101.83 144.56L100.61 143.18L99.26 141.92L97.79 140.80L96.23 139.83L94.57 139.01L92.85 138.36L91.07 137.88L89.25 137.57L87.41 137.44L68.34 137.44L68.34 61.19L144.64 61.19L145.57 61.16L146.50 61.09L147.43 60.98L148.35 60.81L149.26 60.61L150.16 60.35L151.05 60.06L151.92 59.72L152.77 59.34L153.60 58.92L154.42 58.46L155.20 57.95L155.97 57.42L156.70 56.84L157.41 56.23L158.08 55.58L158.72 54.91L159.33 54.20L159.91 53.46L160.44 52.70L160.94 51.91L161.40 51.09L161.82 50.26L162.20 49.40L162.53 48.53L162.82 47.64L163.07 46.74L163.28 45.83L163.44 44.91L163.55 43.98L163.62 43.05L163.64 42.12L163.64 4.00L4.00 4.00Z M168.43 347.14L211.32 347.14L211.32 175.57L168.43 175.57L87.41 175.57L87.41 347.14L125.53 347.14L168.43 347.14Z M297.11 175.57L297.11 347.14L211.32 347.14L211.32 175.57L297.11 175.57Z M385.28 4.00L335.24 4.00L335.24 232.76L333.37 232.81L331.50 232.94L329.64 233.17L327.80 233.49L325.98 233.90L324.17 234.40L322.39 234.99L320.65 235.66L318.94 236.42L317.27 237.26L315.64 238.19L314.06 239.19L312.53 240.26L311.05 241.41L309.63 242.64L308.28 243.93L306.99 245.28L305.76 246.70L304.61 248.18L303.54 249.71L302.54 251.29L301.61 252.92L300.77 254.59L300.01 256.30L299.34 258.04L298.75 259.82L298.25 261.62L297.84 263.45L297.52 265.30L297.29 267.15L297.16 269.02L297.11 270.89L297.11 347.14L385.28 347.14L385.28 4.00Z"/><path class="o" d="M33.36,803.57V460.43H414.64V803.57Z" transform="translate(-29.36 -456.43)"/><path class="o" d="M78.64,803.57V632h38.13a19.07,19.07,0,0,0,0-38.13H97.7V517.62H174A19.06,19.06,0,0,0,193,498.55V460.43" transform="translate(-29.36 -456.43)"/><path class="o" d="M116.77,803.57V632H240.68" transform="translate(-29.36 -456.43)"/><path class="o" d="M154.89,803.57V727.32" transform="translate(-29.36 -456.43)"/><path class="o" d="M197.79,803.57V717.79" transform="translate(-29.36 -456.43)"/><path class="o" d="M283.57,798.81V722.55" transform="translate(-29.36 -456.43)"/><path class="o" d="M240.68,803.57V632" transform="translate(-29.36 -456.43)"/><path class="o" d="M154.89,689.19c0-31.58,19.21-57.19,42.9-57.19" transform="translate(-29.36 -456.43)"/><path class="o" d="M197.79,689.19c0-31.58,19.2-57.19,42.89-57.19h0" transform="translate(-29.36 -456.43)"/><path class="o" d="M326.47,803.57V727.32a38.13,38.13,0,0,1,38.13-38.13V460.43" transform="translate(-29.36 -456.43)"/><path class="o" d="M283.57,689.19c0-31.58,18.14-57.19,40.51-57.19" transform="translate(-29.36 -456.43)"/><line class="o" x1="213.7" y1="175.57" x2="294.72" y2="175.57"/><path class="o" d="M326.47,803.57V632" transform="translate(-29.36 -456.43)"/></svg></a>
+  <a class="logo" href="#top" aria-label="FleetMind"><span class="wm" aria-hidden="true"><span class="wm-f">f</span><span class="wm-rest"><span>leetmind</span></span><i class="wm-bl"></i><svg class="wm-ast" viewBox="-50 -50 100 100"><defs><filter id="wm-mb" filterUnits="userSpaceOnUse" x="-120" y="-120" width="240" height="240"><feGaussianBlur stdDeviation="0 0"/></filter><clipPath id="wm-cut" clipPathUnits="userSpaceOnUse"><rect x="-80" y="-80" width="160" height="160"/></clipPath></defs><g clip-path="url(#wm-cut)"><g filter="url(#wm-mb)"><g class="wm-rot"><rect x="-6" y="-50" width="12" height="100"/><rect x="-6" y="-50" width="12" height="100" transform="rotate(36)"/><rect x="-6" y="-50" width="12" height="100" transform="rotate(72)"/><rect x="-6" y="-50" width="12" height="100" transform="rotate(108)"/><rect x="-6" y="-50" width="12" height="100" transform="rotate(144)"/></g></g></g></svg></span></a>
   <div class="links"><a href="#idea">The idea</a><a href="#problem">Problem</a><a href="#how">How it works</a><a href="#results">Results</a><a href="#demo">Demo</a><a href="#business">Business</a><a href="https://github.com/khalidstark/fleetmind">GitHub</a></div>
   <div class="theme" role="group" aria-label="Colour theme"><button type="button" data-set="light" aria-pressed="false" aria-label="0, light" title="Light">0</button><button type="button" data-set="dark" aria-pressed="false" aria-label="1, dark" title="Dark">1</button></div>
 </div></nav>
@@ -413,6 +416,65 @@ footer{background:var(--foot)}
 </div></footer>
 <div class="endmark" aria-hidden="true">fleetmin<span class="d">d<span class="ast">*</span></span></div>
 
+<script>
+/* logo: "f*" unrolls to the full wordmark once the page scrolls, and rolls back up at the top */
+(() => {
+  const a = document.querySelector('.logo'), wm = a.querySelector('.wm'), f = wm.querySelector('.wm-f'),
+        rest = wm.querySelector('.wm-rest'), bl = wm.querySelector('.wm-bl'), ast = wm.querySelector('.wm-ast'),
+        rot = ast.querySelector('.wm-rot'), blur = ast.querySelector('feGaussianBlur'), cut = ast.querySelector('#wm-cut rect');
+  const still = matchMedia('(prefers-reduced-motion: reduce)');
+  let m, p = 0, target = 0, last = 0, raf = 0, px = null;
+  const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), seg = (t, a, b) => clamp((t - a) / (b - a));
+  const io = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2, out = t => 1 - Math.pow(1 - t, 3);
+  function measure() {
+    const fs = parseFloat(getComputedStyle(wm).fontSize), c = document.createElement('canvas').getContext('2d');
+    c.font = getComputedStyle(wm).font;
+    const dh = c.measureText('d').actualBoundingBoxAscent, fm = c.measureText('f');
+    const w0 = wm.getBoundingClientRect(), fr = f.getBoundingClientRect();
+    rest.style.width = 'auto'; const rw = rest.scrollWidth; rest.style.width = '';
+    const base = bl.getBoundingClientRect().top - w0.top, s0 = .46;
+    m = { fs, dh, rw, s0, fw: fr.width,
+      // compact: the asterisk sits up and to the right of the f's top corner, clear of the glyph
+      x0: fr.left - w0.left + fm.actualBoundingBoxRight + dh * s0 * .5 + fs * .06,
+      y0: base - fm.actualBoundingBoxAscent - dh * s0 * .18,
+      x1: fr.right - w0.left + rw + fs * .13,                              // flat edge just past the d
+      y1: base - dh / 2 };
+    wm.style.setProperty('--wm-dh', dh + 'px');
+  }
+  function draw(t) {
+    const mv = io(seg(t, 0, .8)), gr = out(seg(t, .1, .82)), half = io(seg(t, .8, 1));
+    const s = m.s0 + (1 - m.s0) * gr, x = m.x0 + (m.x1 - m.x0) * mv, y = m.y0 + (m.y1 - m.y0) * mv;
+    wm.style.setProperty('--wm-x', (x - m.dh / 2) + 'px');
+    wm.style.setProperty('--wm-y', (y - m.dh / 2) + 'px');
+    wm.style.setProperty('--wm-s', s);
+    // letters appear behind the rolling asterisk
+    wm.style.setProperty('--wm-rest', clamp(x - m.x0 - m.dh * s * .2, 0, m.rw) + 'px');
+    const pad0 = m.x0 + m.dh * m.s0 * .5 - m.fw + m.fs * .04, pad1 = m.dh * .5 * (1 - half * .5) + m.fs * .13;
+    wm.style.setProperty('--wm-pad', Math.max(0, pad0 + (pad1 - pad0) * mv) + 'px');
+    rot.setAttribute('transform', 'rotate(' + 720 * mv + ')');                        // rolls clockwise going right
+    cut.setAttribute('x', -80 + 80 * half);                                            // cut down the middle
+    if (px !== null) { const v = Math.abs(x - px); blur.setAttribute('stdDeviation', Math.min(14, v * 2.4).toFixed(2) + ' ' + Math.min(3, v * .4).toFixed(2)); }
+    px = x;
+  }
+  function tick(now) {
+    const dt = Math.min(48, now - (last || now)); last = now;
+    p = target > p ? Math.min(target, p + dt / 1100) : Math.max(target, p - dt / 1100);
+    draw(p);
+    if (p !== target) raf = requestAnimationFrame(tick);
+    else { raf = 0; last = 0; px = null; blur.setAttribute('stdDeviation', '0 0'); }
+  }
+  function want() {
+    target = scrollY > 40 ? 1 : 0;
+    if (still.matches) { p = target; px = null; draw(p); blur.setAttribute('stdDeviation', '0 0'); return; }
+    if (p !== target && !raf) raf = requestAnimationFrame(tick);
+  }
+  const init = () => { measure(); p = target = scrollY > 40 ? 1 : 0; px = null; draw(p); };
+  init();
+  (document.fonts ? document.fonts.ready : Promise.resolve()).then(init);
+  addEventListener('resize', () => { measure(); px = null; draw(p); });
+  addEventListener('scroll', want, { passive: true });
+})();
+</script>
 <script>
 /* top bar frosts only once a card has scrolled beneath it */
 (() => { const nav = document.querySelector('nav'), hero = document.querySelector('.hero');

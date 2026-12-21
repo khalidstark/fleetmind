@@ -16,8 +16,14 @@
   --deep:#fff;--on-deep:#000;--on-deep2:#262626;--foot:#000;--on-foot:#fff;--on-foot2:#e8e8e8;--grid:rgba(17,17,17,.075);
   --font:"Helvetica Neue",Helvetica,Arial,"Liberation Sans",sans-serif;--mono:"Geist Mono",ui-monospace,Menlo,Consolas,monospace;--display:var(--font);
   --ease:cubic-bezier(.22,1,.36,1);--r-card:20px;--r-media:16px;--r-ctl:9px}
-@media (prefers-color-scheme:dark){.hero::after{filter:invert(1)}:root{--floor:#1b1d21;--paper:#0c0c0d;--paper2:#0c0c0d;--card:#0c0c0d;--ink:#f3f3f3;--ink2:#d2d2d2;--line:rgba(255,255,255,.3);--green:#5cc58a;--brand:#f3f3f3;--warn:#ff7b72;--yellow:#f3f3f3;
-  --deep:#0c0c0d;--on-deep:#f3f3f3;--on-deep2:#d2d2d2;--foot:#000;--grid:rgba(255,255,255,.07);color-scheme:dark}}
+/* theme: follows the system unless the switch in the bar picks one (kept in localStorage) */
+:root[data-theme=dark]{--floor:#1b1d21;--paper:#0c0c0d;--paper2:#0c0c0d;--card:#0c0c0d;--ink:#f3f3f3;--ink2:#d2d2d2;--line:rgba(255,255,255,.3);--green:#5cc58a;--brand:#f3f3f3;--warn:#ff7b72;--yellow:#f3f3f3;
+  --deep:#0c0c0d;--on-deep:#f3f3f3;--on-deep2:#d2d2d2;--foot:#000;--grid:rgba(255,255,255,.07);color-scheme:dark}
+:root[data-theme=dark] .hero::after{filter:invert(1)}
+:root[data-theme=light]{color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--floor:#1b1d21;--paper:#0c0c0d;--paper2:#0c0c0d;--card:#0c0c0d;--ink:#f3f3f3;--ink2:#d2d2d2;--line:rgba(255,255,255,.3);--green:#5cc58a;--brand:#f3f3f3;--warn:#ff7b72;--yellow:#f3f3f3;
+  --deep:#0c0c0d;--on-deep:#f3f3f3;--on-deep2:#d2d2d2;--foot:#000;--grid:rgba(255,255,255,.07);color-scheme:dark}
+:root:not([data-theme=light]) .hero::after{filter:invert(1)}}
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
 body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.6 var(--font);-webkit-font-smoothing:antialiased}
@@ -32,6 +38,13 @@ nav .wrap{display:flex;align-items:center;gap:22px;height:56px;max-width:none}
 nav .links{margin-left:auto;display:flex;gap:22px;font-size:14px;color:var(--ink2)}
 nav .links a{text-decoration:none}nav .links a:hover{color:var(--ink);text-decoration:underline;text-underline-offset:4px}
 @media (max-width:760px){nav .links{display:none}}
+.theme{display:flex;align-items:center;margin-left:22px;font:500 12px/1 var(--mono);color:var(--ink2)}
+.theme button{background:none;border:0;padding:8px 2px;margin:0;font:inherit;color:var(--ink2);cursor:pointer;text-transform:lowercase}
+.theme button:hover{color:var(--ink)}
+.theme button[aria-pressed=true]{color:var(--ink);font-weight:700;text-decoration:underline;text-underline-offset:4px}
+.theme button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.theme span{padding:0 6px}
+@media (max-width:760px){.theme{margin-left:auto}}
 h1,h2,h3{font-family:var(--font);font-weight:400;line-height:1.04;margin:0;letter-spacing:-.035em;text-wrap:balance}
 h1{font-size:clamp(44px,6.6vw,88px);margin:0 0 22px;max-width:12ch;letter-spacing:-.04em}
 h1 em,h2 em{font-style:normal;color:inherit;font-weight:700;letter-spacing:-.045em}
@@ -153,13 +166,14 @@ footer p:last-child{color:var(--on-foot2);max-width:96ch}
 .btn:active{transform:translateY(1px)}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.btn{transition-duration:.01ms}*{animation-duration:.01ms!important;animation-delay:0s!important;animation-timeline:auto!important}}
 </style>
-<script>document.documentElement.classList.add("js")</script>
+<script>document.documentElement.classList.add("js");try{var t=localStorage.getItem("fm-theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
 </head>
 <body>
 
 <nav><div class="wrap">
   <a class="logo" href="#top"><span class="mark">FM</span>FleetMind</a>
   <div class="links"><a href="#idea">The idea</a><a href="#problem">Problem</a><a href="#how">How it works</a><a href="#results">Results</a><a href="#demo">Demo</a><a href="#business">Business</a><a href="https://github.com/khalidstark/fleetmind">GitHub</a></div>
+  <div class="theme" role="group" aria-label="Colour theme"><button type="button" data-set="light" aria-pressed="false">Light</button><span aria-hidden="true">|</span><button type="button" data-set="dark" aria-pressed="false">Dark</button></div>
 </div></nav>
 
 <header class="deep hero" id="top">
@@ -338,5 +352,21 @@ footer p:last-child{color:var(--on-foot2);max-width:96ch}
   <p>Sources: IFR press release for World Robotics 2026 Service Robots (30 Sep 2026); IFR, "VDA 5050 explained". Real site: Order Picking Dataset from a Warehouse of a Footwear Manufacturing Company, Mendeley Data (CC BY 4.0). Research papers used are listed in <a href="https://github.com/khalidstark/fleetmind/blob/main/docs/papers.md">docs/papers.md</a>.</p>
 </div></footer>
 
+<script>
+/* light | dark switch: an explicit choice overrides the system setting and is remembered */
+(() => {
+  const root = document.documentElement, btns = [...document.querySelectorAll('.theme button')];
+  const sys = matchMedia('(prefers-color-scheme: dark)');
+  const current = () => root.dataset.theme || (sys.matches ? 'dark' : 'light');
+  const sync = () => btns.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.set === current())));
+  btns.forEach(b => b.addEventListener('click', () => {
+    root.dataset.theme = b.dataset.set;
+    try { localStorage.setItem('fm-theme', b.dataset.set); } catch (e) {}
+    sync();
+  }));
+  sys.addEventListener('change', sync);
+  sync();
+})();
+</script>
 </body>
 </html>

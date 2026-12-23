@@ -58,6 +58,7 @@ button.on { background: var(--ink); color: var(--paper); border-color: var(--ink
 .bar {
   display: flex; align-items: center; gap: 12px; padding: 7px 12px;
   background: var(--paper); border-bottom: 1px solid var(--ink); flex: none;
+  position: relative; z-index: 40; /* its menus open over the panels below */
 }
 .brand { display: flex; align-items: center; gap: 9px; margin-right: 4px; }
 /* identity is typographic: no tile, no glyph. The wordmark is set lowercase in bold monospace. */

@@ -119,8 +119,9 @@ class AdvisorAgent:
 
     # ================================================================ forecast (dry run)
     def forecast(self) -> None:
-        """When will each truck be loaded at the current pace? Uses the planner's queueing model
-        without committing a plan, so it also covers a backlog the solver has not assigned yet."""
+        """When will each truck be loaded at the current pace? When every pallet of it is planned, the
+        plan played out (planner.rollout); otherwise the queueing model, which also covers a backlog
+        the solver has not assigned yet and waits for charging."""
         s = self.s
         try:
             ahead = self.o.planner.forecast()
@@ -131,10 +132,10 @@ class AdvisorAgent:
                 t.forecast_eta = None
                 continue
             cands = []
-            if t.id in ahead:
-                cands.append(s.tick + ahead[t.id])
             if t.eta is not None:
-                cands.append(t.eta)
+                cands.append(t.eta)                        # every pallet is planned: the plan, played out
+            elif t.id in ahead:
+                cands.append(s.tick + ahead[t.id])         # a backlog, or a wait for charging
             fin = [x.finish for x in s.open_tasks(t.id) if x.finish is not None]
             if fin and t.id not in ahead:                  # only pallets already on a fork are left
                 cands.append(max(fin))

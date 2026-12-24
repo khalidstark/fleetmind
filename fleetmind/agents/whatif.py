@@ -12,6 +12,7 @@ the moment the move is accepted. Nothing here changes the plan: every trial is u
 """
 from __future__ import annotations
 
+import math
 import time
 
 KINDS = ("nothing", "prioritise", "widen", "both")
@@ -79,7 +80,8 @@ def trial(o, truck_id: str, kind: str, limit_ms: float) -> dict[str, int | None]
         for jid, k in teams.items():
             if jid in s.jobs:
                 s.jobs[jid].forklifts = k
-    return {tid: (None if v is None else s.tick + v) for tid, v in steps.items()}
+    k = o.planner.TRAFFIC                                  # the same scale as the times on screen
+    return {tid: (None if v is None else s.tick + math.ceil(v * k)) for tid, v in steps.items()}
 
 
 def judge(o, truck_id: str, results: dict[str, dict]) -> dict:

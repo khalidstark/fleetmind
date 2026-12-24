@@ -50,6 +50,7 @@ class Run(TypedDict, total=False):
     lead: list[str]          # first sentence of the run's outcome (trace)
     focus: list[str]         # trucks the outcome talks about first
     level: str               # outcome level when the run itself sets it
+    extra_ms: float          # measured work done for this decision before the run started
 
 
 class Orchestrator:
@@ -364,6 +365,67 @@ class Orchestrator:
             n += 1
         return n
 
+    # ================================================================ deadline moves: check before acting
+    def _recheck_deadline(self, sg, trig: dict, out: Run, run: int) -> bool:
+        """At the moment a deadline move is accepted (or made on its own), play it out again against
+        doing nothing, across all trucks. Act only if it still clearly helps."""
+        from . import whatif
+        if sg is None or sg.family != "deadline":
+            return True
+        kind = whatif.kind_of(trig["intents"])
+        tid = next((i.get("truck") for i in trig["intents"] if i.get("truck")), None)
+        s = self.s
+        if kind is None or tid not in s.trucks or not s.trucks[tid].remaining:
+            return True
+        verdict, ms = whatif.evaluate_all(self, tid, s.rules["whatif_ms"])
+        self.advisor.whatif_times.append(ms)
+        row = next((r for r in verdict["rows"] if r["kind"] == kind), None)
+        ok = row is not None and row["helps"]
+        base = next(r["res"] for r in verdict["rows"] if r["kind"] == "nothing")
+        eff = whatif.effects(self, tid, base, row["res"]) if row else []
+        label = whatif.LABEL[kind].format(t=tid)
+        s.log("advisor", "Checked the move again" if ok else "The move no longer helps",
+              f"{label}: " + ("; ".join(eff) or "no change") + f" (played out in {round(ms, 1)} ms)", "info" if ok else "warn",
+              run, {"whatif": [{"kind": r["kind"], "gain": r["gain"], "net": r["net"], "helps": r["helps"]}
+                               for r in verdict["rows"]]},
+              thought=th("advisor", "compare", f"I played out {label.lower()} against doing nothing again."
+                         if ok else f"{label} no longer gets {tid} out sooner.",
+                         ("; ".join(eff) + ".") if (ok and eff) else
+                         "Things changed since I suggested it." if not ok else None,
+                         whatif.options(self, tid, {**verdict, "best": kind if ok else verdict["best"]}), ms=ms))
+        if ok:
+            return True
+        better = verdict["best"]
+        msg = (f"I checked again before acting: {label[:1].lower() + label[1:]} no longer gets {tid} out sooner, "
+               "so I left the plan as it is.")
+        if better:
+            msg += f" {whatif.LABEL[better].format(t=tid)} would help now; it is offered on the alert."
+            self.advisor.forget_deadline(tid)
+        out["headline"].append(msg)
+        out["lead"] = ["Nothing changed on the floor."]
+        out["level"] = "info"
+        if trig["kind"] == "advice":
+            out["quiet"] = False
+        return False
+
+    def side_run(self, steps: list[tuple], lead: str, level: str = "info", focus: list[str] | None = None,
+                 extra_ms: float = 0.0) -> int:
+        """A decision made outside the graph (the Advisor weighing a move before offering it): it
+        gets its own run, so its steps read as one chain like any other decision."""
+        s = self.s
+        self._runs += 1
+        run = self._runs
+        before, t0 = trucks_view(s), time.perf_counter()
+        s.current_run, s.run_rows = run, []
+        try:
+            for agent, title, detail, lvl, data, thought in steps:
+                s.log(agent, title, detail, lvl, run, data, thought=thought)
+            self._finish_run(run, {"kind": "advisor"}, {"lead": [lead], "level": level, "focus": focus,
+                                                       "extra_ms": extra_ms}, before, t0, None)
+        finally:
+            s.current_run = None
+        return run
+
     # ================================================================ thought chains (agents/trace.py)
     def _plan_thought(self, plan: dict, owner: dict[str, str]) -> dict:
         """The planner's real comparison: the solvers that ran, their cost and time, and what moved."""
@@ -422,7 +484,7 @@ class Orchestrator:
         ms = (time.perf_counter() - t0) * 1000
         if trigger["kind"] == "command":
             ms += trigger["parsed"]["ms"]
-        total = ms + (follow["total_ms"] if follow else 0.0)
+        total = ms + (follow["total_ms"] if follow else 0.0) + float(result.get("extra_ms") or 0.0)
         sent = result.get("sent") or []
         asked = self.pending is not None and self.pending.get("run") == run_id
         if asked:
@@ -508,9 +570,10 @@ class Orchestrator:
                       thought=th("advisor", "decide", f"I did it myself: {what}.",
                                  f"You set {sg.family if sg and sg.family else 'these'} moves to "
                                  + ("act without a message." if auto else "act and tell you.")))
-            for intent in trig["intents"]:
+            check = self._recheck_deadline(sg, trig, out, run["run"])
+            for intent in (trig["intents"] if check else []):
                 self._apply_intent(intent, out, run["run"])
-            if trig["kind"] == "advice":
+            if trig["kind"] == "advice" and check:
                 out["kind"] = "alert"
                 if trig.get("text"):
                     out["headline"] = [trig["text"]]

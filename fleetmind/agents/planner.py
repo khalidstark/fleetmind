@@ -31,6 +31,16 @@ class PlannerAgent:
         """Decide who does what. commit=True keeps forklifts already heading to a pick."""
         s = self.s
         t_start = time.perf_counter()
+        vehicles, work, committed, d = self._problem(commit)
+        limit = self.time_limit_ms
+        result = assignment.solve(vehicles, work, d, s.phys.handle_ticks, limit)
+        self._keep_current_targets(result)
+        return self._write_back(result, work, vehicles, committed, limit, t_start)
+
+    def _problem(self, commit: bool):
+        """The assignment problem as the fleet stands: forklifts, open pallets, and the pallets
+        already on their way (which stay with their forklift)."""
+        s = self.s
         nav = s.nav
 
         def d(a, b):
@@ -80,10 +90,10 @@ class PlannerAgent:
             self._ensure_pick(t)
             work.append(assignment.Work(t.id, t.pick, self._nearest_drop(t.pick, t.truck),
                                         s.weight_of(t.truck), allowed_by_job.get(t.job)))
-        limit = self.time_limit_ms
-        result = assignment.solve(vehicles, work, d, s.phys.handle_ticks, limit)
-        self._keep_current_targets(result)
+        return vehicles, work, committed, d
 
+    def _write_back(self, result, work, vehicles, committed, limit, t_start) -> dict:
+        s = self.s
         # write the plan back into the fleet picture
         for t in s.tasks.values():
             if t.status == "assigned" and t.id not in committed:
@@ -115,6 +125,75 @@ class PlannerAgent:
                 "options": _plan_count(len(work), len(vehicles)),
                 "unassigned": result.unassigned, "note": result.note,
                 "routes": {rid: list(r.queue) for rid, r in s.robots.items() if r.queue}}
+
+    # ================================================================ what-if (advisor)
+    def whatif(self, commit: bool = True, limit_ms: float | None = None) -> dict:
+        """When would each truck be loaded if the fleet were re-planned now, as things stand?
+
+        Nothing is changed: the assignment is solved as assign() would, then played out by
+        rollout() with queues at the rack corridors and truck doors. Used by the Advisor to compare
+        'do nothing' with each move it could suggest, under the same solver and the same rules.
+        Returns {truck id: steps from now, or None when some of its pallets got no forklift}."""
+        s = self.s
+        vehicles, work, committed, d = self._problem(commit)
+        limit = limit_ms or self.time_limit_ms
+        result = assignment.solve(vehicles, work, d, s.phys.handle_ticks, limit)
+        self._keep_current_targets(result)
+        return self.rollout(vehicles, work, result, committed)
+
+    def rollout(self, vehicles, work, result, committed) -> dict:
+        """Play a plan out in time: forklifts drive their lists in order and queue, first come first
+        served, at each rack corridor (as many at once as it has lanes) and each truck door (one per
+        drop square). A small discrete-event model of the same stations as forecast()."""
+        import heapq
+        s, p = self.s, self.s.phys
+        self._aisle_full((-1, -1), "")
+        slack = math.ceil(2 * p.handle_sd_ticks)
+        clear = 2 * p.turn_ticks + 2
+        jobs = {w.id: w for w in work}
+        done: dict[str, list[int]] = {}
+        for tid, (rid, off) in committed.items():
+            done.setdefault(s.tasks[tid].truck, []).append(off)
+        free: dict[object, list[float]] = {}               # station -> when each of its servers is free
+
+        def station(key, m):
+            return free.setdefault(key, [0.0] * m)
+
+        heap = []
+        for v in vehicles:
+            seq = result.routes.get(v.id) or []
+            if seq:
+                heap.append((float(v.offset), v.id, v.start, 0, seq))
+        heapq.heapify(heap)
+        while heap:
+            t, vid, cur, k, seq = heapq.heappop(heap)
+            w = jobs[seq[k]]
+            truck = s.tasks[w.id].truck
+            to_pick = s.nav.ticks(cur, w.pick) or 0
+            hit = self._aisles.get(w.pick)
+            if hit:
+                depth, cells, lanes = hit
+                srv = station(cells, lanes)
+                i = min(range(len(srv)), key=srv.__getitem__)
+                start = max(t + max(0, to_pick - depth), srv[i])
+                srv[i] = start + 2 * depth + p.handle_ticks + 2 * slack
+                t = start + 2 * depth + p.handle_ticks
+                to_drop = max(0, (s.nav.ticks(w.pick, w.drop) or 0) - depth)
+            else:
+                t += to_pick + p.handle_ticks
+                to_drop = s.nav.ticks(w.pick, w.drop) or 0
+            drops = [c for c in s.grid.drop_cells(s.trucks[truck].dock) if s.nav.passable(c)] or [w.drop]
+            srv = station(("door", truck), len(drops))
+            i = min(range(len(srv)), key=srv.__getitem__)
+            start = max(t + to_drop, srv[i])
+            srv[i] = start + p.handle_ticks + clear
+            t = start + p.handle_ticks
+            done.setdefault(truck, []).append(t)
+            if k + 1 < len(seq):
+                heapq.heappush(heap, (t, vid, w.drop, k + 1, seq))
+        missing = {s.tasks[tid].truck for tid in result.unassigned}
+        return {truck: (None if truck in missing else math.ceil(max(ts))) for truck, ts in done.items()} | \
+            {truck: None for truck in missing}
 
     def warm_up(self) -> None:
         """Load the solver and fill the distance cache once at start-up, so the first real plan is not slower."""

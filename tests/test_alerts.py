@@ -239,9 +239,10 @@ def test_deadline_risk_is_graded_from_the_forecast(spare, risk, severity):
         s.fleet.advisor.forecast()
         assert t.forecast_eta is not None
         t.departs_tick = t.forecast_eta + round(spare * 60 / f.phys.tick_s)
-        s.fleet.advisor.dirty, s.fleet.advisor.last_tick = False, -1
-        s.fleet.advisor.last_forecast = f.tick              # keep this forecast for the check
-        s.fleet.advise()
+        for _ in range(4):                                  # the moves are played out one per advisor step
+            s.fleet.advisor.dirty, s.fleet.advisor.last_tick = False, -1
+            s.fleet.advisor.last_forecast = f.tick          # keep this forecast for the check
+            s.fleet.advise()
         assert t.risk == risk
         snap = next(x for x in f.snapshot()["trucks"] if x["id"] == "Truck 3")
         assert snap["risk"] == risk and snap["forecast_eta"] and snap["margin_min"] == pytest.approx(spare, abs=0.2)

@@ -1,6 +1,8 @@
-// Trucks rail, forklift pills and the selected forklift's card.
+// The departure board (trucks), the forklift list and the selected forklift's card.
 import { app, schedule, renderer } from "./core.js";
-import { $, esc, setHtml, setText, hm, minsText, plural, ICONS } from "./util.js";
+import { $, esc, setHtml, setText, hm, plural, ICONS } from "./util.js";
+import { shown } from "./workspace.js";
+import { frontAlert } from "./briefing.js";
 
 export const STATUS = { idle: "Idle", moving: "Driving", loading: "Picking up", unloading: "Dropping off", charging: "Charging",
   blocked: "Blocked", error: "Broken down", offline: "No signal", paused: "Paused" };
@@ -24,36 +26,24 @@ export function truckInfo(t) {
   return { done, eta, margin, risk };
 }
 
-function truckCard(t, first) {
-  const { done, eta, margin, risk } = truckInfo(t);
-  const sel = app.st.focusTruck === t.id ? " sel" : "";
-  if (risk === "idle") {
-    return `<button class="truck idle${sel}" data-truck="${esc(t.id)}" aria-pressed="${!!sel}">
-      <div class="truck-head"><span class="truck-name">${esc(t.id)}</span><span class="truck-count">departs ${esc(t.departs)}</span></div>
-      <div class="truck-note">No pallets ordered</div></button>`;
-  }
-  let fig, note;
-  if (done) { fig = `${ICONS.check}Loaded${t.done ? " at " + esc(t.done) : ""}`; note = `${plural(t.loaded, "pallet")}, departs ${esc(t.departs)}`; }
-  else if (t.hold) { fig = `${ICONS.pause}On hold`; note = `Departs ${esc(t.departs)}`; }
-  else if (margin !== null) {
-    const late = margin < 0;
-    fig = `${late ? ICONS.stop : risk === "at_risk" || risk === "tight" ? ICONS.warn : ICONS.clock}${minsText(margin)} ${late ? "late" : "spare"}`;
-    note = `Ready about <b>${esc(eta)}</b>, departs ${esc(t.departs)}`;
-  } else {
-    fig = risk === "at_risk" ? `${ICONS.warn}Will miss ${esc(t.departs)}` : `${ICONS.clock}Waiting for a forklift`;
-    note = `Departs ${esc(t.departs)}`;
-  }
-  let tags = "";
-  if (t.late && !done) tags += `<span class="tag hold">Driver late</span>`;
-  if (t.pinned && !done) tags += `<span class="tag info">Prioritised</span>`;
-  const pct = Math.round((100 * t.loaded) / Math.max(1, t.needed));
-  const label = `${t.id}: ${t.loaded} of ${t.needed} loaded. ${fig.replace(/<[^>]+>/g, "")}`;
-  return `<button class="truck r-${risk}${sel}" data-truck="${esc(t.id)}" aria-pressed="${!!sel}" aria-label="${esc(label)}">
-    <div class="truck-head"><span class="truck-name">${esc(t.id)}</span>${!done ? `<span class="prio${first ? " first" : ""}" title="Loading priority">P${t.priority ?? "?"}</span>` : ""}
-      <span class="truck-count">${t.loaded}/${t.needed}</span></div>
-    <div class="truck-fig">${fig}</div>
-    <div class="meter" aria-hidden="true"><i style="width:${pct}%"></i></div>
-    <div class="truck-note">${note}</div>${tags ? `<div class="tags">${tags}</div>` : ""}</button>`;
+// One truck on the board: the time it has left is the figure; everything else is small. A truck that will miss
+// its departure is a solid block, unless the briefing is announcing that very problem right now.
+const figure = (m) => { const a = Math.round(Math.abs(m)); return a < 60 ? `<b>${a}</b> min` : `<b>${Math.floor(a / 60)}</b> h${a % 60 ? ` <b>${a % 60}</b> min` : ""}`; };
+function truckCell(t, first) {
+  const { done, eta, margin, risk } = truckInfo(t), sel = app.st.focusTruck === t.id ? " sel" : "", said = frontAlert()?.entity?.id === t.id ? " said" : "";
+  let fig, note = `departs ${esc(t.departs)}`;
+  if (risk === "idle") return `<button class="truck idle${sel}" data-truck="${esc(t.id)}" aria-pressed="${!!sel}"><span class="tn">${esc(t.id)}</span><span class="tt">Nothing ordered, ${note}</span></button>`;
+  if (done) { fig = "Loaded"; note = `${t.done ? `at ${esc(t.done)}, ` : ""}${note}`; }
+  else if (t.hold) fig = "On hold";
+  else if (margin !== null) { fig = `${figure(margin)} <span>${margin < 0 ? "late" : "to spare"}</span>`; note = `ready ${esc(eta)}, ${note}`; }
+  else fig = risk === "at_risk" ? "Will miss its time" : "Waiting for a forklift";
+  const extra = [t.late && !done && "driver late", t.pinned && !done && "put first by you", !t.pinned && first && "goes first"].filter(Boolean).join(", ");
+  const pct = Math.round((100 * t.loaded) / Math.max(1, t.needed)), label = `${t.id}: ${fig.replace(/<[^>]+>/g, "")}. ${t.loaded} of ${t.needed} loaded, ${note}${extra ? `, ${extra}` : ""}`;
+  return `<button class="truck r-${risk}${sel}${said}" data-truck="${esc(t.id)}" aria-pressed="${!!sel}" aria-label="${esc(label)}">
+    <span class="tn">${esc(t.id)}</span><span class="tc">${t.loaded} of ${t.needed}</span>
+    <span class="tf${/<b>/.test(fig) ? "" : " word"}">${fig}</span>
+    <span class="meter" aria-hidden="true"><i style="width:${pct}%"></i></span>
+    <span class="tt">${note[0].toUpperCase() + note.slice(1)}${extra ? `, ${extra}` : ""}</span></button>`;
 }
 
 renderer("trucks", () => {
@@ -64,12 +54,14 @@ renderer("trucks", () => {
     const ra = a.needed > 0 ? (a.loaded >= a.needed ? 1 : 0) : 2, rb = b.needed > 0 ? (b.loaded >= b.needed ? 1 : 0) : 2;
     return ra - rb || (ra === 0 ? (a.priority ?? 9) - (b.priority ?? 9) : 0) || a.id.localeCompare(b.id, undefined, { numeric: true });
   });
-  setHtml("trucks", order.map((t) => truckCard(t, active.length > 1 && active[0].id === t.id)).join("")
-    || `<div class="trucks-empty">No trucks at the doors.</div>`);
+  setHtml("trucks", order.map((t) => truckCell(t, active.length > 1 && active[0].id === t.id)).join("")
+    || `<div class="empty">No trucks at the doors.</div>`);
   const loading = trucks.filter((t) => t.needed > 0 && t.loaded < t.needed).length;
   setText($("docksSub"), loading ? `${loading} loading` : "");
+  $("trucks").style.setProperty("--n", Math.min(6, trucks.length));
 });
 
+app.on("brief", () => schedule("trucks", "fleet"));
 $("trucks").addEventListener("click", (e) => {
   const b = e.target.closest("[data-truck]"); if (!b) return;
   focusTruck(app.st.focusTruck === b.dataset.truck ? null : b.dataset.truck);
@@ -101,24 +93,20 @@ const battClass = (b) => (b < 20 ? "low" : b < 40 ? "mid" : "");
 
 renderer("fleet", () => {
   const m = app.st.snap; if (!m) return;
-  const truth = Object.fromEntries(m.world.robots.map((r) => [r.id, r]));
-  const tasks = Object.fromEntries(m.fleet.tasks.map((t) => [t.id, t]));
-  const view = app.view;
+  const truth = Object.fromEntries(m.world.robots.map((r) => [r.id, r])), tasks = Object.fromEntries(m.fleet.tasks.map((t) => [t.id, t])), view = app.view;
   setHtml("fleet", m.fleet.robots.map((f) => {
-    const w = truth[f.id] || {};
-    const status = !f.online ? "offline" : w.status || f.status;
-    const sel = view.selected === f.id, b = Math.round(w.battery ?? f.battery);
-    const bad = BAD.has(status) || f.stalled;
-    const letter = f.name.split(" ").pop();
-    const label = `${f.name}: ${f.stalled ? "Stalled" : STATUS[status] || status}, battery ${b}%. ${robotJob(f, w, tasks)}`;
-    return `<button class="pill${sel ? " sel" : ""}${bad ? " bad" : ""}${status === "charging" ? " charging" : ""}" data-id="${f.id}" aria-pressed="${sel}"
-      title="${esc(label)}" aria-label="${esc(label)}">
-      <span class="dot" style="background:${view.colours?.[f.id] || "#ccc"}" aria-hidden="true">${esc(letter)}</span>
-      <span class="pill-status">${f.stalled ? "Stalled" : STATUS[status] || status}</span>
-      <span class="pill-batt ${battClass(b)}" aria-hidden="true"><b><i style="width:${Math.max(4, b)}%"></i></b>${b}%</span></button>`;
+    const w = truth[f.id] || {}, status = !f.online ? "offline" : w.status || f.status, sel = view.selected === f.id, b = Math.round(w.battery ?? f.battery);
+    const bad = BAD.has(status) || f.stalled, word = f.stalled ? "Stalled" : STATUS[status] || status, job = robotJob(f, w, tasks);
+    return `<button class="fork${sel ? " sel" : ""}${bad ? " bad" : ""}${bad && frontAlert()?.entity?.id === f.id ? " said" : ""}" data-id="${f.id}" aria-pressed="${sel}" aria-label="${esc(`${f.name}: ${word}, battery ${b}%. ${job}`)}">
+      <span class="dot" style="background:${view.colours?.[f.id] || "#ccc"}" aria-hidden="true">${esc(f.name.split(" ").pop())}</span>
+      <span class="fs">${word}</span><span class="fj">${esc(job)}</span><span class="fb ${battClass(b)}">${b}%</span></button>`;
   }).join(""));
-  renderCard(m, truth, tasks);
+  $("fleet").classList.toggle("picked", !!view.selected);
+  hostCard(); renderCard(m, truth, tasks);
 });
+// The card stands in the Forklifts panel; when that panel is away it stands on the floor instead.
+function hostCard() { const to = shown("forklifts") ? $("cardHost") : $("floatCard"); if ($("robotCard").parentElement !== to) to.appendChild($("robotCard")); }
+app.on("ws", () => schedule("fleet"));
 
 // The card is built once per forklift (and when its buttons change) and then updated in place,
 // so focus and hover survive battery ticks.
@@ -128,13 +116,13 @@ function renderCard(m, truth, tasks) {
   const f = id && m.fleet.robots.find((r) => r.id === id);
   if (!f) { if (cardKey) { box.hidden = true; box.innerHTML = ""; cardKey = ""; } return; }
   const w = truth[f.id] || {};
-  const canFollow = !!app.views["3d"]?.follow && app.view === app.views["3d"];
+  const canFollow = !!app.views["3d"]?.follow && shown("floor3d");
   const key = [f.id, !!w.broken, !!w.offline, canFollow].join("|");
   if (key !== cardKey) {
     cardKey = key; box.hidden = false;
     box.innerHTML = `<div data-id="${f.id}">
       <div class="rc-head"><span class="dot" style="background:${app.view.colours?.[f.id] || "#ccc"}" aria-hidden="true">${esc(f.name.split(" ").pop())}</span>
-        <span class="rc-name">${esc(f.name)}</span><span class="tag rc-status" data-r="status"></span>
+        <span class="rc-name">${esc(f.name)}</span><span class="rc-status" data-r="status"></span>
         <button class="iconbtn rc-close" data-act="close" aria-label="Deselect ${esc(f.name)}">${ICONS.x}</button></div>
       <div class="rc-job" data-r="job"></div>
       <div class="rc-facts">
@@ -156,11 +144,11 @@ function renderCard(m, truth, tasks) {
   const status = !f.online ? "offline" : w.status || f.status;
   const b = Math.round(w.battery ?? f.battery);
   setText(refs.status, f.stalled ? "Stalled" : STATUS[status] || status);
-  refs.status.className = "tag rc-status " + (BAD.has(status) || f.stalled ? "late" : status === "charging" ? "ok" : "");
+  refs.status.className = "rc-status" + (BAD.has(status) || f.stalled ? " bad" : "");
   setText(refs.job, robotJob(f, w, tasks));
   const len = f.route_len ?? (f.route ? f.route.length : 0);
-  setText(refs.route, len ? `${len} sq` : "–");
-  setText(refs.eta, f.eta_drop || (f.load ? "soon" : "–"));
+  setText(refs.route, len ? `${len} squares` : "None");
+  setText(refs.eta, f.eta_drop || (f.load ? "soon" : "None"));
   setText(refs.queue, String(f.queue?.length || 0));
   refs.bar.style.width = b + "%"; refs.bar.className = battClass(b);
   refs.bmeter.setAttribute("aria-valuenow", String(b));
@@ -168,7 +156,7 @@ function renderCard(m, truth, tasks) {
 }
 
 $("fleet").addEventListener("click", (e) => {
-  const pill = e.target.closest(".pill"); if (!pill) return;
+  const pill = e.target.closest(".fork"); if (!pill) return;
   app.select(app.view.selected === pill.dataset.id ? null : pill.dataset.id);
 });
 $("robotCard").addEventListener("click", (e) => {

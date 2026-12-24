@@ -26,7 +26,7 @@ export function initMenus() {
     }
     const inMenu = e.target.closest(".menu-list");
     // choosing an item closes its menu; segmented choices inside a menu (autonomy, quality) keep it open
-    if (inMenu && e.target.closest("button, a") && !e.target.closest(".seg")) { closeMenus(); return; }
+    if (inMenu && e.target.closest("button, a") && !e.target.closest(".seg, .choices")) { closeMenus(); return; }
     if (!inMenu) closeMenus();
   });
   document.addEventListener("keydown", (e) => {

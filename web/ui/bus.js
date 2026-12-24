@@ -2,6 +2,7 @@
 // Blue goes to a robot, orange comes from one. Click a row to read it; copy or pin the JSON.
 import { app, schedule, renderer } from "./core.js";
 import { $, esc, setHtml, setText } from "./util.js";
+import { shown as onScreen } from "./workspace.js";
 
 const ROW = 42, MAX_KEEP = 6000, OVERSCAN = 6;
 const box = $("bus"), spacer = box.querySelector(".bus-spacer"), rowsEl = box.querySelector(".bus-rows");
@@ -24,7 +25,7 @@ export function addBus(list) {
     const parts = m.topic.split("/"), kind = parts.pop(), robot = parts.pop();
     const down = kind === "order" || kind === "instantActions", site = robot === "site";
     const quiet = kind === "state" && !(m.payload?.events?.length) && m.payload?.status !== "blocked" && m.payload?.status !== "error";
-    app.st.bus.push({ topic: m.topic, payload: m.payload, robot, dir: down ? "down" : site ? "site" : "up", quiet, sum: summarise(m) });
+    app.st.bus.push({ id: m.id, tick: m.tick, topic: m.topic, payload: m.payload, robot, dir: down ? "down" : site ? "site" : "up", quiet, sum: summarise(m) });
   }
   let dropped = 0;
   if (app.st.bus.length > MAX_KEEP) { dropped = app.st.bus.length - MAX_KEEP; app.st.bus.splice(0, dropped); }
@@ -34,10 +35,11 @@ export function addBus(list) {
     for (let i = start; i < app.st.bus.length; i++) if (pass(app.st.bus[i])) shown.push(i);
   }
   if (visible()) schedule("bus");
+  app.emit("bus-rows", app.st.bus.slice(-list.length));
 }
 export function clearBus() { app.st.bus = []; shown = []; selected = null; $("busInspect").hidden = true; needsFilter = true; schedule("bus"); }
 export function setBusCount(n) { setText($("busCount"), n.toLocaleString()); }
-const visible = () => app.st.tab === "bus" && !document.hidden;
+const visible = () => onScreen("bus") && !document.hidden;
 
 const letterOf = (id) => { const f = app.st.snap?.fleet.robots.find((x) => x.id === id); return f ? f.name.split(" ").pop() : id; };
 function pass(r) {
@@ -105,7 +107,7 @@ $("busPins").addEventListener("click", (e) => {
   if (c) copy(pins[Number(c.dataset.pinCopy)], c);
 });
 for (const id of ["showState", "busRobot"]) $(id).addEventListener("change", () => { needsFilter = true; stick = true; schedule("bus"); });
-app.on("tab", (t) => { if (t === "bus") { stick = true; schedule("bus"); } });
+app.on("ws", () => { if (visible()) schedule("bus"); });
 new ResizeObserver(() => { if (visible()) drawWindow(); }).observe(box);
 export function setBusRobots(robots) {
   const sel = $("busRobot"), cur = sel.value;

@@ -85,11 +85,11 @@ renderer("kpis", () => {
     { v: k.incidents, l: "Incidents" },
     { v: k.auto_resolved, l: "Auto-resolved", cls: "optional" },
   ];
-  if (alerts !== null) items.push({ v: alerts, l: "Alerts open", cls: (alerts > 0 ? "alerting " : "") + "clickable", id: "kpiAlerts" });
+  if (alerts !== null) items.push({ v: alerts, l: "Alerts open", cls: "clickable", id: "kpiAlerts" });
   items.push({ v: `${k.plan_ms}<small>ms</small>`, l: "Avg plan time", cls: "optional" });
-  setHtml("kpiStrip", items.map((i) => `<div class="kpi ${i.cls || ""}"${i.id ? ` id="${i.id}" role="button" tabindex="0" aria-label="${i.v} alerts open. Open the alert centre"` : ""}>
+  setHtml("kpiStrip", items.map((i) => `<div class="kpi ${i.cls || ""}"${i.id ? ` id="${i.id}" role="button" tabindex="0" aria-label="${i.v} alerts open. Open Alerts"` : ""}>
     <span class="v">${i.v}${i.sub ? `<small>${esc(i.sub)}</small>` : ""}</span><span class="l">${i.l}</span>
-    ${i.bar != null ? `<span class="bar-mini" aria-hidden="true"><i style="width:${Math.round(Math.min(1, i.bar) * 100)}%"></i></span>` : ""}</div>`).join(""));
+    </div>`).join(""));
   $("kpiStrip").classList.remove("loading");
 });
 $("kpiStrip").addEventListener("click", (e) => { if (e.target.closest("#kpiAlerts")) app.emit("open-alerts"); });

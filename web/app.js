@@ -1,10 +1,10 @@
 // FleetMind control room: wiring. The parts live in web/ui/*.js; this file owns the views,
-// the socket, the controls and the layout states (drawer, phone screens, offline, connecting).
+// the socket, the controls and the states of the whole page (offline, connecting, end of shift).
+// Where things stand is the workspace's business (ui/workspace.js).
 import { MapView } from "./render.js";
 import { app, schedule, renderer } from "./ui/core.js";
-import { $, esc, setText, store, sevIcon } from "./ui/util.js";
+import { $, esc, setText } from "./ui/util.js";
 import { initTheme } from "./ui/theme.js";
-import { initTabs, setTab } from "./ui/tabs.js";
 import { initMenus, closeMenus } from "./ui/menus.js";
 import { startConnection } from "./ui/conn.js";
 import { focusTruck, truckInfo } from "./ui/fleet.js";
@@ -12,7 +12,10 @@ import { resetLoop } from "./ui/status.js";
 import { say, addChat, clearChat } from "./ui/chat.js";
 import { addTimeline, clearTimeline } from "./ui/trace.js";
 import { addBus, clearBus, setBusCount, setBusRobots } from "./ui/bus.js";
-import { onAlerts, resetAlerts, reseed, openCentre } from "./ui/alerts.js";
+import { onAlerts, resetAlerts, reseed } from "./ui/alerts.js";
+import { initWorkspace, openPanel, togglePanel, resetWorkspace, setFloor, floorMode, shown, rectOf, wsClass, PANELS } from "./ui/workspace.js";
+import { briefingLive, briefingState, setMode, getMode, MODES } from "./ui/briefing.js";
+import { logsState } from "./ui/logs.js";
 import { setPaletteSource, openDialog } from "./ui/keys.js";
 import { stopDemo, runDemo } from "./ui/demo.js";
 
@@ -20,34 +23,49 @@ const params = new URLSearchParams(location.search);
 if (params.has("mock")) { const { installMock } = await import("./ui/mock.js"); installMock(app); }
 
 // ------------------------------------------------------------------ views
-// Two views of the same data. 3D is the default; 2D is the fallback and a top-down option.
+// Two views of the same data, equal choices: 3D, a 2D top view, or both side by side.
 app.views["2d"] = new MapView($("map"));
 try {
   const { MapView3D } = await import("./render3d.js");
-  app.views["3d"] = new MapView3D($("map3d"));
-} catch (err) { console.warn("3D view unavailable, using 2D:", err); }
-app.view = app.views["2d"];
+  const v = app.views["3d"] = new MapView3D($("map3d"));
+  // while its window folds, the canvas is transformed: measuring it then would give the wrong size
+  const resize = v.resize.bind(v); v.resize = (f) => { if (!$("p-floor3d").dataset.folding && !$("p-floor3d").hidden) resize(f); };
+} catch (err) { console.warn("3D view unavailable, using 2D:", err); $("floorSeg").querySelector('[data-floor="3d"]').disabled = $("floorSeg").querySelector('[data-floor="both"]').disabled = true; }
+app.view = app.views["3d"] || app.views["2d"];
 window.fleetmindViews = app.views; window.fleetmindState = () => app.st; window.fleetmindApp = app;   // handy from the browser console
+app.debug = { brief: briefingState, logs: logsState };
 
 app.select = (id) => {
   app.eachView((v) => (v.selected = id));
   if (!id && app.st.following) { app.st.following = null; app.views["3d"]?.follow?.(null); }
   schedule("fleet");
 };
-function setView(name) {
-  if (!app.views[name]) name = "2d";
-  app.view = app.views[name];
-  for (const [k, v] of Object.entries(app.views)) v.activate(k === name);
-  $("map3d").hidden = name !== "3d"; $("map").hidden = name !== "2d";
-  $("viewHint").hidden = name !== "3d";
-  for (const b of document.querySelectorAll("#viewSeg button")) { const on = b.dataset.view === name; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); }
-  $("camSeg").hidden = !(name === "3d" && app.views["3d"]?.setCameraPreset);
-  store.set("fleetmind.view", name);
-  schedule("fleet");
+// which floor views are on screen decides which of them run
+let wasOn = {};
+function syncViews() {
+  const on = { "3d": shown("floor3d"), "2d": shown("floor2d") };
+  for (const [k, v] of Object.entries(app.views)) if (on[k] !== wasOn[k]) v.activate(on[k]);
+  if (on["3d"] || on["2d"]) app.view = app.views[on["3d"] ? "3d" : "2d"];
+  wasOn = on;
+  const mode = floorMode(), seg = $("floorSeg"), line = seg.querySelector(".line");
+  for (const b of seg.querySelectorAll("button")) { const is = b.dataset.floor === mode; b.classList.toggle("on", is); b.setAttribute("aria-pressed", String(is)); if (is) { line.style.width = b.offsetWidth - 20 + "px"; line.style.transform = `translateX(${b.offsetLeft + 10}px)`; } }
+  line.style.opacity = mode ? 1 : 0;
+  placeLayer(); schedule("fleet");
 }
-app.toggleView = () => { if (app.views["3d"]) setView(app.view === app.views["3d"] ? "2d" : "3d"); };
-for (const b of document.querySelectorAll("#viewSeg button")) b.addEventListener("click", () => setView(b.dataset.view));
+// captions, the source note and the card stand on whichever floor view is on screen
+function placeLayer() {
+  const r = rectOf("floor3d") || rectOf("floor2d"), l = $("floorLayer");
+  l.style.cssText = r ? `left:${r.x}px;top:${r.y}px;width:${r.w}px;height:${r.h}px` : "inset:0";
+  l.classList.toggle("tight", !r || r.w < 560 || r.h < 260);
+  if (!shown("floor3d")) $("viewHint").classList.add("gone");
+}
+app.on("ws", syncViews);
+app.on("ws-moved", () => { placeLayer(); const v = app.views["3d"]; if (v && shown("floor3d") && !document.querySelector(".ws.moving, .resizing-x, .resizing-y")) v.resize(); });
+app.toggleView = () => { if (app.views["3d"]) setFloor(floorMode() === "3d" ? "2d" : "3d"); };
+app.showBoth = () => setFloor(floorMode() === "both" ? "3d" : "both");
+$("floorSeg").addEventListener("click", (e) => { const b = e.target.closest("[data-floor]"); if (b) setFloor(b.dataset.floor); });
 $("camSeg").addEventListener("click", (e) => { const b = e.target.closest("[data-cam]"); if (b) app.views["3d"]?.setCameraPreset?.(b.dataset.cam); });
+$("tools-floor2d").addEventListener("click", (e) => { const b = e.target.closest("[data-zoom]"), v = app.views["2d"]; if (!b) return; if (b.dataset.zoom === "fit") v.fit(); else v.zoomAt(b.dataset.zoom === "in" ? 1.3 : 1 / 1.3); });
 const v3 = app.views["3d"];
 if (v3?.setQuality) {
   $("qualityRow").hidden = false;
@@ -73,6 +91,7 @@ function onMessage(m) {
   setBusCount(m.bus_count);
   onAlerts(m);
   schedule("top", "trucks", "fleet", "kpis", "chips", "tray", "stage", "shift");
+  if (first || m.init) briefingLive();
   if (awayPending) { const a = awayPending; awayPending = null; app.emit("reconnected", a); }
 }
 
@@ -191,7 +210,7 @@ function setTool(tool) {
   app.eachView((v) => (v.tool = tool));
   setText($("toolBtn").querySelector("span"), TOOL_LABEL[tool]);
   $("toolBtn").classList.toggle("armed", tool !== "select");
-  $("map").style.cursor = tool === "select" ? "default" : "crosshair";
+  $("map").style.cursor = tool === "select" ? "" : "crosshair";
 }
 for (const b of document.querySelectorAll(".tool")) b.addEventListener("click", () => setTool(b.dataset.tool));
 
@@ -203,43 +222,42 @@ function flashHint(text) {
 }
 app.flashHint = flashHint;
 function errorToast(text) {
-  const el = document.createElement("div");
-  el.className = "toast critical"; el.setAttribute("role", "alert");
-  el.innerHTML = `<div class="toast-head">${sevIcon("critical")}<div class="toast-title">${esc(text)}</div></div>
-    <button class="iconbtn toast-x" aria-label="Close"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>`;
-  const close = () => { el.classList.add("out"); setTimeout(() => el.remove(), 220); };
-  el.querySelector("button").addEventListener("click", close);
-  $("toasts").prepend(el); setTimeout(close, 7000);
+  const el = document.createElement("div"); el.className = "err"; el.setAttribute("role", "alert");
+  el.innerHTML = `<span>${esc(text)}</span><button aria-label="Close this message">Close</button>`;
+  const close = () => el.remove(); el.querySelector("button").addEventListener("click", close);
+  $("errs").replaceChildren(el); setTimeout(close, 7000);
 }
 app.on("toast-error", errorToast);
 
-// ------------------------------------------------------------------ map pointer input
-const cellOf = (e) => { const r = e.currentTarget.getBoundingClientRect(); return app.view.cellAt(e.clientX - r.left, e.clientY - r.top); };
+// ------------------------------------------------------------------ floor pointer input: the same for both views
+const viewOf = (cv) => app.views[cv.id === "map" ? "2d" : "3d"];
+const at = (e) => { const r = e.currentTarget.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
 let painting = false, painted = new Set();
-function applyTool(cell) {
+const pick = (id) => app.select(app.view.selected === id ? null : id);
+function applyTool(v, cell, [x, y]) {
+  if (v.tool === "select") {
+    const r = v.robotNear?.(x, y) || v.robotAt(cell); if (r) return pick(r.id);
+    const d = v.dockAt?.(x, y); if (d) return focusTruck(app.st.focusTruck === d.id ? null : d.id);
+    return app.select(null);
+  }
   if (!cell) return;
-  const key = cell.join(",");
-  if (painted.has(key)) return; painted.add(key);
-  if (app.view.tool === "select") {
-    const r = app.view.robotAt(cell);
-    app.select(r ? (app.view.selected === r.id ? null : r.id) : null);
-  } else if (app.view.tool === "obstacle") app.send({ type: "event", kind: "toggle_obstacle", cell });
-  else app.send({ type: "edit", cell, kind: app.view.tool });
+  const key = cell.join(","); if (painted.has(key)) return; painted.add(key);
+  if (v.tool === "obstacle") app.send({ type: "event", kind: "toggle_obstacle", cell });
+  else app.send({ type: "edit", cell, kind: v.tool });
 }
 for (const cv of [$("map"), $("map3d")]) {
-  cv.addEventListener("mousemove", (e) => { app.view.hover = cellOf(e); });
-  cv.addEventListener("mouseleave", () => { app.view.hover = null; });
+  const v = viewOf(cv); if (!v) continue;
+  let down = null;                                   // dragging moves the view, so only a press that did not travel is a click
+  cv.addEventListener("pointermove", (e) => {
+    const c = v.cellAt(...at(e)); app.eachView((o) => (o.hover = c));            // both views point at the same square
+    if (painting && cv.id === "map" && v.tool !== "select" && v.tool !== "obstacle") applyTool(v, c, at(e));
+  });
+  cv.addEventListener("pointerleave", () => app.eachView((o) => (o.hover = null)));
+  cv.addEventListener("pointerdown", (e) => { down = [e.clientX, e.clientY]; painted = new Set(); if (cv.id === "map3d") $("viewHint").classList.add("gone"); if (cv.id === "map" && v.tool !== "select" && e.button === 0) { painting = true; applyTool(v, v.cellAt(...at(e)), at(e)); down = null; } });
+  cv.addEventListener("pointerup", (e) => { if (down && e.button === 0 && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 5) { painted = new Set(); applyTool(v, v.cellAt(...at(e)), at(e)); } down = null; });
 }
-$("map").addEventListener("mousedown", (e) => { painting = true; painted = new Set(); applyTool(cellOf(e)); });
-$("map").addEventListener("mousemove", (e) => { if (painting && app.view.tool !== "select" && app.view.tool !== "obstacle") applyTool(cellOf(e)); });
-window.addEventListener("mouseup", () => { painting = false; });
-let downAt = null;   // 3D: dragging turns the camera, so only a click that did not move counts
-$("map3d").addEventListener("pointerdown", (e) => { downAt = [e.clientX, e.clientY]; $("viewHint").classList.add("gone"); });
-$("map3d").addEventListener("pointerup", (e) => {
-  if (downAt && e.button === 0 && Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) < 5) { painted = new Set(); applyTool(cellOf(e)); }
-  downAt = null;
-});
-$("map3d").addEventListener("fm:pick", (e) => { if (e.detail?.kind === "robot") app.select(app.view.selected === e.detail.id ? null : e.detail.id); });
+window.addEventListener("pointerup", () => { painting = false; });
+$("map3d").addEventListener("fm:pick", (e) => { if (e.detail?.kind === "robot") pick(e.detail.id); });
 setTimeout(() => $("viewHint").classList.add("gone"), 9000);
 $("map3d").addEventListener("wheel", () => $("viewHint").classList.add("gone"), { passive: true });
 
@@ -263,40 +281,14 @@ if (Speech) {
   });
 }
 
-// ------------------------------------------------------------------ drawer (tablet) and screens (phone)
-const tablet = matchMedia("(max-width: 1024px)"), phone = matchMedia("(max-width: 640px)");
-function panelVisible() { return phone.matches ? document.body.dataset.phone === "chat" : tablet.matches ? document.body.classList.contains("drawer-open") : true; }
-function syncPanel() {
-  app.st.panelVisible = panelVisible();
-  $("drawerBtn").setAttribute("aria-expanded", String(document.body.classList.contains("drawer-open")));
-  $("side").toggleAttribute("inert", tablet.matches && !phone.matches && !document.body.classList.contains("drawer-open"));
-  app.emit("panel", app.st.panelVisible);
-  schedule("trace", "bus");
-}
-function setDrawer(open) {
-  document.body.classList.toggle("drawer-open", open);
-  $("scrim").hidden = !open;
-  syncPanel();
-  if (open) requestAnimationFrame(() => document.querySelector(".tab.on")?.focus());
-  else if (document.activeElement && $("side").contains(document.activeElement)) $("drawerBtn").focus();
-}
-function setPhone(screen) {
-  document.body.dataset.phone = screen;
-  for (const b of document.querySelectorAll(".phonenav button")) { const on = b.dataset.phone === screen; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); }
-  syncPanel();
-  if (screen === "map") requestAnimationFrame(() => app.eachView((v) => v.resize?.()));
-}
-$("drawerBtn").addEventListener("click", () => setDrawer(!document.body.classList.contains("drawer-open")));
-$("drawerClose").addEventListener("click", () => setDrawer(false));
-$("scrim").addEventListener("click", () => setDrawer(false));
-for (const b of document.querySelectorAll(".phonenav button")) b.addEventListener("click", () => setPhone(b.dataset.phone));
-tablet.addEventListener("change", () => { if (!tablet.matches) setDrawer(false); syncPanel(); });
-phone.addEventListener("change", syncPanel);
-app.on("close-panel", () => setDrawer(false));
-app.on("open-panel", () => { if (phone.matches) setPhone("chat"); else if (tablet.matches) setDrawer(true); });
-app.on("show-map", () => { if (phone.matches) setPhone("map"); else if (tablet.matches) setDrawer(false); });
-app.on("focus-chat", () => { app.emit("open-panel"); setTab("chat"); requestAnimationFrame(() => $("chatInput").focus()); });
-setPhone("chat");
+// ------------------------------------------------------------------ getting somewhere
+app.on("show-map", () => { if (!shown("floor3d") && !shown("floor2d")) setFloor(wsClass() === "phone" ? "2d" : "3d"); });
+app.on("focus-chat", () => { openPanel("chat"); requestAnimationFrame(() => $("chatInput").focus()); });
+document.querySelector(".skip").addEventListener("click", (e) => { e.preventDefault(); app.emit("focus-chat"); });
+$("layoutResetBtn").addEventListener("click", resetWorkspace);
+const markMode = () => { for (const b of $("briefRow").querySelectorAll("button")) { const on = b.dataset.briefMode === getMode(); b.classList.toggle("on", on); b.setAttribute("aria-checked", String(on)); } };
+$("briefRow").addEventListener("click", (e) => { const b = e.target.closest("[data-brief-mode]"); if (b) setMode(b.dataset.briefMode); });
+app.on("brief-mode", markMode);
 
 // ------------------------------------------------------------------ end of shift
 let shiftShown = null;
@@ -319,7 +311,7 @@ renderer("shift", () => {
       <div><b>${k.incidents}</b><span>Incidents</span></div>
       <div><b>${k.utilisation}%</b><span>Utilisation</span></div>
     </div>
-    <div class="row"><a href="/api/log" download><button class="ghost" tabindex="-1">Download the decision log</button></a><button class="primary" id="shiftClose">Back to the floor</button></div>`;
+    <div class="row"><a class="btn" href="/api/log" download>Download the decision log</a><button class="go" id="shiftClose">Back to the floor</button></div>`;
   card.hidden = false;
   $("shiftClose").focus({ preventScroll: true });
 });
@@ -342,15 +334,17 @@ setPaletteSource(() => {
   for (const n of [1, 2, 4]) add("Simulation", `Speed ${n}×`, () => app.control("speed", n), String(n));
   add("Simulation", "Step one tick", () => app.control("step"), ".");
   add("Simulation", "Restart this warehouse", () => { stopDemo(); app.send({ type: "control", action: "reset" }); });
-  add("View", app.view === app.views["3d"] ? "Switch to the 2D plan" : "Switch to 3D", () => app.toggleView(), "V");
+  if (app.views["3d"]) for (const [f, l, k] of [["3d", "Floor in 3D", "V"], ["2d", "Floor from above in 2D", "V"], ["both", "Floor in 3D and 2D side by side", "Shift V"]]) add("View", l, () => setFloor(f), floorMode() === f ? "current" : k);
+  for (const [id, p] of Object.entries(PANELS)) if (id !== "floor3d" && id !== "floor2d") add("Panels", `${shown(id) ? "Close" : "Open"} ${p.name}`, () => togglePanel(id), { logs: "L", alerts: "Shift A", decided: "Shift H" }[id]);
+  add("Panels", "Reset the layout", resetWorkspace);
+  for (const [k, l] of Object.entries(MODES)) add("Show the agents thinking", l, () => setMode(k), getMode() === k ? "current" : "");
   add("View", "Switch light or dark theme", () => $("themeBtn").click());
   if (app.views["3d"]?.setCameraPreset) for (const [id, l] of [["overview", "Overview"], ["docks", "Docks"], ["aisles", "Aisles"], ["top", "Top-down"]])
-    add("View", `Camera: ${l}`, () => { setView("3d"); app.views["3d"].setCameraPreset(id); });
+    add("View", `Camera: ${l}`, () => { if (!shown("floor3d")) setFloor("3d"); app.views["3d"].setCameraPreset(id); });
   for (const f of s?.fleet.robots || []) add("Forklifts", `Select ${f.name}`, () => { app.emit("show-map"); app.select(f.id); }, f.name.split(" ").pop());
   for (const t of s?.fleet.trucks || []) add("Trucks", `Focus ${t.id}`, () => { app.emit("show-map"); focusTruck(t.id); });
   for (const [tool, l] of [["select", "Select forklifts"], ["obstacle", "Drop obstacles"], ["shelf", "Add shelves"], ["aisle", "Remove shelves"]]) add("Map tools", l, () => setTool(tool));
   for (const c of [...new Set([...(s?.fleet.chips || []), ...(init?.scenario?.commands || [])])]) add("Example orders", c, () => say(c));
-  add("Alerts", "Open the alert centre", openCentre, "Shift A");
   for (const [rule, l] of [["all", "everything"], ["deadline", "deadlines"], ["charging", "charging"]])
     for (const level of ["suggest", "notify", "auto"]) add("Autonomy", `${level[0].toUpperCase() + level.slice(1)} for ${l}`, () => app.send({ type: "autonomy", rule, level }));
   add("Help", "Keyboard shortcuts", () => openDialog("keys"), "?");
@@ -361,9 +355,6 @@ setPaletteSource(() => {
 });
 
 // ------------------------------------------------------------------ start
-initTabs(); initMenus(); initTheme();
-$("kpiStrip").classList.add("loading");
-$("kpiStrip").innerHTML = ["Pallets loaded", "Open tasks", "Utilisation", "Incidents", "Auto-resolved", "Avg plan time"].map((l) => `<div class="kpi"><span class="v">00</span><span class="l">${l}</span></div>`).join("");
+initMenus(); initTheme(); initWorkspace(); markMode();
 for (const el of document.querySelectorAll("[data-needs-conn]")) el.disabled = true;
-setView(app.views["3d"] && store.get("fleetmind.view") !== "2d" ? "3d" : "2d");
-syncPanel();
+syncViews();

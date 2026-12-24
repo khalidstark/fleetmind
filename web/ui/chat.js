@@ -2,9 +2,10 @@
 // context-aware chips, the suggestion tray and the "while you were away" digest.
 import { app, schedule, renderer } from "./core.js";
 import { $, esc, setHtml, setText, store } from "./util.js";
-import { setBadge } from "./tabs.js";
+import { setCount, shown } from "./workspace.js";
 import { suggestionHtml, openSuggestions } from "./suggest.js";
 import { truckInfo } from "./fleet.js";
+import { frontAlert } from "./briefing.js";
 
 const MAX_MSGS = 250, REPLY_TIMEOUT = 25000;
 const log = $("chatLog"), input = $("chatInput");
@@ -126,13 +127,9 @@ log.addEventListener("click", (e) => {
   else say(act.text || act.label);
 });
 
-const visible = () => app.st.tab === "chat" && !document.hidden && app.st.panelVisible !== false;
-function badge() {
-  setBadge("chat", unread);
-  for (const id of ["drawerBadge", "phoneChatBadge"]) { const b = $(id); b.hidden = !unread; b.textContent = String(unread); }
-}
-app.on("tab", () => { if (visible()) { unread = 0; badge(); } });
-app.on("panel", () => { if (visible()) { unread = 0; badge(); } });
+const visible = () => shown("chat") && !document.hidden;
+function badge() { setCount("chat", unread); }
+app.on("ws", () => { if (visible() && unread) { unread = 0; badge(); } });
 document.addEventListener("visibilitychange", () => { if (visible()) { unread = 0; badge(); } });
 
 // ------------------------------------------------------------------ the stage indicator
@@ -202,9 +199,12 @@ for (const id of ["chips", "chatExamples"]) $(id).addEventListener("click", (e) 
 // ------------------------------------------------------------------ suggestion tray
 renderer("tray", () => {
   const m = app.st.snap; if (!m) return;
-  const list = openSuggestions(m.fleet).slice(0, 3);
+  // the one in the briefing is not offered twice
+  const front = frontAlert()?.suggestion?.id, list = openSuggestions(m.fleet).filter((s) => s.id !== front).slice(0, 2);
   setHtml("suggestTray", list.map((s) => suggestionHtml(s)).join(""));
 });
+
+app.on("brief", () => schedule("tray"));
 
 // ------------------------------------------------------------------ "while you were away"
 // Asked for when the tab comes back after a while, or the socket reconnects.

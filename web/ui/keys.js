@@ -2,7 +2,7 @@
 import { app } from "./core.js";
 import { $, esc, isTyping } from "./util.js";
 import { closeMenus, anyMenuOpen } from "./menus.js";
-import { centreOpen, closeCentre, openCentre } from "./alerts.js";
+import { togglePanel, restoreMax } from "./workspace.js";
 
 // ------------------------------------------------------------------ dialogs
 export function openDialog(id) {
@@ -66,14 +66,13 @@ $("palList").addEventListener("click", (e) => { const it = e.target.closest(".pa
 $("palList").addEventListener("mousemove", (e) => { const it = e.target.closest(".pal-item"); if (it && Number(it.dataset.i) !== active) { active = Number(it.dataset.i); draw(); } });
 
 // ------------------------------------------------------------------ shortcuts
-const interactive = (t) => t.closest?.("button, a, select, input, textarea, [role='button'], [role='tab'], summary");
+const interactive = (t) => t.closest?.("button, a, select, input, textarea, [role='button'], [role='tab'], [role='separator'], summary");
 document.addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === "k" || e.key === "K")) { e.preventDefault(); $("palette").open ? $("palette").close() : openPalette(); return; }
   if (e.defaultPrevented || document.querySelector("dialog[open]")) return;
   if (e.key === "Escape") {
-    if (centreOpen()) { closeCentre(); return; }
     if (anyMenuOpen()) { closeMenus(null, { restore: true }); return; }
-    if (document.body.classList.contains("drawer-open")) { app.emit("close-panel"); return; }
+    if (restoreMax()) return;
     if (app.view?.selected) { app.select(null); return; }
     if (app.st.focusTruck) { import("./fleet.js").then((m) => m.focusTruck(null)); return; }
     return;
@@ -85,8 +84,11 @@ document.addEventListener("keydown", (e) => {
   if (k === " " && !interactive(e.target)) { e.preventDefault(); app.control("toggle"); return; }
   if (k === "1" || k === "2" || k === "4") { app.control("speed", Number(k)); return; }
   if (k === ".") { app.control("step"); return; }
+  if (k === "V" && e.shiftKey) { app.showBoth(); return; }
   if (k === "v" || k === "V") { app.toggleView(); return; }
-  if (k === "A" && e.shiftKey) { centreOpen() ? closeCentre() : openCentre(); return; }
+  if (k === "A" && e.shiftKey) { togglePanel("alerts"); return; }
+  if (k === "H" && e.shiftKey) { togglePanel("decided"); return; }
+  if (k === "l" || k === "L") { togglePanel("logs"); return; }
   if (/^[a-fA-F]$/.test(k) && !e.shiftKey) {
     const robots = app.st.snap?.fleet.robots || [];
     const r = robots.find((f) => f.name.split(" ").pop().toLowerCase() === k.toLowerCase());

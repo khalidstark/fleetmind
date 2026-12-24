@@ -1,0 +1,107 @@
+// One decision as a chain: who noticed what, what each agent did about it and why, and how it ended.
+// The model (rows of a run -> steps -> outcome) and the drawing are shared by the live briefing and by
+// How it decided, so both speak the same visual language.
+//
+// Nothing here is invented. A step comes from row.thought when the server sends one, else from the row's own
+// title and detail; times are the measured ones; alternatives appear only when the server compared them.
+import { app } from "./core.js";
+import { esc, plural } from "./util.js";
+
+export const AGENTS = ["command", "orchestrator", "planner", "monitor", "advisor", "reporter"];
+export const nameOf = (a) => (a ? String(a).charAt(0).toUpperCase() + String(a).slice(1) : "");
+
+const runs = new Map();          // run -> { run, rows, steps, outcome, ... }
+export const runOf = (id) => runs.get(Number(id));
+export function resetRuns() { runs.clear(); }
+
+const MS = /\bin ([\d.]+) ms\b/;
+function stepOf(e) {
+  const t = e.thought;
+  if (t && t.say) return { id: e.id, from: t.from || e.agent, to: t.to || null, kind: t.kind || "act", say: t.say, why: t.why || null, options: t.options || null, facts: t.facts || null, ms: t.ms ?? null, level: e.level, time: e.time };
+  const m = MS.exec(e.title);
+  return { id: e.id, from: e.agent, to: null, kind: null, say: e.title, why: e.detail || null, options: null, facts: null, ms: m ? Number(m[1]) : null, level: e.level, time: e.time, raw: true };
+}
+// Add rows to their runs; returns the runs that changed.
+export function addToRuns(list) {
+  const changed = new Set();
+  for (const e of list) {
+    if (e.run == null) continue;
+    let r = runs.get(e.run);
+    if (!r) {
+      runs.set(e.run, r = { run: e.run, rows: [], steps: [], outcome: null, told: false, alert: null, at: Date.now() });
+      if (runs.size > 3000) runs.delete(runs.keys().next().value);
+    }
+    if (r.rows.some((x) => x.id === e.id)) continue;
+    r.rows.push(e); changed.add(r);
+    if (r.rows.length > 1 && r.rows[r.rows.length - 2].id > e.id) r.rows.sort((a, b) => a.id - b.id);
+    if (e.meta?.alert || e.data?.alert) r.alert ||= e.meta?.alert || e.data.alert;
+    if (e.thought) r.told = true;
+    if (e.meta?.outcome) r.outcome = e.meta.outcome;
+  }
+  for (const r of changed) {
+    // once a run tells its thoughts, its other rows are the raw record: they stay in Logs
+    const rows = r.told ? r.rows.filter((x) => x.thought) : r.rows.filter((x) => x.level !== "routine" && x.title !== "Reported to supervisor");      // the report is the outcome
+    r.steps = rows.map(stepOf);
+    r.steps.forEach((s, i) => { const n = r.steps[i + 1]; if (s.raw && n && n.from !== s.from) s.to = n.from; });
+  }
+  return [...changed];
+}
+// What started it, in a few words.
+export function causeOf(r) {
+  const c = r.rows.find((e) => e.agent === "command");
+  if (c) { const q = /^"(.+?)"/.exec(c.detail || ""); if (q) return q[1]; }
+  return r.steps[0]?.say || r.rows[0]?.title || "Decision";
+}
+export const kindOf = (r) => (r.rows.some((e) => e.agent === "command") ? "order" : r.rows.some((e) => e.level === "alert" || e.level === "warn" || e.meta?.alert) ? "problem" : r.rows.some((e) => e.agent === "monitor" && e.level !== "routine") ? "problem" : r.rows.some((e) => e.agent === "advisor") ? "move" : "routine");
+export function outcomeOf(r) {
+  if (r.outcome?.text) return { level: "info", ...r.outcome };
+  // older rows carry no outcome: the reporter's own words are what the supervisor was told
+  const rep = [...r.rows].reverse().find((e) => e.agent === "reporter" && e.title === "Reported to supervisor");
+  return rep ? { text: rep.detail, level: "info", total_ms: null } : null;
+}
+export function totalMs(r) {
+  if (r.outcome?.total_ms != null) return r.outcome.total_ms;
+  const t = r.steps.reduce((a, s) => a + (s.ms || 0), 0); return t || null;
+}
+export const msText = (n) => (n == null ? "" : n < 10 ? `${Math.round(n * 10) / 10} ms` : n < 1000 ? `${Math.round(n)} ms` : `${(n / 1000).toFixed(1)} s`);
+
+// The first forklift, truck or aisle a sentence names, so the floor can point at it while the step is shown.
+export function subjectOf(text) {
+  const m = app.st.snap; if (!m || !text) return null;
+  let q = /\bForklift ([A-Z])\b/.exec(text); if (q) { const r = m.fleet.robots.find((f) => f.name === `Forklift ${q[1]}`); if (r) return { kind: "robot", id: r.id }; }
+  q = /\((\d+),\s?(\d+)\)/.exec(text); if (q) return { kind: "cell", id: `${q[1]},${q[2]}`, cell: [Number(q[1]), Number(q[2])] };
+  q = /\bAisle [\w-]+/.exec(text); if (q && app.st.init?.aisles.some((a) => a.name === q[0])) return { kind: "aisle", id: q[0] };
+  q = /\bTruck \d+\b/.exec(text); if (q && m.fleet.trucks.some((t) => t.id === q[0])) return { kind: "truck", id: q[0] };
+  return null;
+}
+
+// ------------------------------------------------------------------ drawing
+// The options that were compared: the chosen one is a solid bar, the others are set aside with the reason.
+export function optionsHtml(list) {
+  if (!list?.length) return "";
+  const sorted = [...list].sort((a, b) => !!b.chosen - !!a.chosen);
+  return `<ul class="opts">${sorted.map((o) => `<li class="${o.chosen ? "won" : "lost"}"><span class="ol"><span class="sr">${o.chosen ? "Chosen: " : "Not chosen: "}</span><b>${esc(o.label)}</b>${o.result ? `<span class="or">${esc(o.result)}</span>` : ""}</span>${!o.chosen && o.why_not ? `<span class="on">${esc(o.why_not)}</span>` : ""}</li>`).join("")}</ul>`;
+}
+// Steps read as a relay: each hand-off is a rule that leaves one agent's name and arrives at the next one's,
+// one indent further in. An agent that keeps the work keeps its place.
+export function chainHtml(steps, { upto = steps.length, active = -1, link = false, full = true } = {}) {
+  let depth = -1, last = null, html = "";
+  for (let i = 0; i < Math.min(upto, steps.length); i++) {
+    const s = steps[i], same = s.from === last, next = steps[i + 1], hand = next && i + 1 < upto && next.from !== s.from;
+    if (!same) depth = Math.min(depth + 1, 5);
+    last = s.from;
+    const open = full || i === active;
+    html += `<li class="st${same ? " same" : ""}${i === active ? " now" : ""}${hand && depth < 5 ? " hand" : ""}${s.level === "alert" ? " bad" : ""}" style="--d:${depth}" data-step="${esc(s.id)}"${link ? ' role="button" tabindex="0"' : ""}>
+      <div class="sh">${same ? "" : `<span class="who">${esc(nameOf(s.from))}</span>`}${s.ms != null ? `<span class="ms">${msText(s.ms)}</span>` : ""}</div>
+      <div class="say">${esc(s.say)}</div>
+      ${open && s.why ? `<div class="why">${esc(s.why)}</div>` : ""}
+      ${optionsHtml(s.options)}
+      ${full && s.facts?.length ? `<dl class="facts">${s.facts.map((f) => `<div><dt>${esc(f.label)}</dt><dd>${esc(f.value)}</dd></div>`).join("")}</dl>` : ""}</li>`;
+  }
+  return html ? `<ol class="chain">${html}</ol>` : "";
+}
+export function outcomeHtml(r, cls = "") {
+  const o = outcomeOf(r); if (!o) return "";
+  return `<p class="outcome ${esc(o.level)} ${cls}">${esc(o.text)}</p>`;
+}
+export const stepCount = (r) => `${plural(r.steps.length, "step")}${totalMs(r) != null ? ` in ${msText(totalMs(r))}` : ""}`;

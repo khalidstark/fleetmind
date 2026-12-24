@@ -17,7 +17,6 @@ export function suggestionHtml(s, { compact = false } = {}) {
   }
   const busy = state === "accepting" || state === "ignoring";
   return `<div class="sugg" data-sugg="${esc(s.id)}">
-    <div class="sugg-label">FleetMind suggests</div>
     ${compact ? "" : `<div class="sugg-text">${esc(s.text || s.label)}</div>`}
     <div class="sugg-actions">
       <button class="primary small" data-accept="${esc(s.id)}" ${busy ? "disabled" : ""}>${state === "accepting" ? "Sending…" : esc(s.accept || s.label || "Accept")}</button>
@@ -28,8 +27,8 @@ export function suggestionHtml(s, { compact = false } = {}) {
 export function answerSuggestion(id, accept) {
   if (!app.send({ type: "suggestion", id, accept })) { app.emit("toast-error", "Not sent: the warehouse is offline."); return; }
   local.set(id, accept ? "accepting" : "ignoring");
-  schedule("alerts", "tray", "toasts");
-  setTimeout(() => { if (local.get(id) === "accepting" || local.get(id) === "ignoring") { settle(id, accept ? "accepted" : "ignored"); schedule("alerts", "tray", "toasts"); } }, 4000);
+  (schedule("alerts", "tray"), app.emit("problems"));
+  setTimeout(() => { if (local.get(id) === "accepting" || local.get(id) === "ignoring") { settle(id, accept ? "accepted" : "ignored"); (schedule("alerts", "tray"), app.emit("problems")); } }, 4000);
 }
 app.on("ack", (m) => {
   if (m.for !== "suggestion") return;
@@ -37,7 +36,7 @@ app.on("ack", (m) => {
   if (!id) return;
   if (m.ok === false) { local.delete(id); app.emit("toast-error", m.error || "That suggestion could not be carried out."); }
   else settle(id, local.get(id) === "ignoring" ? "ignored" : "accepted");
-  schedule("alerts", "tray", "toasts");
+  (schedule("alerts", "tray"), app.emit("problems"));
 });
 document.addEventListener("click", (e) => {
   const a = e.target.closest("[data-accept]"), i = e.target.closest("[data-ignore]");

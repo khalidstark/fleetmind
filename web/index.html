@@ -23,269 +23,214 @@
 
 <header class="bar">
   <div class="brand" translate="no">fleetmind</div>
-
-  <div class="bar-group site">
-    <select id="layoutSel" aria-label="Warehouse" data-needs-conn></select>
-    <div class="clock" title="Warehouse time. One step is 10 seconds."><span id="clock" class="loading">--:--</span></div>
+  <select id="layoutSel" aria-label="Warehouse" data-needs-conn></select>
+  <div class="clock" title="Warehouse time. One step is 10 seconds."><span id="clock" class="loading">--:--</span></div>
+  <div class="run" role="group" aria-label="Simulation">
+    <button id="pauseBtn" data-needs-conn title="Pause or resume (Space)" aria-pressed="false"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3.5v9M11 3.5v9"/></svg><span>Pause</span></button>
+    <button data-speed="1" class="speed on" data-needs-conn title="Normal speed (1)" aria-pressed="true">1×</button>
+    <button data-speed="2" class="speed" data-needs-conn title="Double speed (2)" aria-pressed="false">2×</button>
+    <button data-speed="4" class="speed" data-needs-conn title="Four times (4)" aria-pressed="false">4×</button>
+    <button id="stepBtn" data-needs-conn title="Step one tick (.)">Step</button>
   </div>
 
-  <div class="bar-group sim">
-    <div class="seg" role="group" aria-label="Simulation">
-      <button id="pauseBtn" data-needs-conn title="Pause or resume (Space)" aria-pressed="false"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3.5v9M11 3.5v9"/></svg><span>Pause</span></button>
-      <button data-speed="1" class="speed on" data-needs-conn title="Normal speed (1)" aria-pressed="true">1×</button>
-      <button data-speed="2" class="speed" data-needs-conn title="Double speed (2)" aria-pressed="false">2×</button>
-      <button data-speed="4" class="speed" data-needs-conn title="Four times (4)" aria-pressed="false">4×</button>
-      <button id="stepBtn" data-needs-conn title="Step one tick (.)" aria-label="Step one tick"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 3.5l6 4.5-6 4.5zM12 3.5v9"/></svg></button>
-    </div>
-    <div class="seg" id="viewSeg" role="group" aria-label="Map view">
-      <button data-view="3d" class="on" title="3D view (V)" aria-pressed="true">3D</button>
-      <button data-view="2d" title="Plan view (V)" aria-pressed="false">2D</button>
-    </div>
+  <div class="floorseg" id="floorSeg" role="group" aria-label="Floor view">
+    <button data-floor="3d" title="3D view (V)" aria-pressed="true">3D</button>
+    <button data-floor="2d" title="Top view (V)" aria-pressed="false">2D top view</button>
+    <button data-floor="both" title="Both views side by side (Shift V)" aria-pressed="false">Both</button>
+    <i class="line" aria-hidden="true"></i>
   </div>
 
   <div class="spacer"></div>
 
-  <div class="bar-group right">
-    <div class="schips" id="schips">
-      <span class="schip" id="chipLlm" tabindex="0" role="status"><span class="schip-val">Reading orders</span></span>
-      <span class="schip" id="chipBus" tabindex="0" role="status"><span class="schip-val">Message bus</span></span>
+  <div class="menu">
+    <button data-menu class="surprise" aria-haspopup="true" aria-expanded="false" data-needs-conn>Cause a surprise</button>
+    <div class="menu-list" hidden role="menu">
+      <button role="menuitem" id="evBlock">Block an aisle<small>FleetMind is not told; a forklift has to find it</small></button>
+      <button role="menuitem" id="evBreak">Break a forklift<small>The selected one, or a busy one</small></button>
+      <button role="menuitem" id="evUrgent">New urgent order<small>A rush order arrives from the order system</small></button>
+      <button role="menuitem" id="evSilent">Cut a connection<small>A forklift stops reporting</small></button>
+      <button role="menuitem" id="evDrain">Drain a battery<small>The selected one, or a busy one</small></button>
+      <hr>
+      <button role="menuitem" id="evClear">Fix everything</button>
     </div>
-
-    <div class="menu" id="autonomyMenu">
-      <button class="autonomy-btn" data-menu aria-haspopup="true" aria-expanded="false" title="How much FleetMind may do on its own">
-        <span class="lbl">Autonomy</span> <b id="autonomyLabel">Suggest</b>
-        <svg class="ico caret" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>
-      </button>
-      <div class="menu-list right autonomy-list" hidden role="group" aria-label="Autonomy">
-        <p class="menu-head">What FleetMind does about deadline and charging risks. Breakdowns and lost signals are always handled at once.</p>
-        <div class="auto-row" data-rule="deadline">
-          <span>Deadlines</span>
-          <div class="seg small" role="radiogroup" aria-label="Deadline moves">
-            <button role="radio" data-level="suggest">Suggest</button><button role="radio" data-level="notify">Notify</button><button role="radio" data-level="auto">Auto</button>
-          </div>
-        </div>
-        <div class="auto-row" data-rule="charging">
-          <span>Charging</span>
-          <div class="seg small" role="radiogroup" aria-label="Charging moves">
-            <button role="radio" data-level="suggest">Suggest</button><button role="radio" data-level="notify">Notify</button><button role="radio" data-level="auto">Auto</button>
-          </div>
-        </div>
-        <dl class="auto-legend">
-          <dt>Suggest</dt><dd>Offers a fix; you accept or ignore it.</dd>
-          <dt>Notify</dt><dd>Acts, then tells you what it did and why.</dd>
-          <dt>Auto</dt><dd>Acts and logs it quietly.</dd>
-        </dl>
+  </div>
+  <div class="menu">
+    <button data-menu id="toolBtn" aria-haspopup="true" aria-expanded="false"><span>Edit map</span></button>
+    <div class="menu-list" hidden role="menu">
+      <button role="menuitemradio" aria-checked="true" class="tool on" data-tool="select" data-label="Edit map">Select forklifts<small>A click selects; nothing is edited</small></button>
+      <button role="menuitemradio" aria-checked="false" class="tool" data-tool="obstacle" data-label="Dropping obstacles">Drop an obstacle<small>Click a floor square</small></button>
+      <button role="menuitemradio" aria-checked="false" class="tool" data-tool="shelf" data-label="Adding shelves">Add a shelf<small>Click or drag on the floor</small></button>
+      <button role="menuitemradio" aria-checked="false" class="tool" data-tool="aisle" data-label="Removing shelves">Remove a shelf<small>Click or drag on a shelf</small></button>
+    </div>
+  </div>
+  <div class="menu" id="autonomyMenu">
+    <button data-menu aria-haspopup="true" aria-expanded="false" title="How much FleetMind may do on its own">Autonomy: <span id="autonomyLabel">Suggest</span></button>
+    <div class="menu-list right autonomy-list" hidden role="group" aria-label="Autonomy">
+<p class="menu-head">What FleetMind does about deadline and charging risks. Breakdowns and lost signals are always handled at once.</p>
+<div class="auto-row" data-rule="deadline">
+  <span>Deadlines</span>
+  <div class="seg small" role="radiogroup" aria-label="Deadline moves">
+    <button role="radio" data-level="suggest">Suggest</button><button role="radio" data-level="notify">Notify</button><button role="radio" data-level="auto">Auto</button>
+  </div>
+</div>
+<div class="auto-row" data-rule="charging">
+  <span>Charging</span>
+  <div class="seg small" role="radiogroup" aria-label="Charging moves">
+    <button role="radio" data-level="suggest">Suggest</button><button role="radio" data-level="notify">Notify</button><button role="radio" data-level="auto">Auto</button>
+  </div>
+</div>
+<dl class="auto-legend">
+  <dt>Suggest</dt><dd>Offers a fix; you accept or ignore it.</dd>
+  <dt>Notify</dt><dd>Acts, then tells you what it did and why.</dd>
+  <dt>Auto</dt><dd>Acts and logs it quietly.</dd>
+</dl>
       </div>
-    </div>
-
-    <button id="bellBtn" class="iconbtn bell" aria-haspopup="dialog" aria-expanded="false" aria-controls="alertCentre" title="Alerts">
-      <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 11.5V7a4 4 0 0 1 8 0v4.5l1 1H3zM6.5 14h3"/></svg>
-      <span class="badge" id="bellBadge" hidden>0</span>
-      <span class="sr" id="bellSr">Alerts</span>
-    </button>
-    <button id="themeBtn" class="iconbtn" title="Switch light or dark" aria-label="Switch to dark theme">
-      <svg class="ico sun" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3"/><path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1 1M11.6 11.6l1 1M3.4 12.6l1-1M11.6 4.4l1-1"/></svg>
+  </div>
+  <button id="demoBtn" class="demo">Play guided demo</button>
+  <button id="themeBtn" class="iconbtn" title="Switch light or dark" aria-label="Switch to dark theme">
+    <svg class="ico sun" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3"/><path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1 1M11.6 11.6l1 1M3.4 12.6l1-1M11.6 4.4l1-1"/></svg>
       <svg class="ico moon" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 9.5A5.5 5.5 0 0 1 6.5 3a5.5 5.5 0 1 0 6.5 6.5z"/></svg>
-    </button>
-    <div class="menu">
-      <button class="ghost" data-menu aria-haspopup="true" aria-expanded="false">More</button>
-      <div class="menu-list right" hidden role="menu">
-        <button role="menuitem" id="demoMenuBtn" class="phone-only">Play guided demo</button>
-        <button role="menuitem" id="paletteBtn">Command palette<kbd>Ctrl K</kbd></button>
-        <button role="menuitem" id="keysBtn">Keyboard shortcuts<kbd>?</kbd></button>
-        <hr>
-        <button role="menuitem" id="resetBtn" data-needs-conn>Restart this warehouse</button>
-        <button role="menuitem" id="usesBtn">Where else it works</button>
-        <a role="menuitem" href="/api/log" download>Download the decision log</a>
-        <div class="menu-quality" id="qualityRow" hidden>
-          <span>3D quality</span>
-          <div class="seg small" role="radiogroup" aria-label="3D quality">
-            <button role="radio" data-quality="high">High</button><button role="radio" data-quality="medium">Medium</button><button role="radio" data-quality="low">Light</button>
-          </div>
-        </div>
-      </div>
+  </button>
+  <div class="menu">
+    <button data-menu aria-haspopup="true" aria-expanded="false">More</button>
+    <div class="menu-list right" hidden role="menu">
+      <button role="menuitem" id="demoMenuBtn">Play guided demo</button>
+      <button role="menuitem" id="paletteBtn">Command palette<kbd>Ctrl K</kbd></button>
+      <button role="menuitem" id="keysBtn">Keyboard shortcuts<kbd>?</kbd></button>
+      <hr>
+      <div class="menu-row" id="briefRow"><span>Show the agents thinking</span>
+        <div class="choices" role="radiogroup" aria-label="Show the agents thinking">
+          <button role="radio" data-brief-mode="all">Every decision</button><button role="radio" data-brief-mode="problems">Only when something goes wrong</button><button role="radio" data-brief-mode="off">Never</button>
+        </div></div>
+      <div class="menu-row" id="qualityRow" hidden><span>3D quality</span>
+        <div class="choices row" role="radiogroup" aria-label="3D quality">
+          <button role="radio" data-quality="high">High</button><button role="radio" data-quality="medium">Medium</button><button role="radio" data-quality="low">Light</button>
+        </div></div>
+      <hr>
+      <button role="menuitem" id="layoutResetBtn">Reset the layout</button>
+      <button role="menuitem" id="resetBtn" data-needs-conn>Restart this warehouse</button>
+      <button role="menuitem" id="usesBtn">Where else it works</button>
+      <a role="menuitem" href="/api/log" download>Download the decision log</a>
     </div>
-    <button id="demoBtn" class="primary demo">Play guided demo</button>
-    <button id="drawerBtn" class="ghost drawer-btn" aria-controls="side" aria-expanded="false">Chat<span class="badge" id="drawerBadge" hidden></span></button>
   </div>
 </header>
 
-<nav class="phonenav" aria-label="Screen">
-  <button data-phone="chat" class="on" aria-pressed="true">Chat<span class="badge" id="phoneChatBadge" hidden></span></button>
-  <button data-phone="map" aria-pressed="false">Map and trucks</button>
-</nav>
-
-<!-- Alert centre: opens from the bell -->
-<section id="alertCentre" class="alertcentre" hidden role="dialog" aria-modal="false" aria-labelledby="acTitle">
-  <header class="ac-head">
-    <h2 id="acTitle">Alerts</h2>
-    <span class="ac-count" id="acCount"></span>
-    <button class="iconbtn" id="acClose" aria-label="Close alerts">
-      <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>
-    </button>
-  </header>
-  <div class="ac-filters" role="group" aria-label="Filter alerts">
-    <button class="fchip on" data-sev="all" aria-pressed="true">All</button>
-    <button class="fchip" data-sev="critical" aria-pressed="false">Critical</button>
-    <button class="fchip" data-sev="warning" aria-pressed="false">Warning</button>
-    <button class="fchip" data-sev="info" aria-pressed="false">Info</button>
-    <label class="check small"><input type="checkbox" id="acResolved"> Resolved</label>
-  </div>
-  <div class="ac-list" id="acList"></div>
-  <footer class="ac-foot">
-    <label class="switch"><input type="checkbox" id="acSound"><span></span>Sound for critical alerts</label>
-    <label class="switch"><input type="checkbox" id="acNotify"><span></span>Browser notifications</label>
-    <button class="ghost small" id="acAckAll">Acknowledge all</button>
-  </footer>
+<main id="ws" class="ws" aria-label="Workspace">
+<section class="panel floor" id="p-floor3d" aria-label="3D floor" hidden>
+  <div id="stage3d" class="stage3d"><canvas id="map3d" tabindex="0" aria-label="Live warehouse, 3D view. Drag to turn, scroll to zoom."></canvas></div>
+  <div id="tools-floor3d" class="tools" hidden><span id="camSeg" role="group" aria-label="Camera">
+    <button data-cam="overview" title="Whole warehouse">Overview</button><button data-cam="docks" title="Truck doors">Docks</button><button data-cam="aisles" title="Rack aisles">Aisles</button><button data-cam="top" title="Straight down">Top</button></span></div>
 </section>
-
-<main class="grid" id="grid">
-  <section class="centre" id="centre" aria-label="Warehouse">
-    <div class="kpistrip" id="kpiStrip" aria-label="Shift figures"></div>
-
-    <section class="docks" aria-labelledby="docksTitle">
-        <h2 class="rail-title" id="docksTitle">Trucks <span id="docksSub"></span></h2>
-        <div id="trucks" class="trucks"></div>
-      </section>
-
-      <div class="mapwrap" id="mapwrap">
-        <canvas id="map3d" tabindex="0" aria-label="Live warehouse, 3D view. Drag to turn, scroll to zoom."></canvas>
-        <canvas id="map" tabindex="0" aria-label="Live warehouse plan" hidden></canvas>
-
-        <div class="maptools">
-          <div class="menu">
-            <button data-menu class="surprise" aria-haspopup="true" aria-expanded="false" data-needs-conn>
-              <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2l6.5 11.5h-13zM8 6.5v3.2M8 11.6v.1"/></svg>Cause a surprise
-            </button>
-            <div class="menu-list" hidden role="menu">
-              <button role="menuitem" id="evBlock">Block an aisle<small>FleetMind is not told; a forklift has to find it</small></button>
-              <button role="menuitem" id="evBreak">Break a forklift<small>The selected one, or a busy one</small></button>
-              <button role="menuitem" id="evUrgent">New urgent order<small>A rush order arrives from the order system</small></button>
-              <button role="menuitem" id="evSilent">Cut a connection<small>A forklift stops reporting</small></button>
-              <button role="menuitem" id="evDrain">Drain a battery<small>The selected one, or a busy one</small></button>
-              <hr>
-              <button role="menuitem" id="evClear">Fix everything</button>
-            </div>
-          </div>
-          <div class="menu">
-            <button data-menu id="toolBtn" aria-haspopup="true" aria-expanded="false">
-              <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 13.5l1-3.5 7-7 2.5 2.5-7 7zM9 4.5l2.5 2.5"/></svg><span>Edit map</span>
-            </button>
-            <div class="menu-list" hidden role="menu">
-              <button role="menuitemradio" aria-checked="true" class="tool on" data-tool="select" data-label="Edit map">Select forklifts<small>A click selects; nothing is edited</small></button>
-              <button role="menuitemradio" aria-checked="false" class="tool" data-tool="obstacle" data-label="Dropping obstacles">Drop an obstacle<small>Click a floor square</small></button>
-              <button role="menuitemradio" aria-checked="false" class="tool" data-tool="shelf" data-label="Adding shelves">Add a shelf<small>Click or drag on the floor</small></button>
-              <button role="menuitemradio" aria-checked="false" class="tool" data-tool="aisle" data-label="Removing shelves">Remove a shelf<small>Click or drag on a shelf</small></button>
-            </div>
-          </div>
-          <div class="seg cams" id="camSeg" role="group" aria-label="Camera" hidden>
-            <button data-cam="overview" title="Whole warehouse">Overview</button>
-            <button data-cam="docks" title="Truck doors">Docks</button>
-            <button data-cam="aisles" title="Rack aisles">Aisles</button>
-            <button data-cam="top" title="Straight down">Top</button>
-          </div>
-        </div>
-
-        <div class="toasts" id="toasts" aria-label="New alerts"></div>
-
-        <div class="fleetdock">
-          <div id="robotCard" class="robotcard" hidden></div>
-          <div id="fleet" class="fleet" role="group" aria-label="Forklifts"></div>
-        </div>
-
-        <div id="caption" class="caption" hidden aria-live="polite"></div>
-        <div id="hint" class="hint" role="status" aria-live="polite"></div>
-        <div id="viewHint" class="viewhint">Drag to turn the view, scroll to zoom</div>
-        <div id="sourceNote" class="sourcenote" hidden></div>
-
-        <div id="connecting" class="connecting" role="status">
-          <div class="spinner" aria-hidden="true"></div>
-          <b>Connecting to the warehouse…</b>
-          <span>The live map, trucks and chat appear as soon as the server answers.</span>
-        </div>
-        <div id="offline" class="offline" hidden role="alert">
-          <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6a9 9 0 0 1 12 0M4.5 8.5a5.5 5.5 0 0 1 7 0M7 11a2 2 0 0 1 2 0M2.5 2.5l11 11"/></svg>
-          <span><b>Connection lost.</b> <span id="offlineText">Reconnecting…</span> Controls are paused until it is back.</span>
-          <button class="small" id="retryBtn">Retry now</button>
-        </div>
-        <div id="shiftDone" class="shiftdone" hidden role="dialog" aria-labelledby="shiftTitle"></div>
-      </div>
-
-    <footer class="mapfoot">
-      <ol class="loop" id="loop" aria-label="The agent loop">
-        <li data-step="understand"><b>Understand</b></li>
-        <li data-step="plan"><b>Plan</b></li>
-        <li data-step="act"><b>Act</b></li>
-        <li data-step="watch"><b>Watch</b></li>
-        <li data-step="replan"><b>Re-plan</b></li>
-      </ol>
-      <span class="loopnote" id="planNote">Planner and two solvers</span>
-      <span class="loopnote ago" id="replanAgo"></span>
-    </footer>
-  </section>
-
-  <div class="scrim" id="scrim" hidden></div>
-  <aside class="side" id="side" aria-label="Assistant">
-    <div class="tabs" role="tablist" aria-label="Assistant panels">
-      <button class="tab on" role="tab" id="tab-chat" aria-controls="pane-chat" aria-selected="true" tabindex="0" data-tab="chat">Chat<span class="badge" hidden></span></button>
-      <button class="tab" role="tab" id="tab-activity" aria-controls="pane-activity" aria-selected="false" tabindex="-1" data-tab="activity">How it decided<span class="badge" hidden></span></button>
-      <button class="tab" role="tab" id="tab-bus" aria-controls="pane-bus" aria-selected="false" tabindex="-1" data-tab="bus">Robot messages</button>
-      <button class="iconbtn drawer-close" id="drawerClose" aria-label="Close panel">
-        <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>
-      </button>
-    </div>
-
-    <section class="pane chat" id="pane-chat" role="tabpanel" aria-labelledby="tab-chat">
-      <div class="focusbar" id="chatFocus" hidden></div>
+<section class="panel floor" id="p-floor2d" aria-label="2D top view" hidden>
+  <canvas id="map" tabindex="0" aria-label="Live warehouse from above. Drag to move, scroll to zoom, arrow keys and plus or minus also work."></canvas>
+  <div id="tools-floor2d" class="tools" hidden><button data-zoom="out" aria-label="Zoom out" title="Zoom out (-)">−</button><button data-zoom="in" aria-label="Zoom in" title="Zoom in (+)">+</button><button data-zoom="fit" title="Show the whole floor (0)">Fit</button></div>
+</section>
+<section class="panel " id="p-trucks" aria-label="Trucks" hidden><div id="trucks" class="trucks"></div><div id="tools-trucks" class="tools" hidden><span id="docksSub"></span></div></section>
+<section class="panel " id="p-forklifts" aria-label="Forklifts" hidden><div class="forks"><div id="fleet" class="fleet" role="group" aria-label="Forklifts"></div><div id="cardHost" class="cardhost"><div id="robotCard" class="robotcard" hidden></div></div></div></section>
+<section class="panel " id="p-figures" aria-label="Shift figures" hidden><div class="kpistrip" id="kpiStrip"></div></section>
+<section class="panel " id="p-loop" aria-label="The agent loop" hidden><div class="loopwrap"><ol class="loop" id="loop" aria-label="The agent loop">
+    <li data-step="understand">Understand</li><li data-step="plan">Plan</li><li data-step="act">Act</li><li data-step="watch">Watch</li><li data-step="replan">Re-plan</li></ol>
+    <span class="loopnote" id="planNote">Planner and two solvers</span><span class="loopnote" id="replanAgo"></span></div></section>
+<section class="panel pane chat" id="p-chat" aria-label="Chat" hidden><div class="focusbar" id="chatFocus" hidden></div>
       <div id="chatLog" class="chatlog" role="log" aria-live="polite" aria-relevant="additions"></div>
       <div id="chatEmpty" class="chatempty">
-        <b>Tell the fleet what to do.</b>
-        <span>Plain words work. Try one of these:</span>
-        <div id="chatExamples" class="examples"></div>
+<b>Tell the fleet what to do.</b>
+<span>Plain words work. Try one of these:</span>
+<div id="chatExamples" class="examples"></div>
       </div>
       <div id="stage" class="stage" hidden aria-busy="true">
-        <ol><li data-s="understanding">Understanding</li><li data-s="planning">Planning</li><li data-s="sending">Sending orders</li></ol>
-        <span id="stageText"></span>
+<ol><li data-s="understanding">Understanding</li><li data-s="planning">Planning</li><li data-s="sending">Sending orders</li></ol>
+<span id="stageText"></span>
       </div>
       <div id="suggestTray" class="suggesttray" aria-label="Suggestions"></div>
       <div id="chips" class="chips" aria-label="Suggested messages"></div>
       <form id="chatForm" class="chatform" autocomplete="off">
-        <input id="chatInput" type="text" placeholder="Tell the fleet what to do, in plain words" aria-label="Message to FleetMind" aria-describedby="sendNote">
-        <button type="button" id="micBtn" class="ghost" hidden title="Speak your instruction">Speak</button>
-        <button class="primary" type="submit" id="sendBtn" data-needs-conn>Send</button>
+<input id="chatInput" type="text" placeholder="Tell the fleet what to do, in plain words" aria-label="Message to FleetMind" aria-describedby="sendNote">
+<button type="button" id="micBtn" class="ghost" hidden title="Speak your instruction">Speak</button>
+<button class="primary" type="submit" id="sendBtn" data-needs-conn>Send</button>
       </form>
       <div id="sendNote" class="sendnote" aria-live="polite"></div>
-    </section>
-
-    <section class="pane" id="pane-activity" role="tabpanel" aria-labelledby="tab-activity" hidden>
-      <div class="ptools">
-        <input type="search" id="traceSearch" placeholder="Search decisions" aria-label="Search decisions">
-        <label class="check small"><input type="checkbox" id="showRoutine"> Routine</label>
+</section>
+<section class="panel pane" id="p-decided" aria-label="How it decided" hidden><div class="ptools">
+    <input type="search" id="traceSearch" placeholder="Search decisions" aria-label="Search decisions">
+    <label class="check"><input type="checkbox" id="showRoutine"> Routine traffic</label></div>
+    <div class="agentfilter" id="agentFilter" role="group" aria-label="Show agents">
+<button class="fchip on" data-agent="command" aria-pressed="true">Command</button>
+<button class="fchip on" data-agent="planner" aria-pressed="true">Planner</button>
+<button class="fchip on" data-agent="orchestrator" aria-pressed="true">Orchestrator</button>
+<button class="fchip on" data-agent="monitor" aria-pressed="true">Monitor</button>
+<button class="fchip on" data-agent="reporter" aria-pressed="true">Reporter</button>
+<button class="fchip on" data-agent="advisor" aria-pressed="true">Advisor</button>
       </div>
-      <div class="agentfilter" id="agentFilter" role="group" aria-label="Show agents">
-        <button class="fchip on" data-agent="command" aria-pressed="true">Command</button>
-        <button class="fchip on" data-agent="planner" aria-pressed="true">Planner</button>
-        <button class="fchip on" data-agent="orchestrator" aria-pressed="true">Orchestrator</button>
-        <button class="fchip on" data-agent="monitor" aria-pressed="true">Monitor</button>
-        <button class="fchip on" data-agent="reporter" aria-pressed="true">Reporter</button>
-        <button class="fchip on" data-agent="advisor" aria-pressed="true">Advisor</button>
-      </div>
-      <div id="activity" class="activity" aria-live="off"></div>
-    </section>
-
-    <section class="pane" id="pane-bus" role="tabpanel" aria-labelledby="tab-bus" hidden>
-      <div class="ptools">
-        <p class="pane-note"><b id="busCount">0</b> messages so far</p>
-        <select id="busRobot" aria-label="Forklift"><option value="">All forklifts</option></select>
-        <label class="check small"><input type="checkbox" id="showState"> Position reports</label>
+    <div id="activity" class="activity" aria-live="off"></div>
+</section>
+<section class="panel pane" id="p-bus" aria-label="Robot messages" hidden><div class="ptools">
+<p class="pane-note"><b id="busCount">0</b> messages so far</p>
+<select id="busRobot" aria-label="Forklift"><option value="">All forklifts</option></select>
+<label class="check small"><input type="checkbox" id="showState"> Position reports</label>
       </div>
       <div class="buslegend"><span class="down">To robot</span><span class="up">From robot</span><span class="site">Site</span></div>
       <div id="busPins" class="buspins" hidden></div>
       <div id="bus" class="bus" tabindex="0" aria-label="Robot messages, newest last"><div class="bus-spacer"></div><div class="bus-rows"></div></div>
       <div id="busInspect" class="businspect" hidden></div>
-    </section>
-  </aside>
+</section>
+<section class="panel pane" id="p-alerts" aria-label="Alerts" hidden><div class="ptools" id="acFilters" role="group" aria-label="Filter alerts">
+    <button class="fchip on" data-sev="all" aria-pressed="true">All</button><button class="fchip" data-sev="critical" aria-pressed="false">Critical</button><button class="fchip" data-sev="warning" aria-pressed="false">Warning</button><button class="fchip" data-sev="info" aria-pressed="false">Info</button>
+    <label class="check"><input type="checkbox" id="acResolved"> Resolved</label></div>
+  <div class="ac-list" id="acList"></div>
+  <footer class="ac-foot"><label class="check"><input type="checkbox" id="acSound"> Sound for critical alerts</label><label class="check"><input type="checkbox" id="acNotify"> Browser notifications</label></footer>
+  <div id="tools-alerts" class="tools" hidden><span id="acCount"></span><button id="acAckAll">Acknowledge all</button></div>
+</section>
+<section class="panel logs" id="p-logs" aria-label="Logs" hidden>
+  <div class="logbar">
+    <input id="logFilter" type="text" placeholder="Filter: planner, run 12, level warn" aria-label="Filter the lines. It only filters: it cannot run anything." autocomplete="off" spellcheck="false">
+    <select id="logAgent" aria-label="Agent"></select><select id="logLevel" aria-label="Level"></select>
+    <label class="check"><input type="checkbox" id="logBus"> Robot messages</label>
+    <span class="logfind"><input id="logFind" type="text" placeholder="Find" aria-label="Find in the lines" autocomplete="off" spellcheck="false"><span id="logHits" role="status"></span><button id="logPrev" aria-label="Previous match" title="Previous (Shift Enter)">↑</button><button id="logNext" aria-label="Next match" title="Next (Enter)">↓</button></span>
+    <span class="logacts"><button id="logPause" aria-pressed="false">Pause</button><button id="logClear" title="Clears this screen only">Clear</button><button id="logAll" hidden>Show cleared lines</button><button id="logCopy">Copy</button><button id="logSave">Download</button></span>
+  </div>
+  <div id="logNote" class="lognote" role="status"></div>
+  <div id="logBox" class="logbox" tabindex="0" role="log" aria-live="off" aria-label="Exact log lines, newest last"><div id="logPad"></div><div id="logRows"></div></div>
+  <button id="logBack" class="logback" hidden>Back to live</button>
+  <div id="tools-logs" class="tools" hidden><span id="logCount"></span></div>
+</section>
+<p id="wsEmpty" class="wsempty" hidden>Every panel is closed. Open one from the bar below.</p>
+
+  <div id="over" class="over">
+    <svg id="tie" class="tie" aria-hidden="true"></svg>
+    <div id="floorLayer" class="floorlayer">
+      <div id="floatCard" class="floatcard"></div>
+      <div id="viewHint" class="viewhint">Drag to turn the view, scroll to zoom</div>
+      <div id="sourceNote" class="sourcenote" hidden></div>
+      <div id="caption" class="caption" hidden aria-live="polite"></div>
+      <div id="shiftDone" class="shiftdone" hidden role="dialog" aria-labelledby="shiftTitle"></div>
+    </div>
+    <section id="brief" class="brief" role="region" aria-label="What FleetMind is deciding" hidden><div id="briefIn" class="briefin"></div><div id="briefGrip" class="grip" tabindex="0" role="separator" aria-label="Resize this window"></div></section>
+    <div id="offline" class="offline" hidden role="alert"><span><b>Connection lost.</b> <span id="offlineText">Reconnecting…</span> Controls are paused until it is back.</span><button id="retryBtn">Retry now</button></div>
+    <div id="hint" class="hint" role="status" aria-live="polite"></div>
+    <div id="errs" class="errs"></div>
+    <div id="dropmark" class="dropmark" hidden></div>
+    <div id="connecting" class="connecting" role="status"><b>Connecting to the warehouse…</b><span>The live floor, trucks and chat appear as soon as the server answers.</span></div>
+  </div>
 </main>
+
+<nav id="dock" class="dock" aria-label="Panels">
+  <div class="dtabs">
+    <button data-dock="floor3d" aria-pressed="false">3D floor<b class="count" data-count="floor3d"></b></button>
+    <button data-dock="floor2d" aria-pressed="false">2D top view<b class="count" data-count="floor2d"></b></button>
+    <button data-dock="trucks" aria-pressed="false">Trucks<b class="count" data-count="trucks"></b></button>
+    <button data-dock="forklifts" aria-pressed="false">Forklifts<b class="count" data-count="forklifts"></b></button>
+    <button data-dock="chat" aria-pressed="false">Chat<b class="count" data-count="chat"></b></button>
+    <button data-dock="decided" aria-pressed="false">How it decided<b class="count" data-count="decided"></b></button>
+    <button data-dock="alerts" aria-pressed="false">Alerts<b class="count" data-count="alerts"></b></button>
+    <button data-dock="bus" aria-pressed="false">Robot messages<b class="count" data-count="bus"></b></button>
+    <button data-dock="figures" aria-pressed="false">Figures<b class="count" data-count="figures"></b></button>
+    <button data-dock="loop" aria-pressed="false">Agent loop<b class="count" data-count="loop"></b></button>
+  </div>
+  <p class="status"><span class="schip" id="chipLlm" tabindex="0" role="status"><span class="schip-val">Reading orders</span></span><span class="schip" id="chipBus" tabindex="0" role="status"><span class="schip-val">Message bus</span></span></p>
+  <button data-dock="logs" class="logsbtn" aria-pressed="false">Logs</button>
+</nav>
+<div id="sayNow" class="sr" aria-live="assertive"></div><div id="sayCalm" class="sr" aria-live="polite"></div>
 
 <dialog id="uses" class="dlg uses" aria-labelledby="usesTitle">
   <button class="iconbtn dlg-close" data-close aria-label="Close"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
@@ -309,12 +254,18 @@
       <dt><kbd>Space</kbd></dt><dd>Pause or resume</dd>
       <dt><kbd>1</kbd> <kbd>2</kbd> <kbd>4</kbd></dt><dd>Speed</dd>
       <dt><kbd>.</kbd></dt><dd>Step one tick</dd>
-      <dt><kbd>V</kbd></dt><dd>Switch 3D and 2D</dd>
+      </dl></section>
+    <section><h4>Workspace</h4><dl>
+      <dt><kbd>V</kbd></dt><dd>Switch 3D and 2D top view</dd>
+      <dt><kbd>Shift</kbd> <kbd>V</kbd></dt><dd>Both views side by side</dd>
+      <dt><kbd>L</kbd></dt><dd>Open or close Logs</dd>
+      <dt><kbd>Shift</kbd> <kbd>A</kbd></dt><dd>Open or close Alerts</dd>
+      <dt><kbd>Shift</kbd> <kbd>H</kbd></dt><dd>Open or close How it decided</dd>
+      <dt><kbd>Tab</kbd></dt><dd>Reach a divider, then arrow keys resize, Enter resets</dd>
     </dl></section>
     <section><h4>Fleet</h4><dl>
       <dt><kbd>A</kbd> to <kbd>F</kbd></dt><dd>Select a forklift</dd>
-      <dt><kbd>Esc</kbd></dt><dd>Deselect, close</dd>
-      <dt><kbd>Shift</kbd> <kbd>A</kbd></dt><dd>Open alerts</dd>
+      <dt><kbd>Esc</kbd></dt><dd>Close, restore, deselect</dd>
     </dl></section>
     <section><h4>Chat</h4><dl>
       <dt><kbd>/</kbd></dt><dd>Focus the chat box</dd>

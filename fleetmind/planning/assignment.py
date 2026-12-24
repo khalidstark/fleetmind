@@ -405,7 +405,7 @@ def _solve_lns(first, link, weights, allowed, time_limit_ms, seed: int = 11,
     best, best_cost = [r[:] for r in cur], cur_cost
     start = time.perf_counter()
     most = max(2, min(len(todo_all), int(remove * len(todo_all)) + 1, cap))
-    done = 0
+    done, note = 0, rec.raw.append if rec is not None else None
     while True:
         now = time.perf_counter()
         if now >= deadline if rounds is None else done >= rounds:
@@ -444,13 +444,13 @@ def _solve_lns(first, link, weights, allowed, time_limit_ms, seed: int = 11,
         else:
             rng.shuffle(out)
         if not insert_all(cand, out, by_regret, only):
-            if rec is not None:
-                rec.round(now, cool, kind, by_regret, only, out, None, -1, False)
+            if note is not None:
+                note((now, cool, kind, by_regret, only, out, -1, None))
             continue
         cost = plan_cost(first, link, weights, cand)[0]
         keep = cost < cur_cost * (1 + heat * cool)
-        if rec is not None:
-            rec.round(now, cool, kind, by_regret, only, out, cand, cost, keep)
+        if note is not None:                                 # these lists are never changed again
+            note((now, cool, kind, by_regret, only, out, cost, cand if keep else None))
         if keep:
             cur, cur_cost = cand, cost
             if cost < best_cost:

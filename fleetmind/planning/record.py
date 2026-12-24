@@ -6,9 +6,9 @@ it is good enough. That is a real tree: a tried plan's parent is the plan it was
 proved along the way; a dropped plan only cost too much when it was tried. OR-Tools does not show its
 search, so only the better plans it reports, with their cost and time, are written down.
 
-Recording must not disturb the search. During the search a round costs a few appends to flat number
-arrays: no objects for the garbage collector to walk, no use of the random numbers. Everything readable
-is worked out later, when a page asks for it (`Recording.detail`).
+Recording must not disturb the search. During the search a round costs one append of what the round had in
+hand anyway, and never touches the random numbers. It is packed into flat arrays when the clock no longer
+runs, and everything readable is worked out when a page asks for it (`Recording.detail`).
 """
 from __future__ import annotations
 
@@ -33,7 +33,8 @@ class Recording:
         self.kind, self.regret, self.kept = array("b"), array("b"), array("b")
         self.only = array("Q")                  # the forklifts a round was limited to, as bits; 0 = all
         self.out, self.out_n = array("H"), array("H")
-        self.plan = array("H")                  # tried plans: each forklift's list, closed by END
+        self.plan = array("H")                  # kept plans: each forklift's list, closed by END
+        self.raw: list[tuple] = []              # rounds noted while the clock runs, not packed yet
         self.lns: dict | None = None            # seed, settings, the first plan
         self.unwritten = 0                      # rounds after MAX_ROUNDS: counted, not described
         self.ort: list[tuple[int, float]] = []  # OR-Tools: (cost, time) of each plan it reported
@@ -48,9 +49,9 @@ class Recording:
     def start_lns(self, **info) -> None:
         self.lns = info
 
-    def round(self, now, cool, kind, regret, only, out, cand, cost, kept) -> None:
-        """One round. cand is None when some pallet had nowhere to go."""
-        if len(self.cost) >= MAX_ROUNDS and not kept:
+    def _pack_round(self, now, cool, kind, regret, only, out, cost, plan) -> None:
+        """One round. plan: only if it was kept. cost: -1 when some pallet had nowhere to go."""
+        if len(self.cost) >= MAX_ROUNDS and plan is None:
             self.unwritten += 1
             return
         self.cost.append(cost)
@@ -58,15 +59,20 @@ class Recording:
         self.cool.append(cool)
         self.kind.append(kind)
         self.regret.append(regret)
-        self.kept.append(kept)
+        self.kept.append(plan is not None)
         self.only.append(sum([1 << v for v in only]) if only else 0)
         self.out.extend(out)
         self.out_n.append(len(out))
-        if cand is not None:
-            plan = self.plan
-            for r in cand:
-                plan.extend(r)
-                plan.append(END)
+        for r in plan or ():
+            self.plan.extend(r)
+            self.plan.append(END)
+
+    def tidy(self) -> None:
+        """Pack the noted rounds into flat arrays, once the clock no longer runs."""
+        if self.raw:
+            for row in self.raw:
+                self._pack_round(*row)
+            self.raw.clear()
 
     def ort_plan(self, routing, now: float) -> None:
         """Called from inside OR-Tools: an error here would spoil its solve, so there is none."""
@@ -84,28 +90,12 @@ class Recording:
 
     # ---------------------------------------------------------- read
     def rounds(self) -> int:
+        self.tidy()
         return len(self.cost) + self.unwritten
-
-    def plan_of(self, i: int) -> list[list[int]] | None:
-        """The plan round i tried, kept or not."""
-        if self.cost[i - 1] < 0:
-            return None
-        nv = len(self.lns["first_plan"])
-        skip, out, seq = nv * sum(c >= 0 for c in self.cost[:i - 1]), [], []
-        for x in self.plan:
-            if skip:
-                skip -= x == END
-            elif x == END:
-                out.append(seq)
-                seq = []
-                if len(out) == nv:
-                    return out
-            else:
-                seq.append(x)
-        return None
 
     def tree(self) -> list[dict]:
         """Every written round as a node, in order. Node 0 is the first plan."""
+        self.tidy()
         if self.lns is None:
             return []
         info, t0 = self.lns, self.t0
@@ -113,7 +103,6 @@ class Recording:
         nodes = [{"id": 0, "parent": None, "cost": info["first_cost"], "outcome": "first", "at": round((info["at"] - t0) * 1000, 3),
                   "plan": [r[:] for r in info["first_plan"]]}]
         cur = best = nodes[0]
-        held = nodes[0]["plan"]
         o = p = 0
         for i, cost in enumerate(self.cost):
             took = list(self.out[o:o + self.out_n[i]])
@@ -122,16 +111,12 @@ class Recording:
                     "kind": KINDS[self.kind[i]], "regret": bool(self.regret[i]), "took": took}
             if cost < 0:
                 node["outcome"] = "impossible"
-                nodes.append(node)
-                continue
-            plan = []
-            for _ in range(nv):
-                q = self.plan.index(END, p)
-                plan.append(list(self.plan[p:q]))
-                p = q + 1
-            was, now = places(held), places(plan)
-            node["moved"] = [[j, *was[j], *now[j]] for j in took if was[j] != now[j]]
-            if self.kept[i]:
+            elif self.kept[i]:
+                plan = []
+                for _ in range(nv):
+                    q = self.plan.index(END, p)
+                    plan.append(list(self.plan[p:q]))
+                    p = q + 1
                 node["plan"] = plan
                 node["outcome"] = "new best" if cost < best["cost"] else "better" if cost < cur["cost"] else "kept"
             else:
@@ -140,7 +125,7 @@ class Recording:
                     node["limit"] = round(cur["cost"] * (1 + heat * self.cool[i]), 1)
             nodes.append(node)
             if self.kept[i]:
-                cur, held = node, plan
+                cur = node
                 if node["outcome"] == "new best":
                     best = node
         return nodes
@@ -178,11 +163,6 @@ class Recording:
                 "fleet": {"routes": self.fleet, **terms(self.input, self.fleet)} if self.fleet else None}
 
 
-def places(plan: list[list[int]]) -> dict[int, tuple[int, int]]:
-    """pallet -> (forklift, place in its list)"""
-    return {j: (v, k) for v, seq in enumerate(plan) for k, j in enumerate(seq)}
-
-
 def fair(items: list, most: int) -> list:
     """An even sample in order: every k-th, so no stretch of the search is favoured."""
     if len(items) <= most:
@@ -195,10 +175,10 @@ def retrace(rec: Recording, i: int) -> dict | None:
     """Round i again, pallet by pallet: every place each pallet could have gone, and the one it got.
 
     Worked out when a page asks. It follows the rule of _solve_lns's insert_all, including that a pallet
-    waiting its turn only looks again at a list that changed. The result is compared with the recorded plan;
-    if it is not the same, nothing is returned rather than something untrue.
+    waiting its turn only looks again at a list that changed. The result must cost what the record says, and be
+    the recorded plan if that was kept; if not, nothing is returned rather than something untrue.
     """
-    if rec.lns is None or not 1 <= i <= len(rec.cost):
+    if rec.lns is None or not 1 <= i <= min(rec.rounds(), len(rec.cost)):
         return None
     nodes, p = rec.tree(), rec.input
     first, weights = p["first"], [w["weight"] for w in p["pallets"]]
@@ -263,7 +243,8 @@ def retrace(rec: Recording, i: int) -> dict | None:
             for x in left:
                 if v in seen[x]:
                     seen[x][v] = places(x, v)
-    return {"round": i, "steps": steps} if routes == rec.plan_of(i) else None
+    same = terms(p, routes)["sum"] == node["cost"] and node.get("plan", routes) == routes
+    return {"round": i, "steps": steps} if same else None
 
 
 def problem(vehicles, work, first, link, weights, allowed, limits, penalty: int, handle_ticks: int, skipped) -> dict:

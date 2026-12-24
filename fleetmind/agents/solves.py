@@ -23,13 +23,18 @@ class SolveLog:
         """File one solve with what set it off, in the words the timeline uses."""
         if rec.input is None:                  # there was nothing to solve
             return
+        rec.tidy()
         number = {w["id"]: j for j, w in enumerate(rec.input["pallets"])}
         rec.fleet = [[number[t] for t in result.routes.get(v["id"], [])] for v in rec.input["forklifts"]]
         for v in rec.input["forklifts"]:
             v["name"] = s.robots[v["id"]].name
+        place: dict[str, int] = {}             # "Pallet 3 of 9 for Truck 2", as the forklift list says it
+        of: dict[str, int] = {}
+        for t in s.tasks.values():
+            of[t.job] = place[t.id] = of.get(t.job, 0) + 1
         for w in rec.input["pallets"]:
             t = s.tasks[w["id"]]
-            w.update(shelf=t.shelf, truck=t.truck)
+            w.update(shelf=t.shelf, truck=t.truck, number=place[t.id], of=of[t.job])
         busy = [{"id": t, "robot": s.robots[rid].name, "truck": s.tasks[t].truck, "ticks": off}
                 for t, (rid, off) in committed.items()]
         rec.meta = {"id": next(_ids), "run": s.current_run, "time": s.now(), "cause": self._cause(s),

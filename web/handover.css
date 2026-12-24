@@ -206,7 +206,7 @@ form label { display: block; margin-bottom: 6px; }
   .changes li { padding: .5pt 0; }
   /* on paper the blank lines are signed by hand, so the note about typed names stays with the accepted copies */
   .signoff h2, body:not(.copy) .signoff > .fine { display: none; }
-  .copy .signoff > div > p, .copy .changes, .copy .changes li { display: inline; padding: 0; }
+  .copy .signoff > div > p, .copy .changes, .copy .changes li { display: inline; padding: 0; } .copy .changes li::before { content: " "; }
   .signpaper, .signpaper.paper { display: grid; gap: 20pt; }
   .signpaper div { display: flex; align-items: flex-end; gap: 5pt; min-height: 19pt; }
   .signpaper b { flex: 1; font-size: 10.5pt; border-bottom: .5pt solid #000; } .signpaper b:empty { height: 12pt; }

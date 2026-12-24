@@ -1,20 +1,21 @@
 // Alert visuals driven by snap.fleet.alerts (forklift beacons and halos are drawn by the forklifts):
-// a light column over a blocked aisle or cell, and the obstacle crates the World reports.
+// a coloured column over a blocked aisle or cell, and the obstacle crates the World reports.
 import * as THREE from "three";
-import { OVERLAY, glowTexture, dispose } from "./util.js";
+import { OVERLAY, dispose } from "./util.js";
 
 const COL_VERT = "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }";
 const COL_FRAG = `uniform vec3 color; uniform float time, opacity; varying vec2 vUv;
-  void main(){ float h = vUv.y; float a = pow(1.0 - h, 1.6) * (0.55 + 0.45 * sin(time * 4.0 - h * 9.0));
-    float rim = 0.6 + 0.4 * abs(sin(vUv.x * 3.14159 * 6.0 + time * 1.5));
-    gl_FragColor = vec4(color * 2.2, a * rim * opacity); }`;
+  // painted, not lit: bands of flat colour rising through a translucent tube, so it reads on paper and on ink alike
+  void main(){ float h = vUv.y, band = smoothstep(0.42, 0.5, fract(h * 4.0 - time * 0.45)) * (1.0 - smoothstep(0.92, 1.0, fract(h * 4.0 - time * 0.45)));
+    float a = (0.1 + 0.6 * band) * (1.0 - smoothstep(0.7, 1.0, h));
+    gl_FragColor = vec4(color, a * opacity); }`;
 
 export class AlertFX {
   constructor(view) {
     this.v = view; this.g = new THREE.Group(); view.root.add(this.g);
     this.columns = new Map(); this.obst = new Map();
     this.colGeo = new THREE.CylinderGeometry(0.42, 0.48, 2.6, 32, 1, true); this.colGeo.translate(0, 1.3, 0);
-    this.discGeo = new THREE.PlaneGeometry(1, 1); this.discGeo.rotateX(-Math.PI / 2);
+    this.discGeo = new THREE.RingGeometry(0.64, 0.69, 48); this.discGeo.rotateX(-Math.PI / 2);
   }
 
   clear() {
@@ -51,10 +52,10 @@ export class AlertFX {
       let C = this.columns.get(k);
       if (!C) {
         const mat = new THREE.ShaderMaterial({ uniforms: { color: { value: new THREE.Color(th.orange) }, time: { value: 0 }, opacity: { value: 0 } },
-          vertexShader: COL_VERT, fragmentShader: COL_FRAG, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+          vertexShader: COL_VERT, fragmentShader: COL_FRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide });
         const col = new THREE.Mesh(this.colGeo, mat); col.layers.set(OVERLAY); col.renderOrder = 6;
-        const disc = new THREE.Mesh(this.discGeo, new THREE.MeshBasicMaterial({ map: glowTexture(), color: th.orange, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
-        disc.scale.setScalar(2.4); disc.position.y = 0.02; disc.layers.set(OVERLAY);
+        const disc = new THREE.Mesh(this.discGeo, new THREE.MeshBasicMaterial({ color: th.orange, transparent: true, depthWrite: false }));
+        disc.position.y = 0.02; disc.layers.set(OVERLAY);
         const g = new THREE.Group(); g.add(col, disc); g.position.set(cell[0] + 0.5, 0, cell[1] + 0.5);
         const label = this.v.labels.make("fm3d-alert", "", { center: [0.5, 1] }); label.position.set(0, 2.75, 0); g.add(label);
         this.g.add(g); C = { g, col, disc, label, t0: performance.now() }; this.columns.set(k, C);
@@ -110,7 +111,7 @@ export class AlertFX {
     for (const C of this.columns.values()) {
       const u = C.col.material.uniforms; u.time.value = now / 1000;
       u.opacity.value = Math.min(1, (now - C.t0) / 500);
-      C.disc.material.opacity = 0.35 + 0.25 * Math.sin(now / 240);
+      C.disc.material.opacity = 0.7 + 0.3 * Math.sin(now / 240);
       busy = true;
     }
     for (const O of this.obst.values()) {

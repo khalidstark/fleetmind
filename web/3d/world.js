@@ -2,10 +2,10 @@
 // dock doors with levellers, and the trucks at the doors (instanced pallets in each trailer).
 import * as THREE from "three";
 import { shelfBlocks, dimSides } from "../render.js";
-import { isShelf, isDock, hash, dispose, merge, blobTexture, glowTexture, OVERLAY, damp } from "./util.js";
+import { isShelf, isDock, hash, dispose, merge, blobTexture, OVERLAY, damp } from "./util.js";
 
 const WALL_H = 0.95;
-const FONT = '"Inter","Segoe UI",system-ui,sans-serif';
+const FONT = '"Helvetica Neue",Helvetica,Arial,"Liberation Sans",sans-serif';
 const CARTONS = ["#c9a26b", "#b98f5a", "#d4ae7a", "#c4a373", "#bd9461"];
 
 export class World {
@@ -43,7 +43,7 @@ export class World {
     for (let i = 0; i < w * h * 0.25; i++) {
       const px = hash(i, 9.1) * cv.width, py = hash(4.7, i) * cv.height, r = T * (1.5 + hash(i, 2.2) * 4);
       const gr = c.createRadialGradient(px, py, 0, px, py, r), dark = hash(i, 5.5) > 0.5;
-      gr.addColorStop(0, dark ? "rgba(30,34,40,.045)" : "rgba(255,255,255,.05)"); gr.addColorStop(1, "rgba(0,0,0,0)");
+      gr.addColorStop(0, dark ? "rgba(30,34,40,.045)" : th.name === "dark" ? "rgba(255,255,255,.015)" : "rgba(255,255,255,.05)"); gr.addColorStop(1, "rgba(0,0,0,0)");
       c.fillStyle = gr; c.fillRect(px - r, py - r, r * 2, r * 2);
     }
     for (let i = 0; i < w * h * 9; i++) {
@@ -77,9 +77,9 @@ export class World {
       }
       if (ch === "c") {                                   // charger bay: turquoise box and a bolt
         both((g, glow) => {
-          g.fillStyle = glow ? "rgba(34,211,211,.25)" : th.chargerFloor; g.fillRect(px + T * 0.06, py + T * 0.06, T * 0.88, T * 0.88);
-          g.strokeStyle = glow ? "rgba(34,211,211,.9)" : th.charger; g.lineWidth = T * 0.05; g.strokeRect(px + T * 0.08, py + T * 0.08, T * 0.84, T * 0.84);
-          g.fillStyle = glow ? "rgba(34,211,211,.9)" : th.charger; g.beginPath();
+          g.fillStyle = glow ? "rgba(38,179,179,.06)" : th.chargerFloor; g.fillRect(px + T * 0.06, py + T * 0.06, T * 0.88, T * 0.88);
+          g.strokeStyle = glow ? "rgba(38,179,179,.4)" : th.charger; g.lineWidth = T * 0.05; g.strokeRect(px + T * 0.08, py + T * 0.08, T * 0.84, T * 0.84);
+          g.fillStyle = glow ? "rgba(38,179,179,.4)" : th.charger; g.beginPath();
           const u = T / 11, cx = px + T / 2, cy = py + T / 2;
           g.moveTo(cx + u, cy - 3 * u); g.lineTo(cx - 2 * u, cy + 0.5 * u); g.lineTo(cx - 0.2 * u, cy + 0.5 * u);
           g.lineTo(cx - u, cy + 3 * u); g.lineTo(cx + 2 * u, cy - 0.5 * u); g.lineTo(cx + 0.2 * u, cy - 0.5 * u); g.closePath(); g.fill();
@@ -87,7 +87,7 @@ export class World {
       }
       // white lane line where the floor meets a rack face
       both((g, glow) => {
-        g.fillStyle = glow ? "rgba(150,230,230,.5)" : th.laneLine;
+        g.fillStyle = glow ? "rgba(255,255,255,.12)" : th.laneLine;
         const t = Math.max(2, T * 0.06), m = T * 0.05;
         if (this.shelfAt(x - 1, y)) g.fillRect(px + m, py, t, T);
         if (this.shelfAt(x + 1, y)) g.fillRect(px + T - m - t, py, t, T);
@@ -100,11 +100,11 @@ export class World {
       const [x0, y0, x1, y1] = st;
       c.fillStyle = th.staging; c.fillRect((x0 + 0.3) * T, (y0 + 0.3) * T, (x1 - x0 + 0.4) * T, (y1 - y0 + 0.4) * T);
       both((g, glow) => {
-        g.strokeStyle = glow ? "rgba(110,170,255,.6)" : th.stagingLine; g.lineWidth = T * 0.06; g.setLineDash([T * 0.5, T * 0.3]);
+        g.strokeStyle = glow ? "rgba(110,170,255,.25)" : th.stagingLine; g.lineWidth = T * 0.06; g.setLineDash([T * 0.5, T * 0.3]);
         g.strokeRect((x0 + 0.3) * T, (y0 + 0.3) * T, (x1 - x0 + 0.4) * T, (y1 - y0 + 0.4) * T); g.setLineDash([]);
       });
-      c.font = `800 ${T * 0.9}px ${FONT}`; c.textAlign = "center"; c.textBaseline = "middle"; c.fillStyle = th.mark;
-      c.save(); c.letterSpacing = `${T * 0.2}px`; c.fillText("STAGING", (x0 + x1 + 1) / 2 * T, (y0 + (y1 - y0) * 0.36) * T); c.restore();
+      c.font = `500 ${T * 1.1}px ${FONT}`; c.textAlign = "center"; c.textBaseline = "middle"; c.fillStyle = th.mark;
+      c.fillText("Staging", (x0 + x1 + 1) / 2 * T, (y0 + (y1 - y0) * 0.36) * T);
     }
     c.textAlign = "center"; c.textBaseline = "middle";
     for (const d of this.v.docks) {                         // a marked lane inside each door
@@ -120,10 +120,10 @@ export class World {
         g.strokeStyle = glow ? "rgba(240,138,44,.45)" : th.hazard; g.lineWidth = T * 0.07;
         g.strokeRect((ax + 0.1) * T, (ay + 0.1) * T, (aw - 0.2) * T, (ah - 0.2) * T);
       });
-      c.font = `800 ${T * Math.min(aw, ah) * 0.55}px ${FONT}`; c.fillStyle = th.mark;
+      c.font = `500 ${T * Math.min(aw, ah) * 0.55}px ${FONT}`; c.fillStyle = th.mark;
       c.fillText(d.dock, (ax + aw / 2) * T, (ay + ah / 2 + 0.04) * T);
     }
-    c.font = `700 ${T * 0.5}px ${FONT}`; c.fillStyle = th.markStrong;
+    c.font = `500 ${T * 0.55}px ${FONT}`; c.fillStyle = th.markStrong;
     for (const a of this.L.aisles || []) {
       const ends = a.cells.length > 5 ? [a.cells[0], a.cells[a.cells.length - 1]] : [a.cells[0]];
       for (const [x, y] of ends) c.fillText(a.name.replace("Aisle ", ""), (x + 0.5) * T, (y + 0.55) * T);
@@ -151,7 +151,7 @@ export class World {
     dispose(this.gStatic); this.slots.clear(); this.taken.clear();
     const v = this.v, th = v.theme, { w, h } = this.L, box = new THREE.BoxGeometry(1, 1, 1), H = v.rackH, pitch = v.pitch;
     // yard: large ground fading into the background (fog does the fade)
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(w + 400, h + 400), this.mat({ color: th.yard, roughness: 0.95 }));
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(w + 400, h + 400), this.mat({ color: v.tierCfg.pbr ? th.yard : th.yardFlat, roughness: 0.95 }));
     ground.rotation.x = -Math.PI / 2; ground.position.set(w / 2, -0.03, h / 2); ground.receiveShadow = true;
     const { tex, etex } = this.floorTextures();
     const fm = this.mat({ map: tex, roughness: th.floorRough, metalness: 0, ...(etex ? { emissiveMap: etex, emissive: new THREE.Color("#ffffff"), emissiveIntensity: th.markEmissive } : {}) });
@@ -159,6 +159,16 @@ export class World {
     floor.rotation.x = -Math.PI / 2; floor.position.set(w / 2, 0, h / 2); floor.receiveShadow = true;
     this.floor = floor;
     this.gStatic.add(ground, floor);
+    // the yard: a painted bay either side of each trailer, so the trucks stand on something
+    const bays = [], out = { b: [0, 1], t: [0, -1], l: [-1, 0], r: [1, 0] }, len = v.trailerL + 1.6;
+    for (const d of v.docks) {
+      const xs = d.cells.map((p) => p[0]), ys = d.cells.map((p) => p[1]), [ox, oz] = out[d.side];
+      const x0 = Math.min(...xs), x1 = Math.max(...xs) + 1, z0 = Math.min(...ys), z1 = Math.max(...ys) + 1;
+      for (const s of [0, 1]) bays.push(oz
+        ? { x: s ? x1 + 0.12 : x0 - 0.12, y: -0.02, z: (oz > 0 ? z1 : z0) + oz * (0.15 + len / 2), sx: 0.05, sy: 0.01, sz: len }
+        : { x: (ox > 0 ? x1 : x0) + ox * (0.15 + len / 2), y: -0.02, z: s ? z1 + 0.12 : z0 - 0.12, sx: len, sy: 0.01, sz: 0.05 });
+    }
+    this.instanced(box, new THREE.MeshBasicMaterial({ color: th.bay, toneMapped: false }), bays, { shadow: false, receive: false });
 
     const racks = this.L.racks || null;
     let hottest = 1;
@@ -228,7 +238,7 @@ export class World {
     this.instanced(box, this.mat({ color: th.rack, ...steel }), feet, { shadow: false });
     this.instanced(box, this.mat({ color: th.rackTie, ...steel }), ties, { shadow: false });
     this.instanced(box, this.mat({ color: th.beam, roughness: 0.38, metalness: 0.3 }), beams);
-    this.instanced(box, this.mat({ color: th.ink === "#1c2430" ? "#2a313b" : "#55606d", roughness: 0.5 }), guards, { shadow: false });
+    this.instanced(box, this.mat({ color: th.name === "light" ? "#2c2e31" : "#5a5c60", roughness: 0.5 }), guards, { shadow: false });
     const pbr = v.tierCfg.pbr;
     this.palletGeo = pbr ? palletGeometry() : box;
     this.instanced(this.palletGeo, this.mat({ color: "#c49a62", roughness: 0.9 }), pallets);
@@ -239,7 +249,7 @@ export class World {
     };
     if (bars.length) this.instanced(box, new THREE.MeshBasicMaterial({ color: "#ffffff", toneMapped: false }), bars, { shadow: false });
     this.instanced(box, this.mat({ color: "#e9ecef", roughness: 0.4, metalness: 0.2 }), chargers);
-    this.chargerMat = this.mat({ color: th.charger, emissive: new THREE.Color(th.charger), emissiveIntensity: 2.2 });
+    this.chargerMat = this.mat({ color: th.charger, emissive: new THREE.Color(th.charger), emissiveIntensity: 0.9 });
     this.instanced(box, this.chargerMat, chargerLights, { shadow: false });
     this.buildRackLabels();
     this.buildRoof();
@@ -249,9 +259,17 @@ export class World {
     const v = this.v;
     for (const o of this.rackLabels || []) v.labels.forget(o);
     this.rackLabels = [];
-    for (const b of shelfBlocks(v.grid)) {
-      const o = v.labels.make("fm3d-rack", b.ch, { fade: [1.25, 1.9], center: [0.5, 1] });
-      o.position.set((b.x0 + b.x1 + 1) / 2, v.rackH + 0.12, (b.y0 + b.y1 + 1) / 2);
+    // two racks standing back to back share one label, so a dense site does not get two chips on one spot
+    const blocks = shelfBlocks(v.grid), used = new Set();
+    const mate = (b) => blocks.find((q) => q !== b && !used.has(q) && ((q.x0 === b.x1 + 1 && q.y0 === b.y0 && q.y1 === b.y1) || (q.y0 === b.y1 + 1 && q.x0 === b.x0 && q.x1 === b.x1)));
+    const mid = (b) => new THREE.Vector3((b.x0 + b.x1 + 1) / 2, v.rackH + 0.12, (b.y0 + b.y1 + 1) / 2);
+    for (const b of blocks) {
+      if (used.has(b)) continue;
+      used.add(b);
+      const q = mate(b); if (q) used.add(q);
+      const o = v.labels.make("fm3d-rack", q ? `<span>${b.ch}</span><span>${q.ch}</span>` : b.ch, { fade: [1.25, 1.9], center: [0.5, 1] });
+      o.position.copy(mid(b));
+      if (q) { o.position.lerp(mid(q), 0.5); o.userData.pair = mid(q); }
       this.gStatic.add(o); this.rackLabels.push(o);
     }
   }
@@ -260,8 +278,8 @@ export class World {
   buildRoof() {
     dispose(this.gRoof);
     const { w, h } = this.L, v = this.v, y = v.rackH + 1.15;
-    const mat = new THREE.MeshStandardMaterial({ color: "#7d8793", roughness: 0.5, metalness: 0.5, transparent: true, opacity: 0, depthWrite: false });
-    const lampMat = new THREE.MeshBasicMaterial({ color: "#fff6e8", transparent: true, opacity: 0, toneMapped: false });
+    const mat = new THREE.MeshStandardMaterial({ color: "#85878a", roughness: 0.5, metalness: 0.5, transparent: true, opacity: 0, depthWrite: false });
+    const lampMat = new THREE.MeshBasicMaterial({ color: "#f4f4f2", transparent: true, opacity: 0, toneMapped: false });
     const parts = [], lamps = [];
     const along = w >= h, n = along ? Math.floor(w / 4) : Math.floor(h / 4);
     for (let i = 1; i < n; i++) {
@@ -329,7 +347,7 @@ export class World {
     const m = this.L.size_m;
     if (!m) return;
     const { w, h } = this.L, sides = dimSides(this.v.docks), off = 1.2, th = this.v.theme;
-    const mat = new THREE.MeshBasicMaterial({ color: th.name === "dark" ? "#6d7a88" : "#5b6573" }), box = new THREE.BoxGeometry(1, 1, 1);
+    const mat = new THREE.MeshBasicMaterial({ color: th.dim, toneMapped: false }), box = new THREE.BoxGeometry(1, 1, 1);
     const bar = (x, z, sx, sz) => { const b = new THREE.Mesh(box, mat); b.scale.set(sx, 0.01, sz); b.position.set(x, 0.005, z); b.layers.set(OVERLAY); this.gDims.add(b); };
     const tag = (val) => `${m.assumed ? "about " : ""}${val} m`;
     const zL = sides.length === "t" ? -off : h + off, t = Math.max(0.04, w * 0.002);
@@ -381,7 +399,7 @@ export class World {
       const glowStrip = part(lightMat.clone(), width - 0.2, 0.035, 0.03, 0, 1.5, 0.1); glowStrip.castShadow = false;
       const leveller = new THREE.Group(); leveller.position.set(0, 0.42, -0.05); g.add(leveller);
       part(steel, Math.min(width - 0.3, 1.2), 0.03, 0.42, 0, 0, 0.21, box, leveller);
-      const doorGlow = new THREE.Mesh(new THREE.PlaneGeometry(width + 1.2, 2.2), new THREE.MeshBasicMaterial({ map: glowTexture(), color: th.orange, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
+      const doorGlow = new THREE.Mesh(frameGeometry(width - 0.42, 1.5, 0.07), new THREE.MeshBasicMaterial({ color: th.orange, transparent: true, opacity: 0, depthWrite: false }));
       doorGlow.rotation.x = -Math.PI / 2; doorGlow.position.set(0, 0.02, -1.0); doorGlow.layers.set(OVERLAY); g.add(doorGlow);
 
       const bw = v.trailerW ? Math.min(v.trailerW, width - 0.16) : width - 0.16, bedY = 0.44, z0 = 0.14;
@@ -410,7 +428,7 @@ export class World {
       part(glass, cw * 0.86, 0.38, 0.04, 0, 1.08, cz + 0.465, box, truck);
       for (const sx of [-1, 1]) part(glass, 0.04, 0.3, 0.42, sx * (cw / 2 + 0.005), 1.08, cz + 0.12, box, truck);
       part(dark, cw * 0.98, 0.16, 0.12, 0, 0.36, cz + 0.46, box, truck);
-      for (const sx of [-1, 1]) part(this.mat({ color: "#fff6e0", emissive: new THREE.Color("#fff3d0"), emissiveIntensity: 1.4 }), 0.16, 0.07, 0.02, sx * (cw / 2 - 0.16), 0.5, cz + 0.47, box, truck);
+      for (const sx of [-1, 1]) part(this.mat({ color: "#f4f5f6", emissive: new THREE.Color("#f4f5f6"), emissiveIntensity: 0.5 }), 0.16, 0.07, 0.02, sx * (cw / 2 - 0.16), 0.5, cz + 0.47, box, truck);
       for (const z of [cz - 0.22, cz + 0.24]) for (const sx of [-1, 1]) { part(rubber, 1, 1, 1, sx * (cw / 2 - 0.08), 0.2, z, tyre, truck); part(steel, 1, 1, 1, sx * (cw / 2 - 0.08), 0.2, z, rim, truck); }
       // contact shadow under the whole rig
       const shadow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: blobTexture(), color: 0x000000, transparent: true, opacity: th.name === "dark" ? 0.55 : 0.32, depthWrite: false }));
@@ -445,15 +463,15 @@ export class World {
       const alert = alerts.find((a) => a.entity && a.entity.kind === "truck" && a.entity.id === T.d.id && a.state !== "resolved");
       T.risk = alert && risk !== "done" ? (alert.severity === "critical" ? "late" : "at_risk") : risk;
       T.active = active;
-      const sub = done ? "Loaded" : t.margin_min != null ? (t.margin_min >= 0 ? `${Math.round(t.margin_min)} min spare` : `${Math.round(-t.margin_min)} min late`)
+      const sub = done ? "Loaded" : t.margin_min != null ? (t.margin_min >= 0 ? `${mins(t.margin_min)} spare` : `${mins(t.margin_min)} late`)
         : t.late ? "Late" : t.at_risk ? "At risk" : t.departs ? `Departs ${t.departs}` : "";
       const pct = active ? Math.round(100 * Math.min(1, (t.loaded || 0) / t.needed)) : 0;
       const key = [T.risk, t.loaded, t.needed, sub].join("|");
       if (key !== T.key) {
         T.key = key;
         T.label.element.className = `fm3d fm3d-truck ${T.risk}`;
-        T.label.element.innerHTML = `<div class="row"><span>${esc(T.d.id)}</span>${active ? `<span class="n">${t.loaded}/${t.needed}</span>` : ""}</div>`
-          + `<div class="bar"><i style="width:${pct}%"></i></div><div class="sub">${esc(sub)}</div>`;
+        T.label.element.innerHTML = !active ? esc(T.d.id) : `<div class="hd"><span>${esc(T.d.id)}</span><span class="ct">${t.loaded}/${t.needed}</span></div>`
+          + `<div class="mt"><i style="width:${pct}%"></i></div><div class="nt">${esc(sub)}</div>`;
       }
       const n = Math.min(T.slots.length, t.loaded || 0);
       if (n !== T.shown) {
@@ -481,9 +499,9 @@ export class World {
       const c = T.risk === "late" ? th.red : th.orange;
       T.glowStrip.material.emissive.set(alert ? c : T.active ? th.turquoise : "#000000");
       T.glowStrip.material.color.set(alert ? c : T.active ? th.turquoise : "#59616b");
-      T.glowStrip.material.emissiveIntensity = alert ? 2 + 5 * pulse : T.active ? 1.6 : 0;
+      T.glowStrip.material.emissiveIntensity = alert ? 0.8 + 1.2 * pulse : T.active ? 0.8 : 0;
       T.doorGlow.visible = alert;
-      if (alert) { T.doorGlow.material.color.set(c); T.doorGlow.material.opacity = 0.25 + 0.45 * pulse; busy = true; }
+      if (alert) { T.doorGlow.material.color.set(c); T.doorGlow.material.opacity = 0.45 + 0.55 * pulse; busy = true; }
     }
     return busy;
   }
@@ -492,6 +510,14 @@ export class World {
 }
 
 function esc(s) { return String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+// A flat rectangle outline: the mark inside the door of a truck that is running late.
+function frameGeometry(w, h, t) {
+  const box = (a, b) => [[-a, -b], [a, -b], [a, b], [-a, b]].map(([x, y]) => new THREE.Vector2(x, y));
+  const s = new THREE.Shape(box(w / 2, h / 2)); s.holes.push(new THREE.Path(box(w / 2 - t, h / 2 - t)));
+  return new THREE.ShapeGeometry(s);
+}
+// Same wording as the truck rail: "8 min", "1 h 11 min".
+function mins(m) { const a = Math.round(Math.abs(m)), h = Math.floor(a / 60); return !a ? "under a minute" : h ? `${h} h${a % 60 ? ` ${a % 60} min` : ""}` : `${a} min`; }
 function bx(sx, sy, sz, x, y, z) { const g = new THREE.BoxGeometry(sx, sy, sz); g.translate(x, y, z); return g; }
 
 // Real pick rate -> colour of the bar on top of a rack: grey (never picked), then blue to orange to red.

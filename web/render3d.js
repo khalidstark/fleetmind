@@ -55,6 +55,7 @@ export class MapView3D {
     this.scene.add(this.hemi, this.sun, this.sun.target);
     this.root = new THREE.Group(); this.scene.add(this.root);           // everything in grid coordinates
     this.labels = new Labels(canvas);
+    this.labels.onResize = () => { this.dirty = true; };
     this.pipeline = new Pipeline(r, this.scene, this.camera);
     this.world = new World(this);
     this.gRobots = new THREE.Group(); this.gDyn = new THREE.Group(); this.root.add(this.gRobots, this.gDyn);
@@ -144,7 +145,7 @@ export class MapView3D {
     this.scene.fog = new THREE.Fog(th.fog, this.fogNear || 60, this.fogFar || 200);
     r.toneMappingExposure = th.exposure;
     this.hemi.color.set(th.hemiSky); this.hemi.groundColor.set(th.hemiGround);
-    this.hemi.intensity = T.pbr ? th.hemi : th.hemi + 1.1;
+    this.hemi.intensity = T.pbr ? th.hemi : th.hemi + th.hemiFlat;
     this.sun.color.set(th.sunColor); this.sun.intensity = T.pbr ? th.sun : th.sun * 0.9;
     if (T.pbr) {
       if (!this.envTex) { const pm = new THREE.PMREMGenerator(r); this.envTex = pm.fromScene(new RoomEnvironment(), 0.04).texture; pm.dispose(); }
@@ -187,7 +188,8 @@ export class MapView3D {
     this.trailerW = sc ? 2.55 / Math.max(...sc.cell_m) + 0.1 : null;
     this.root.position.set(-init.w / 2, 0, -init.h / 2);
     this.rebuildScene();
-    this.moved = false; this.resize(true);
+    this.rig.lastInput = performance.now(); this.rig.stopOrbit();
+    this.moved = false; this.inset = null; this.insetAt = 0; this.resize(true);
     this.startProbe();
   }
 
@@ -214,6 +216,7 @@ export class MapView3D {
     if (!this.kitWaiting) for (const r of snap.world.robots) if (!this.robots.has(r.id)) this.addRobot(r);
     for (const id of [...this.robots.keys()]) if (!snap.world.robots.some((r) => r.id === id)) { this.robots.get(id).dispose(); this.robots.delete(id); }
     this.alertIndex(snap);
+    if (!this.insetAt) this.insetAt = now + 250;        // the forklift chips are on the page by then
     if (!this.active) return;
     this.refresh();
   }
@@ -346,6 +349,13 @@ export class MapView3D {
   }
 
   // ------------------------------------------------------------ camera
+  // Space the controls over the map take at the top and bottom, so the overview keeps the doors and trucks clear of them.
+  measureInset() {
+    const p = this.canvas.parentElement, o = p.getBoundingClientRect(), f = p.querySelector(".fleet"), r = f && f.getBoundingClientRect();
+    const bottom = r && r.height ? Math.min(o.bottom - r.top + 12, o.height * 0.4) : 40;
+    return { top: Math.min(56, o.height * 0.12), bottom: Math.max(40, bottom) };
+  }
+
   // Pull the camera back along a fixed direction until the whole site, trucks included, is in view.
   overview() {
     const { w, h } = this.layout, L = this.trailerL;
@@ -364,7 +374,8 @@ export class MapView3D {
     }
     const box = new THREE.Box3().setFromPoints(pts), target = box.getCenter(new THREE.Vector3()); target.y = 0;
     const cam = this.camera.clone(), v = new THREE.Vector3();
-    const lim = { x: 0.95, top: 0.84, bottom: -0.86 };
+    const I = this.inset || (this.inset = this.measureInset()), HH = this.H || 700;
+    const lim = { x: 0.95, top: 1 - (2 * I.top) / HH, bottom: -1 + (2 * I.bottom) / HH };
     const fit = (dir) => {
       let d = 6;
       for (let pass = 0; pass < 3; pass++) {
@@ -386,7 +397,9 @@ export class MapView3D {
     };
     // a steeper view in a tall panel, so a wide building is not a thin strip across the middle
     const asp = this.camera.aspect || 1.4, steep = Math.min(1, Math.max(0, (1.45 - asp) / 0.5));
-    const dir = new THREE.Vector3(0.12, 0.78 + 0.34 * steep, 0.62).normalize();
+    // and a lower one when the controls leave only a wide, short band (tablet), so it fills the width
+    const low = Math.min(1, Math.max(0, ((this.W || 1) / Math.max(80, HH - I.top - I.bottom) - 2.1) / 1.6));
+    const dir = new THREE.Vector3(0.12, 0.78 + 0.34 * steep - 0.32 * low, 0.62).normalize();
     const d = fit(dir), s = new THREE.Spherical().setFromVector3(dir), t1 = target.clone();
     const top = fit(new THREE.Vector3(0, 1, 0.0001).normalize());
     return { target: t1, topTarget: target.clone(), d, phi: s.phi, theta: s.theta, top };
@@ -482,6 +495,7 @@ export class MapView3D {
     if (p.width < 10 || p.height < 10) return;
     const pw = Math.floor(p.width), ph = Math.floor(p.height);
     const sizeChanged = pw !== this.W || ph !== this.H;
+    if (sizeChanged) this.inset = null;
     this.W = pw; this.H = ph;
     const pr = this.wantPr || this.pixelRatio(false);
     if (sizeChanged || force || pr !== this.pr) {
@@ -529,7 +543,7 @@ export class MapView3D {
       new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.09, depthWrite: false, toneMapped: false }), n);
     this.pSlot.count = 0; this.pSlot.frustumCulled = false; this.pSlot.layers.set(OVERLAY); this.pSlot.renderOrder = 5;
     this.pSlot.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3);
-    const frame = new THREE.RingGeometry(0.69, 0.735, 4, 1); frame.rotateZ(Math.PI / 4); frame.rotateX(-Math.PI / 2);
+    const frame = new THREE.RingGeometry(0.7, 0.725, 4, 1); frame.rotateZ(Math.PI / 4); frame.rotateX(-Math.PI / 2);
     this.pSlotEdge = new THREE.InstancedMesh(frame, new THREE.MeshBasicMaterial({ toneMapped: false, side: THREE.DoubleSide }), n);
     this.pSlotEdge.count = 0; this.pSlotEdge.frustumCulled = false; this.pSlotEdge.layers.set(OVERLAY);
     this.pSlotEdge.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3);
@@ -582,6 +596,13 @@ export class MapView3D {
     const dt = Math.min(0.1, Math.max(0, (now - this.lastFrame) / 1000)); this.lastFrame = now;
     if (!this.active || !this.layout || !this.W) return;
     this.stats.frames++;
+    if (this.labels.readControls(now)) this.dirty = true;
+    // frame the overview once more when the forklift chips first appear, then leave the camera alone
+    if (this.insetAt > 0 && now > this.insetAt) {
+      this.insetAt = -1;
+      const I = this.measureInset();
+      if (!this.inset || Math.abs(I.bottom - this.inset.bottom) > 8) { this.inset = I; this.resize(true); }
+    }
     // camera
     const fid = this.rig.followId, fpos = fid ? this.robotWorldPos(fid) : null;
     const rigMoving = this.rig.update(dt, now, fpos, this.connected && !this.probe);
@@ -649,8 +670,8 @@ export class MapView3D {
     const sel = this._selected && this.robots.get(this._selected);
     const t0 = performance.now();
     this.renderer.info.reset();
-    this.pipeline.render({ moving: camMoving, aoK, outline: sel && T.outline ? { color: sel.colour, strength: 1 } : null });
-    this.labels.render(this.scene, this.camera, dist);
+    this.pipeline.render({ moving: camMoving, aoK, outline: sel && T.outline ? { color: this.theme.ink, strength: 1 } : null });
+    if (this.labels.render(this.scene, this.camera, dist)) this.dirty = true;
     if (probing && this.probe) {
       const gl = this.renderer.getContext(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, this._px || (this._px = new Uint8Array(4)));
       this.probe.frames.push(performance.now() - t0);

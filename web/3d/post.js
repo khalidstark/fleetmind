@@ -10,7 +10,7 @@ import { Pass, FullScreenQuad } from "../vendor/jsm/postprocessing/Pass.js";
 import { OVERLAY, SELECT } from "./util.js";
 
 // Outline of the selected forklift: draw it flat white into a half-size mask, then ring the mask's edge
-// with a crisp line and a soft glow. It shows through racks, so a selected forklift is never lost.
+// with a crisp line. It shows through racks, so a selected forklift is never lost.
 class OutlineFX extends Pass {
   constructor(scene, camera) {
     super();
@@ -23,14 +23,12 @@ class OutlineFX extends Pass {
       vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }",
       fragmentShader: `uniform sampler2D tMask; uniform vec2 texel; uniform vec3 color; uniform float strength; varying vec2 vUv;
         void main(){
-          float c = texture2D(tMask, vUv).r, m = 0.0, g = 0.0;
+          float c = texture2D(tMask, vUv).r, m = 0.0;
           for (int i = 0; i < 12; i++) {
             float a = float(i) * 0.5235988; vec2 d = vec2(cos(a), sin(a)) * texel;
-            m = max(m, texture2D(tMask, vUv + d * 1.6).r);
-            g += texture2D(tMask, vUv + d * 4.5).r;
+            m = max(m, texture2D(tMask, vUv + d * 1.05).r);
           }
-          float a = max(m * (1.0 - c), g / 12.0 * (1.0 - c) * 0.45) * strength;
-          gl_FragColor = vec4(color * 1.6, a);
+          gl_FragColor = vec4(color, m * (1.0 - c) * strength);
         }`,
       transparent: true, depthTest: false, depthWrite: false,
     }));
@@ -48,27 +46,6 @@ class OutlineFX extends Pass {
     renderer.autoClear = ac;
   }
   dispose() { this.mask.dispose(); this.white.dispose(); this.quad.material.dispose(); this.quad.dispose(); }
-}
-
-// Fullscreen colour grade at the end of the HDR chain: a gentle vignette.
-class GradeFX extends Pass {
-  constructor() {
-    super();
-    this.quad = new FullScreenQuad(new THREE.ShaderMaterial({
-      uniforms: { tDiffuse: { value: null }, vignette: { value: 0.22 } },
-      vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }",
-      fragmentShader: `uniform sampler2D tDiffuse; uniform float vignette; varying vec2 vUv;
-        void main(){ vec4 c = texture2D(tDiffuse, vUv); vec2 d = vUv - 0.5; float v = 1.0 - vignette * smoothstep(0.25, 0.95, dot(d, d) * 2.2);
-          gl_FragColor = vec4(c.rgb * v, c.a); }`,
-      depthTest: false, depthWrite: false,
-    }));
-  }
-  render(renderer, writeBuffer, readBuffer) {
-    this.quad.material.uniforms.tDiffuse.value = readBuffer.texture;
-    renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer);
-    this.quad.render(renderer);
-  }
-  dispose() { this.quad.material.dispose(); this.quad.dispose(); }
 }
 
 export class Pipeline {
@@ -130,15 +107,12 @@ export class Pipeline {
     this.outline = new OutlineFX(this.scene, this.camera);
     c.addPass(this.outline);
     c.addPass(new OutputPass());
-    this.grade = new GradeFX(); c.addPass(this.grade);
     if (tier.smaa && M) { this.smaa = new M.SMAAPass(w * pr, h * pr); c.addPass(this.smaa); }
-    if (!tier.grade) this.grade.enabled = false;
     c.setSize(w, h);
   }
 
   setTheme(theme) {
     if (this.bloom) Object.assign(this.bloom, { strength: theme.bloom.strength, radius: theme.bloom.radius, threshold: theme.bloom.threshold });
-    if (this.grade) this.grade.quad.material.uniforms.vignette.value = theme.name === "dark" ? 0.32 : 0.16;
   }
 
   setSize(w, h, pr) {

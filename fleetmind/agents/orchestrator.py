@@ -25,6 +25,7 @@ from .planner import PlannerAgent
 from .reporter import ReporterAgent
 from .state import FleetState, Job, Task, plural
 
+MAX_ORDER = 2000        # pallets in one order: a slip of the finger must not create a million tasks
 QUIET_INCIDENTS = {"traffic", "reroute", "order_rejected", "charged"}
 
 
@@ -587,6 +588,11 @@ class Orchestrator:
                                          ["which truck"] if truck is None else ["which shelf"]))
             return
         n = int(i["pallets"])
+        if n > MAX_ORDER:
+            self.pending = None
+            out["headline"].append(f"{n:,} pallets is more than I can plan as one order (the limit is {MAX_ORDER:,}). "
+                                   "Please split it, or check the number.")
+            return
         where = ("shelf " + names[0]) if len(names) == 1 else "shelves " + self.reporter.join(names)
         self._resolve_departure(i)
         if i.get("departs") and not i.get("_confirmed"):
@@ -1099,7 +1105,9 @@ class Orchestrator:
 
     def _do_why(self, i: dict, out: Run, run: int) -> None:
         s, rep = self.s, self.reporter
-        truck = s.find_truck(i.get("truck")) if i.get("truck") else None
+        truck = self._truck(i, out)
+        if truck is None and i.get("truck"):
+            return                                # that truck does not exist: _truck said so
         robot = s.find_robot(i.get("robot")) if i.get("robot") else None
         if truck is not None:
             out["post"].append(("raw", rep.explain_truck(truck, self.team_limit(truck))))

@@ -200,3 +200,14 @@ def test_undo_never_reaches_past_a_change_it_cannot_take_back():
         assert st.trucks["Truck 1"].needed == 0
         assert "Undone" not in await s.say("undo")
     run(go())
+
+
+def test_an_absurd_order_is_refused_and_an_unknown_truck_is_named():
+    async def go():
+        s = make()
+        assert "2,000" in await s.say("Move 999999 pallets from shelf A to Truck 1")
+        await s.say("yes")
+        assert not s.fleet.s.tasks
+        await s.say("Move 4 pallets from shelf A to Truck 1")
+        assert "no Truck 77" in await s.say("why is Truck 77 late")
+    run(go())

@@ -2,7 +2,8 @@
 # Run: Blender -b -P tools/models/forklift.py -- web/models/forklift.glb [preview.png]
 # Metres, forward = +X, up = +Z (glTF export turns it Y-up). Nodes the viewer animates:
 #   Lift (carriage + forks, moves up), Load (pallet + cartons, child of Lift), Beacon.
-# The material named "Body" is recoloured per forklift.
+# Materials the viewer recolours: "Body" (paint, per theme), "Accent" (the forklift's identity
+# colour: side bands, rear band, roof rails), "Status" (light bars: working / blocked / broken).
 import bpy, bmesh, math, sys
 
 argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
@@ -30,7 +31,9 @@ def srgb(h):
     return tuple(((x + 0.055) / 1.055) ** 2.4 if x > 0.04045 else x / 12.92 for x in c)
 
 M = {
-    "body": mat("Body", srgb("#f2b705"), 0.38),
+    "body": mat("Body", srgb("#e7e5e0"), 0.34),
+    "weight": mat("Weight", srgb("#30353d"), 0.42, 0.15),
+    "accent": mat("Accent", srgb("#1fa3a3"), 0.32),
     "dark": mat("Dark", srgb("#23272e"), 0.55),
     "frame": mat("Frame", srgb("#2c3139"), 0.45, 0.35),
     "steel": mat("Steel", srgb("#6b727c"), 0.4, 0.7),
@@ -41,7 +44,7 @@ M = {
     "lamp": mat("Lamp", srgb("#fff6dc"), 0.2, 0, emit=srgb("#fff3d0"), emit_strength=6),
     "tail": mat("Tail", srgb("#b3161b"), 0.25, 0, emit=srgb("#ff2a2a"), emit_strength=3),
     "amber": mat("Amber", srgb("#ff8a1f"), 0.25, 0, emit=srgb("#ff7a10"), emit_strength=5),
-    "blue": mat("SafetyBlue", srgb("#2b7cff"), 0.25, 0, emit=srgb("#2b7cff"), emit_strength=5),
+    "blue": mat("Status", srgb("#18c6c6"), 0.25, 0, emit=srgb("#18c6c6"), emit_strength=5),
     "tread": mat("Tread", srgb("#9aa0a8"), 0.35, 0.8),
     "stripe": mat("Stripe", srgb("#16181c"), 0.5),
     "wood": mat("Wood", srgb("#c49a62"), 0.88),
@@ -122,11 +125,12 @@ root = empty("Forklift")
 # ---------------- chassis and body
 box("Frame", -1.08, 0.5, -0.47, 0.47, 0.11, 0.42, M["frame"], 0.03, parent=root)
 box("BodyMain", -0.92, 0.42, -0.53, 0.53, 0.38, 0.96, M["body"], 0.045, 4, parent=root)
-box("Counterweight", -1.38, -0.78, -0.545, 0.545, 0.14, 1.04, M["body"], 0.14, 6, parent=root)
+box("Counterweight", -1.38, -0.78, -0.545, 0.545, 0.14, 1.04, M["weight"], 0.14, 6, parent=root)
+box("AccentRear", -1.393, -1.37, -0.34, 0.34, 0.6, 0.7, M["accent"], 0.006, 1, parent=root)
 box("RearBumper", -1.43, -1.3, -0.46, 0.46, 0.16, 0.34, M["dark"], 0.05, 4, parent=root)
 box("DeckTop", -0.86, 0.32, -0.47, 0.47, 0.955, 0.985, M["dark"], 0.02, 2, parent=root)
 for s in (-1, 1):
-    box(f"Stripe{s}", -1.25, 0.38, s * 0.533 - 0.006, s * 0.533 + 0.006, 0.6, 0.66, M["stripe"], 0.004, 1, parent=root)
+    box(f"Stripe{s}", -0.76, 0.4, s * 0.531 - 0.008, s * 0.531 + 0.008, 0.62, 0.74, M["accent"], 0.004, 1, parent=root)
     box(f"Step{s}", 0.02, 0.4, s * 0.47 - 0.07, s * 0.47 + 0.07, 0.3, 0.33, M["tread"], 0.01, 1, parent=root)
     box(f"Fender{s}", 0.02, 0.5, s * 0.555 - 0.02, s * 0.555 + 0.02, 0.48, 0.56, M["dark"], 0.015, 2, parent=root)
     # tail lights in the counterweight corners
@@ -153,7 +157,7 @@ for s in (-1, 1):
 box("RoofF", 0.22, 0.34, -0.51, 0.51, 1.99, 2.07, M["frame"], 0.02, parent=root)
 box("RoofR", -0.92, -0.8, -0.51, 0.51, 1.99, 2.07, M["frame"], 0.02, parent=root)
 for s in (-1, 1):
-    box(f"RoofSide{s}", -0.92, 0.34, s * 0.47 - 0.04, s * 0.47 + 0.04, 1.99, 2.07, M["frame"], 0.02, parent=root)
+    box(f"RoofSide{s}", -0.92, 0.34, s * 0.47 - 0.04, s * 0.47 + 0.04, 1.99, 2.07, M["accent"], 0.02, parent=root)
 for k in range(7):
     y = -0.36 + k * 0.12
     box(f"Slat{k}", -0.8, 0.22, y - 0.018, y + 0.018, 2.0, 2.05, M["frame"], 0.008, 1, parent=root)

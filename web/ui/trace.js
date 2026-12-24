@@ -12,11 +12,12 @@ let needsRebuild = true, unread = 0, unreadAlert = false;
 const runEls = new Map();    // run -> { el, body, entries }
 let rows = 0;
 
+const ORDERS_SENT = /\borders? sent\b/;       // "3 orders sent over the bus"
 const STEP_OF = (e, incident) => {
   if (e.agent === "command") return "understand";
   if (e.agent === "monitor" || e.agent === "advisor") return "watch";
   if (e.agent === "planner") return e.title.startsWith("Plan solved") ? (incident ? "replan" : "plan") : (e.title.includes("rerouted") ? "replan" : "act");
-  if (e.agent === "orchestrator") return e.title.includes("order(s) sent") ? "act" : e.title.startsWith("Monitor") ? "replan" : null;
+  if (e.agent === "orchestrator") return ORDERS_SENT.test(e.title) ? "act" : e.title.startsWith("Monitor") ? "replan" : null;
   return null;
 };
 const incidentRuns = new Set(), seenRuns = new Set();
@@ -58,7 +59,7 @@ const visible = () => app.st.tab === "activity" && !document.hidden;
 // ------------------------------------------------------------------ drawing
 const STEP_LABEL = (e) => e.agent === "command" ? "Command" : e.agent === "planner" ? (e.title.startsWith("Plan solved") ? "Plan" : "Route")
   : e.agent === "monitor" ? "Watch" : e.agent === "advisor" ? "Advise" : e.agent === "reporter" ? "Reply"
-  : e.agent === "orchestrator" ? (e.title.includes("order(s) sent") ? "Orders" : null) : null;
+  : e.agent === "orchestrator" ? (ORDERS_SENT.test(e.title) ? "Orders" : null) : null;
 
 function kv(intents) {
   const list = Array.isArray(intents) ? intents : [intents];

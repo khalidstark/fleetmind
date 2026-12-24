@@ -205,7 +205,9 @@ function put() {
   box.classList.toggle("sheet", small);
   if (small) {      // no room beside the spot: it stands under the floor instead, across the whole width
     const top = main ? main[1].y + main[1].h + 7 : H * 0.35, h = Math.max(H - top, H * 0.42) - 6;
-    box.style.cssText = `left:6px;right:6px;bottom:6px;width:auto;max-height:${Math.round(h)}px`; whole(true); return;
+    box.style.cssText = `left:6px;right:6px;bottom:6px;width:auto;max-height:${Math.round(h)}px`; whole(true);
+    if (box.offsetHeight > h - 60) box.style.minHeight = `${Math.round(h)}px`;      // no sliver of the window behind it
+    return;
   }
   // Where it can stand: a corner of any floor in view that is big enough, else the page below the panel heads.
   const areas = fl.filter(([, r]) => r.w > 324 && r.h > 230).map(([v, r]) => ({ ...r, v })).sort((a, b) => b.w * b.h - a.w * a.h);

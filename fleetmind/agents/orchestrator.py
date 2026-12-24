@@ -485,7 +485,7 @@ class Orchestrator:
         """Buttons under a reply: Undo, Prioritise, Why?"""
         s = self.s
         out = list(run.get("actions") or [])
-        if self._undo and self._undo[-1][0] == run["run"]:
+        if self._undo and self._undo[-1][0] == run["run"] and self._undo[-1][2]:
             out.append({"label": "Undo", "kind": "undo", "text": "undo"})
         trucks = [x[1] for x in run.get("post", []) if x[0] in ("eta", "team") and x[1]]
         first = next((t for t in s.active_trucks() if not t.hold), None)
@@ -821,14 +821,15 @@ class Orchestrator:
             out["headline"].append(f"{truck.id} has nothing left to cancel.")
             return
         if not i.get("_confirmed"):
-            self._ask("confirm", i, f"Cancel the remaining {len(open_)} pallets for {truck.id}? (yes / no)", out, run)
+            self._ask("confirm", i, f"Cancel the remaining {plural(len(open_), 'pallet')} for {truck.id}? (yes / no)", out, run)
             return
         for t in open_:
             t.status = "cancelled"
         for r in s.robots.values():
             r.queue = [q for q in r.queue if s.tasks[q].status != "cancelled"]
         truck.needed = truck.loaded + len([t for t in s.open_tasks(truck.id)])
-        out["headline"].append(f"Done: cancelled {len(open_)} pallets for {truck.id}.")
+        self._no_undo(run, f"A cancelled order can't be brought back. Give the order for {truck.id} again.")
+        out["headline"].append(f"Done: cancelled {plural(len(open_), 'pallet')} for {truck.id}.")
         s.log("orchestrator", "Order cancelled", f"{len(open_)} pallets for {truck.id}", "action", run)
         out["post"].append(("eta", None))
         out.update(replan=True, commit=False)
@@ -918,6 +919,7 @@ class Orchestrator:
             out["headline"].append("I don't know that aisle.")
             return
         self._reopen(cells, i["aisle"])
+        self._no_undo(run, f"{i['aisle']} is open. Say \"{i['aisle']} is blocked\" to close it again.")
         out["headline"].append(f"Understood: {i['aisle']} is open again. Routes may use it from now on.")
         s.log("orchestrator", "Aisle reopened", i["aisle"], "action", run)
         out["post"].append(("eta", None))
@@ -968,11 +970,16 @@ class Orchestrator:
 
     # ------------------------------------------------------------ assistant intents
     def _push_undo(self, run: int, what: str, fn) -> None:
-        if self._undo and self._undo[-1][0] == run:
+        if self._undo and self._undo[-1][0] == run and self._undo[-1][2]:
             self._undo[-1][2].append(fn)
         else:
             self._undo.append((run, what, [fn]))
             del self._undo[:-20]
+
+    def _no_undo(self, run: int, why: str) -> None:
+        """This change cannot be taken back with "undo": say so, instead of undoing something older."""
+        self._undo.append((run, why, []))
+        del self._undo[:-20]
 
     def _truck_restorer(self):
         saved = {t.id: (t.rank, t.pinned, t.late, t.hold, t.departs, t.departs_tick, t.risk_warned)
@@ -997,7 +1004,11 @@ class Orchestrator:
         if not self._undo:
             out["headline"].append("There is nothing to undo.")
             return
-        r0, what, fns = self._undo.pop()
+        r0, what, fns = self._undo[-1]
+        if not fns:
+            out["headline"].append(what)
+            return
+        self._undo.pop()
         for fn in reversed(fns):
             fn()
         self.pending = None
@@ -1108,6 +1119,7 @@ class Orchestrator:
         s.frozen = True
         for r in s.robots.values():
             self.bus.publish(self.topics.instant(r.id), {"actions": [{"type": "pause"}]})
+        self._no_undo(run, "The fleet stop stays until you say \"resume all\".")
         out["headline"].append("All forklifts are stopping now. Say \"resume all\" to continue.")
         s.log("orchestrator", "Fleet stop", "pause sent to every forklift", "warn", run)
 
@@ -1118,6 +1130,7 @@ class Orchestrator:
             self.bus.publish(self.topics.instant(r.id), {"actions": [{"type": "resume"}]})
             r.paused = False
             r.reroute = True
+        self._no_undo(run, "The fleet is running again. Say \"stop all\" to stop it.")
         out["headline"].append("Fleet resumed.")
         s.log("orchestrator", "Fleet resumed", "", "action", run)
         out["post"].append(("eta", None))

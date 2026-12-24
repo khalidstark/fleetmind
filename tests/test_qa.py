@@ -182,3 +182,21 @@ def test_bad_actions_are_refused_not_a_server_error(client, msg):
 def test_digest_since_a_tick_from_before_a_restart(client):
     d = client.post("/api/action", json={"type": "digest", "since_tick": 10 ** 9}).json()
     assert d["minutes"] == 0 and "-" not in d["text"]
+
+
+def test_undo_never_reaches_past_a_change_it_cannot_take_back():
+    async def go():
+        s = make()
+        st = s.fleet.s
+        await s.say("Aisle 1 is blocked")
+        assert st.known_obstacles
+        await s.say("stop all")
+        said = await s.say("undo")
+        assert "resume all" in said and st.frozen
+        assert st.known_obstacles                 # it used to reopen Aisle 1 here
+        await s.say("resume all")
+        await s.say("Move 4 pallets from shelf A to Truck 1")
+        assert "Undone" in await s.say("undo")    # a later change is still undone
+        assert st.trucks["Truck 1"].needed == 0
+        assert "Undone" not in await s.say("undo")
+    run(go())

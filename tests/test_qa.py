@@ -28,3 +28,30 @@ def test_auto_resolved_never_exceeds_incidents_when_an_alert_comes_back():
             assert k["auto_resolved"] <= k["incidents"]
         assert (k["incidents"], k["auto_resolved"]) == (4, 4)
     run(go())
+
+
+@pytest.mark.parametrize("how", ["cancel", "undo"])
+def test_a_truck_never_shows_more_loaded_than_ordered_after_a_cancel(how):
+    async def go():
+        s = make()
+        st = s.fleet.s
+        await s.say("Move 4 pallets from shelf A to Truck 1")
+        for _ in range(200):
+            await s.step()
+            carrying = [r.id for r in st.robots.values() if r.load]
+            if carrying:
+                break
+        s.event("breakdown", robot=carrying[0])   # its pallet goes back to the pool, but stays on its fork
+        await s.step(3)
+        if how == "cancel":
+            await s.say("cancel Truck 1")
+            await s.say("yes")
+        else:
+            await s.say("undo")
+        s.event("repair", robot=carrying[0])
+        for _ in range(200):
+            await s.step()
+            assert st.trucks["Truck 1"].loaded <= st.trucks["Truck 1"].needed
+        assert not st.open_tasks()
+        assert st.trucks["Truck 1"].remaining == 0
+    run(go())

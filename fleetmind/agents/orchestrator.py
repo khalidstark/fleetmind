@@ -184,6 +184,10 @@ class Orchestrator:
         s = self.s
         r = s.robots[p["robot"]]
         task = s.tasks.get(p.get("task") or "")
+        if task and task.status == "cancelled" and p["type"] in ("picked", "dropped"):
+            # its order was cancelled while the forklift was handling the pallet: it is delivered all
+            # the same, so it counts for the truck again (else the truck shows 3 of 0)
+            s.trucks[task.truck].needed += 1
         if p["type"] == "picked" and task:
             task.status = "picked"
         elif p["type"] == "dropped" and task and task.status != "done":

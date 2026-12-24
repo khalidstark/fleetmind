@@ -7,7 +7,7 @@ import { OrbitControls } from "./vendor/OrbitControls.js";
 import { RoomEnvironment } from "./vendor/jsm/environments/RoomEnvironment.js";
 import { ROBOT_COLOURS, dimSides } from "./render.js";
 import { THEMES, pageTheme } from "./3d/themes.js";
-import { TIERS, gpuName, initialTier, remember, rememberAuto, forget, lower } from "./3d/quality.js";
+import { TIERS, gpuName, initialTier, remember, rememberAuto, autoTier, forget, lower } from "./3d/quality.js";
 import { Pipeline } from "./3d/post.js";
 import { Labels } from "./3d/labels.js";
 import { World } from "./3d/world.js";
@@ -113,8 +113,8 @@ export class MapView3D {
   // tier: "high" | "medium" | "low" (kept as the user's choice) or "auto" (forget it and measure again)
   setQuality(tier, { store = true } = {}) {
     if (tier === "auto") {
-      forget(); this.tierInfo = { tier: "high", forced: false, source: "gpu" }; this.probeDone = false;
-      this.setQuality("high", { store: false }); this.startProbe(); return;
+      forget(); this.tierInfo = { tier: "high", forced: false, source: "gpu" };
+      this.startProbe(); return;
     }
     if (!TIERS[tier]) return;
     if (store) remember(tier);
@@ -555,8 +555,13 @@ export class MapView3D {
   }
 
   // ------------------------------------------------------------ frame probe (2 s), steps down a tier
+  // runs for every warehouse that has no answer yet, unless the user or the URL chose the tier
   startProbe() {
-    if (this.tierInfo.forced || this.tierInfo.source === "stored" || this.probeDone) return;
+    this.probe = null;
+    if (this.tierInfo.forced || this.tierInfo.source !== "gpu") return;
+    const known = autoTier(this.gpu, this.layout?.id);
+    this.setQuality(known || "high", { store: false });
+    if (known) return;
     this.probe = { t0: performance.now() + 1500, frames: [], tier: this.tierName };
   }
   runProbe(now, dt) {
@@ -573,7 +578,7 @@ export class MapView3D {
       this.probe = { t0: performance.now() + 1200, frames: [] };
       return true;
     }
-    this.probe = null; this.probeDone = true; rememberAuto(this.tierName, this.gpu);
+    this.probe = null; rememberAuto(this.tierName, this.gpu, this.layout?.id);
     return false;
   }
 

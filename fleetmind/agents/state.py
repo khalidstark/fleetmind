@@ -15,6 +15,53 @@ from ..planning.nav import Nav
 
 Cell = tuple[int, int]
 
+TIMELINE_KEEP = 800      # rows of the decision timeline kept for the page; /api/log has them all
+CHAT_KEEP = 300          # chat items kept for the page
+
+
+class Ring(list):
+    """A list that keeps only its newest `cap` items (trimmed in chunks, so appends stay cheap).
+    Items carry increasing ids, so a reader asks for what came after the last id it saw."""
+
+    def __init__(self, cap: int):
+        super().__init__()
+        self.cap = cap
+
+    def append(self, item) -> None:
+        super().append(item)
+        if len(self) > self.cap + max(1, self.cap // 4):
+            del self[: len(self) - self.cap]
+
+    def since(self, last_id: int) -> list:
+        if not self or self[-1]["id"] <= last_id:
+            return []
+        k = max(0, last_id - self[0]["id"] + 1)
+        return self[k:]
+
+    @property
+    def last_id(self) -> int:
+        return self[-1]["id"] if self else 0
+
+
+RISK_MARGINS = {"tight": 5.0, "at_risk": 1.0, "late": 0.0}     # minutes of spare time
+
+
+def truck_risk(margin_min: float | None, done: bool = False, margins: dict | None = None) -> str:
+    """The one definition of a truck's deadline risk, used by the page, the monitor and the alerts.
+    margin_min: minutes between the forecast finish and the departure (+ spare, - late)."""
+    if done:
+        return "done"
+    if margin_min is None:
+        return "ok"
+    m = {**RISK_MARGINS, **(margins or {})}
+    if margin_min < m["late"]:
+        return "late"
+    if margin_min < m["at_risk"]:
+        return "at_risk"
+    if margin_min < m["tight"]:
+        return "tight"
+    return "ok"
+
 
 @dataclass
 class Task:
@@ -58,6 +105,9 @@ class Truck:
     eta: int | None = None
     done_tick: int | None = None
     risk_warned: bool = False
+    forecast_eta: int | None = None     # advisor: when the truck will be loaded at the current pace
+    margin_min: float | None = None     # minutes spare (+) or late (-) against the departure
+    risk: str = "ok"                    # ok | tight | at_risk | late | done (truck_risk)
 
     @property
     def remaining(self) -> int:
@@ -95,6 +145,17 @@ class RobotView:
     charge_cell: Cell | None = None
     moved: int = 0
     busy_ticks: int = 0
+    last_moved_tick: int = 0
+    last_progress_tick: int = 0        # last time it moved or advanced along its route (planned waits count)
+    stalled: bool = False
+    eta_drop_tick: int | None = None
+    job_text: str | None = None
+    # anomaly watch: steps per square (long-run and recent averages) and sensor stops
+    cell_ticks: int = 0
+    pace_long: float = 0.0
+    pace_short: float = 0.0
+    pace_n: int = 0
+    stops: list[int] = field(default_factory=list)
 
     @property
     def usable(self) -> bool:
@@ -135,12 +196,23 @@ class FleetState:
             self.trucks[t["id"]] = Truck(t["id"], t["dock"], t["departs"], dt, rank=float(dt))
         self.jobs: dict[str, Job] = {}
         self.tasks: dict[str, Task] = {}
-        self.timeline: list[dict] = []
-        self.chat: list[dict] = []
+        self.timeline: Ring = Ring(TIMELINE_KEEP)
+        self.chat: Ring = Ring(CHAT_KEEP)
+        self.history: dict[str, list[dict]] = {"timeline": [], "chat": []}   # everything, for /api/log
+        self._row_seq = self._chat_seq = 0
         self.kpi = {"delivered": 0, "replans": 0, "incidents": 0, "auto_resolved": 0, "commands": 0,
                     "plan_ms": [], "orders_sent": 0}
         self._seq = 0
         self.frozen = False  # supervisor pressed "stop all"
+        self.deliveries: list[int] = []      # tick of every pallet dropped (for digests and summaries)
+        # assistant state shown on the page
+        self.autonomy: dict[str, str] = {"deadline": "suggest", "charging": "suggest"}
+        self.chips: list[str] = []
+        self.stage: dict | None = None
+        self.health: dict = {}
+        from .alerts import AlertManager, rules_for
+        self.rules = rules_for(layout)
+        self.alerts = AlertManager(self, self.rules)
 
     # ------------------------------------------------------------ ids / log
     def next_id(self, prefix: str) -> str:
@@ -151,14 +223,57 @@ class FleetState:
         return self.clock.at(self.tick)
 
     def log(self, agent: str, title: str, detail: str = "", level: str = "info", run: int | None = None,
-            data: dict | None = None) -> None:
-        self.timeline.append({"id": len(self.timeline) + 1, "tick": self.tick, "time": self.now(),
-                              "agent": agent, "title": title, "detail": detail, "level": level,
-                              "run": run, "data": data})
+            data: dict | None = None, meta: dict | None = None) -> dict:
+        self._row_seq += 1
+        row = {"id": self._row_seq, "tick": self.tick, "time": self.now(), "agent": agent, "title": title,
+               "detail": detail, "level": level, "run": run, "data": data}
+        if meta:
+            row["meta"] = meta
+        self.timeline.append(row)
+        self.history["timeline"].append(row)
+        return row
 
-    def say(self, role: str, text: str, kind: str = "reply", meta: dict | None = None) -> None:
-        self.chat.append({"id": len(self.chat) + 1, "tick": self.tick, "time": self.now(),
-                          "role": role, "text": text, "kind": kind, "meta": meta})
+    def say(self, role: str, text: str, kind: str = "reply", meta: dict | None = None) -> dict:
+        self._chat_seq += 1
+        item = {"id": self._chat_seq, "tick": self.tick, "time": self.now(),
+                "role": role, "text": text, "kind": kind, "meta": meta}
+        self.chat.append(item)
+        self.history["chat"].append(item)
+        return item
+
+    def refresh_standing(self) -> set[Cell]:
+        """A broken or silent forklift does not move: its square is an obstacle for routes, drops
+        and picks until it is back (else the forklift behind it waits on it for ever). Returns the
+        squares that newly became blocked."""
+        now = frozenset(r.pos for r in self.robots.values() if r.broken or not r.online)
+        if now == self.nav.standing:
+            return set()
+        new = set(now - self.nav.standing)
+        self.nav.standing = now
+        self.nav.invalidate()
+        for r in self.robots.values():
+            if r.usable and any(c in now for c in r.remaining_cells()[1:]):
+                r.reroute = True
+        return new
+
+    # ------------------------------------------------------------ deadline risk
+    def truck_margin(self, t: Truck) -> float | None:
+        """Minutes between when the truck will be loaded and when it leaves (+ spare, - late)."""
+        if t.remaining == 0:
+            return None
+        eta = t.forecast_eta if t.forecast_eta is not None else t.eta
+        if eta is None:
+            if self.tick <= t.departs_tick:
+                return None                                  # nothing known yet, and still time
+            eta = self.tick                                  # it has already missed its departure
+        eta = max(eta, self.tick)
+        return round((t.departs_tick - eta) * self.phys.tick_s / 60, 1)
+
+    def update_risk(self, t: Truck) -> str:
+        t.margin_min = self.truck_margin(t)
+        margins = (getattr(self, "rules", None) or {}).get("deadline_margins")
+        t.risk = truck_risk(t.margin_min, done=t.needed > 0 and t.remaining == 0, margins=margins)
+        return t.risk
 
     # ------------------------------------------------------------ queries
     def open_tasks(self, truck: str | None = None) -> list[Task]:
@@ -243,12 +358,17 @@ class FleetState:
                 "route": [list(c) for c in r.remaining_cells()], "purpose": r.order_key,
                 "how": r.order_how, "queue": list(r.queue), "wants_charge": r.wants_charge,
                 "task": r.queue[0] if r.queue else None,
+                "stalled": r.stalled, "route_len": max(0, len(r.remaining_cells()) - 1),
+                "eta_drop": self.clock.at(r.eta_drop_tick) if r.eta_drop_tick is not None else None,
+                "job": r.job_text,
             } for r in self.robots.values()],
             "trucks": [{
                 "id": t.id, "dock": t.dock, "departs": t.departs, "needed": t.needed, "loaded": t.loaded,
                 "hold": t.hold, "late": t.late, "pinned": t.pinned,
                 "eta": self.clock.at(t.eta) if t.eta is not None and t.remaining else None,
-                "at_risk": bool(t.eta is not None and t.remaining and t.eta > t.departs_tick),
+                "at_risk": t.risk in ("at_risk", "late"),
+                "forecast_eta": self.clock.at(t.forecast_eta) if t.forecast_eta is not None and t.remaining else None,
+                "margin_min": t.margin_min, "risk": t.risk,
                 "done": self.clock.at(t.done_tick) if t.done_tick is not None else None,
                 "priority": i + 1,
             } for i, t in enumerate(self.trucks_by_priority())],
@@ -259,5 +379,12 @@ class FleetState:
                     "incidents": self.kpi["incidents"], "auto_resolved": self.kpi["auto_resolved"],
                     "commands": self.kpi["commands"], "plan_ms": round(avg, 1),
                     "utilisation": round(util * 100), "orders_sent": self.kpi["orders_sent"],
-                    "open": len(self.open_tasks())},
+                    "open": len(self.open_tasks()), "alerts_open": self.alerts.open_count()},
+            "alerts": self.alerts.visible(),
+            "alerts_unacked": self.alerts.unacked(),
+            "suggestions": self.alerts.open_suggestions(),
+            "autonomy": dict(self.autonomy),
+            "chips": list(self.chips),
+            "stage": self.stage,
+            "health": dict(self.health),
         }

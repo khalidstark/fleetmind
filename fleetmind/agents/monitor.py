@@ -20,10 +20,16 @@ class MonitorAgent:
         r = self.s.robots.get(msg.get("serialNumber"))
         if r is None:
             return []
-        if msg.get("connectionState") == "ONLINE" and not r.online:
+        state = msg.get("connectionState")
+        if state == "ONLINE" and not r.online:
             r.online = True
             r.last_seen = self.s.tick
             return [{"type": "online", "robot": r.id}]
+        if state in ("OFFLINE", "CONNECTIONBROKEN") and r.online:
+            # VDA 5050 last will: the broker says the forklift's connection dropped
+            r.online = False
+            return [{"type": "offline", "robot": r.id, "silent_for": self.s.tick - r.last_seen,
+                     "will": state == "CONNECTIONBROKEN"}]
         return []
 
     def on_state(self, msg: dict) -> tuple[list[dict], list[dict]]:
@@ -34,8 +40,26 @@ class MonitorAgent:
             return [], []
         progress, incidents = [], []
         pos = tuple(msg["position"])
+        working = msg["status"] in ("moving", "blocked") and r.order_cells
+        if working:
+            r.cell_ticks += 1
         if pos != r.pos:
             r.moved += 1
+            r.last_moved_tick = s.tick
+            if working and r.cell_ticks:
+                # anomaly watch: steps spent per square, recent against long-run
+                x = float(r.cell_ticks)
+                r.pace_n += 1
+                r.pace_long = x if r.pace_n == 1 else r.pace_long + (x - r.pace_long) / min(r.pace_n, 200)
+                r.pace_short = x if r.pace_n == 1 else r.pace_short + (x - r.pace_short) * 0.1
+            r.cell_ticks = 0
+        if pos != r.pos or msg.get("lastNodeIndex") != r.last_idx:
+            r.last_progress_tick = s.tick             # moved, or advanced through a planned wait
+        if msg["status"] == "blocked" and r.status != "blocked" and msg.get("obstacle") \
+                and s.robot_at(tuple(msg["obstacle"]), exclude=r.id) is None:
+            r.stops.append(s.tick)                    # a sensor stop (not just a forklift ahead)
+            if len(r.stops) > 50:
+                del r.stops[:-50]
         r.pos, r.heading = pos, tuple(msg.get("heading", (0, 1)))
         r.battery, r.status, r.load = msg["battery"], msg["status"], msg.get("load")
         r.last_seen = s.tick
@@ -96,13 +120,9 @@ class MonitorAgent:
             if r.blocked_cell and r.online:
                 incidents += self._classify_block(r)
         for t in s.trucks.values():
-            if t.remaining and t.eta is not None:
-                late_by = t.eta - t.departs_tick
-                if late_by * s.phys.tick_s >= 60 and not t.risk_warned and not t.hold:   # late by a clock minute
-                    t.risk_warned = True
-                    incidents.append({"type": "deadline_risk", "truck": t.id, "late_by": late_by})
-                elif late_by <= 0:
-                    t.risk_warned = False
+            # one definition of "at risk" (state.truck_risk), the same the page shows; the Advisor
+            # raises the deadline alert from it, with the forecast
+            s.update_risk(t)
         return incidents
 
     def _classify_block(self, r: RobotView) -> list[dict]:

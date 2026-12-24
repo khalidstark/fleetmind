@@ -21,6 +21,7 @@ from ..simulation import Simulation
 
 WEB = Path(__file__).resolve().parent.parent.parent / "web"
 BASE_TICK = 0.22  # seconds per simulation step at 1x
+ADVISOR_LOG = os.environ.get("FLEETMIND_ADVISOR_LOG") == "1"   # print the advisor's timing every 50 steps
 
 
 class Runtime:
@@ -32,6 +33,8 @@ class Runtime:
         self.generation = 0
         self._dirty = True
         self._next = time.monotonic()
+        self._tasks: set[asyncio.Task] = set()
+        self._advised = -1
         self.start(os.environ.get("FLEETMIND_LAYOUT", "crossdock"))
 
     def start(self, layout_id: str) -> None:
@@ -65,6 +68,18 @@ class Runtime:
                 if n:
                     self.sim.pump()
                     self._dirty = True
+                # the Advisor looks ahead once per simulation step, after the drain (never inside it)
+                tick, stage = self.sim.fleet.s.tick, self.sim.fleet.s.stage
+                if self.sim.fleet.advise():
+                    await self.sim.fleet.drain()
+                    self.sim.pump()
+                    self._dirty = True
+                if self.sim.fleet.s.stage != stage:
+                    self._dirty = True
+                if tick != self._advised:
+                    self._advised, self._dirty = tick, True
+                    if ADVISOR_LOG and tick % 50 == 0:
+                        print("advisor", tick, self.sim.fleet.advisor.stats(), flush=True)
                 if self._dirty and (now - last_send) > 0.03:
                     await self.broadcast()
                     self._dirty, last_send = False, now
@@ -83,9 +98,10 @@ class Runtime:
         if cur.get("grid_version") != sim.world.grid.version:
             out["grid"] = sim.world.grid.grid_strings()
             cur["grid_version"] = sim.world.grid.version
-        out["timeline"] = s.timeline[cur["timeline"]:]
-        out["chat"] = s.chat[cur["chat"]:]
-        cur["timeline"], cur["chat"] = len(s.timeline), len(s.chat)
+        # the page gets what it has not seen yet, by id: the timeline and chat are ring buffers
+        out["timeline"] = s.timeline.since(cur["timeline"])
+        out["chat"] = s.chat.since(cur["chat"])
+        cur["timeline"], cur["chat"] = s.timeline.last_id, s.chat.last_id
         msgs = [m for m in sim.messages if m["id"] > cur["msg"]]
         if msgs:
             cur["msg"] = msgs[-1]["id"]
@@ -103,6 +119,21 @@ class Runtime:
         for ws in dead:
             self.clients.pop(ws, None)
 
+    def spawn(self, coro) -> asyncio.Task:
+        """Run a coroutine in the background and log it if it fails (instead of losing the error)."""
+        task = asyncio.get_running_loop().create_task(coro)
+        self._tasks.add(task)
+        task.add_done_callback(self._task_done)
+        return task
+
+    def _task_done(self, task: asyncio.Task) -> None:
+        self._tasks.discard(task)
+        if task.cancelled():
+            return
+        e = task.exception()
+        if e is not None:
+            print("background task failed:", repr(e))
+
     def act(self, msg: dict) -> dict:
         """One entry point for everything the page (or curl) can ask for."""
         kind = msg.get("type")
@@ -111,8 +142,47 @@ class Runtime:
         if kind == "command":
             text = str(msg.get("text", "")).strip()[:400]
             if text:
-                asyncio.get_running_loop().create_task(sim.fleet.handle_command(text))
-            return {"ok": bool(text)}
+                run = msg.get("run")
+                self.spawn(sim.fleet.handle_command(text, req=msg.get("req"),
+                                                    about_run=int(run) if str(run or "").isdigit() else None))
+            return {"ok": bool(text)} if text else {"ok": False, "error": "empty message"}
+        fleet = sim.fleet
+        if kind == "alert":
+            aid, action = str(msg.get("id", "")), msg.get("action")
+            if action not in ("ack", "resolve"):
+                return {"ok": False, "error": "action must be ack or resolve"}
+            a = fleet.s.alerts.alerts.get(aid)
+            if a is None:
+                return {"ok": False, "error": f"there is no alert {aid}"}
+            done = (fleet.s.alerts.ack(aid, msg.get("by") or "supervisor") if action == "ack"
+                    else fleet.s.alerts.resolve(aid, msg.get("by") or "supervisor"))
+            if not done:
+                return {"ok": False, "error": f"{aid} is already {a.state}", "alert": fleet.s.alerts.view(a)}
+            return {"ok": True, "alert": fleet.s.alerts.view(a)}
+        if kind == "suggestion":
+            sid = str(msg.get("id", ""))
+            accept = msg.get("accept", True) not in (False, "false", 0, "0", "no")
+            sg = fleet.s.alerts.take(sid, accept)
+            if sg is None:
+                known = fleet.s.alerts.suggestions.get(sid)
+                return {"ok": False, "error": (f"that suggestion was already {known.state}" if known
+                                               else f"there is no suggestion {sid}")}
+            if accept:   # pre-parsed intents, straight to the graph: no language model
+                fleet.enqueue({"kind": "suggestion", "intents": [dict(i, _pre=True) for i in sg.intents],
+                               "suggestion": sg.id, "alert": sg.alert, "req": msg.get("req")})
+            return {"ok": True, "suggestion": sg.view()}
+        if kind == "autonomy":
+            try:
+                rules = fleet.set_autonomy(str(msg.get("rule") or "all"), str(msg.get("level") or ""))
+            except ValueError as e:
+                return {"ok": False, "error": str(e)}
+            return {"ok": True, "autonomy": dict(fleet.s.autonomy), "rules": rules}
+        if kind == "digest":
+            try:
+                since = int(msg.get("since_tick") or 0)
+            except (TypeError, ValueError):
+                return {"ok": False, "error": "since_tick must be a number"}
+            return fleet.advisor.digest(since)
         if kind == "event" and msg.get("kind") == "urgent_order":
             s = sim.fleet.s
             trucks = sorted(s.trucks.values(), key=lambda t: (t.needed, t.id))
@@ -126,7 +196,7 @@ class Runtime:
                     if acc >= mark:
                         break
             text = f"Urgent: move 3 pallets from shelf {shelf} to {trucks[0].id} right now"
-            asyncio.get_running_loop().create_task(sim.fleet.handle_command(text))
+            self.spawn(sim.fleet.handle_command(text, req=msg.get("req")))
             return {"ok": True, "text": text}
         if kind == "event":
             args = {k: v for k, v in msg.items() if k not in ("type", "kind")}
@@ -184,7 +254,11 @@ async def api_log():
     """Every decision, for audit: the agent timeline, the conversation and the last robot messages."""
     s = runtime.sim.fleet.s
     body = {"site": runtime.sim.layout["name"], "exported_at": s.now(), "kpi": s.snapshot()["kpi"],
-            "conversation": s.chat, "decisions": s.timeline, "last_messages": list(runtime.sim.messages)[-200:]}
+            "conversation": s.history["chat"], "decisions": s.history["timeline"],
+            "alerts": s.alerts.history(), "suggestions": [sg.view() | {"intents": sg.intents, "by": sg.by}
+                                                          for sg in s.alerts.suggestions.values()],
+            "autonomy": s.autonomy, "advisor": runtime.sim.fleet.advisor.stats(),
+            "last_messages": list(runtime.sim.messages)[-200:]}
     return JSONResponse(body, headers={"Content-Disposition": 'attachment; filename="fleetmind-decision-log.json"'})
 
 

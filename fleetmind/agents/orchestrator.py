@@ -333,10 +333,10 @@ class Orchestrator:
             what = sg.label if sg else "suggestion"
             if trig["kind"] == "suggestion":
                 s.log("command", "Supervisor accepted a suggestion", what, "info", run["run"],
-                      {"intents": trig["intents"]}, {"suggestion": trig.get("suggestion"), "alert": trig.get("alert")})
+                      {"intents": _clean(trig["intents"])}, {"suggestion": trig.get("suggestion"), "alert": trig.get("alert")})
             else:
                 s.log("advisor", "Acted without asking" if trig["level"] == "auto" else "Acted and told the supervisor",
-                      f"{what}: {trig.get('text', '')}", "action", run["run"], {"intents": trig["intents"]},
+                      f"{what}: {trig.get('text', '')}", "action", run["run"], {"intents": _clean(trig["intents"])},
                       {"suggestion": trig.get("suggestion"), "alert": trig.get("alert")})
             for intent in trig["intents"]:
                 self._apply_intent(intent, out, run["run"])
@@ -1249,6 +1249,10 @@ class Orchestrator:
             s.log("monitor", "Obstacle cleared", f"staff report: {s.place(inc['cell'])} is free again", "good", run)
             out["headline"].append(f"{s.place(inc['cell'])} is clear again; routes may use it.")
             out["replan"] = True
+
+
+def _clean(intents: list[dict]) -> list[dict]:
+    return [{k: v for k, v in i.items() if not k.startswith("_")} for i in intents]
 
 
 def _tried(plan: dict) -> str:

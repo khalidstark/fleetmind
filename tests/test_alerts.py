@@ -198,8 +198,8 @@ def test_stalled_forklift_offers_to_reassign_its_pallets():
         await s.say("Move 8 pallets from shelf A to Truck 2")
         await s.step(2)
         r = next(x for x in f.robots.values() if x.queue and len(x.remaining_cells()) > 2)
-        r.last_moved_tick = r.order_sent = f.tick - 50          # as if it stood still for 50 steps
-        s.fleet.advisor.last_tick = -1
+        r.last_progress_tick = f.tick - 50              # as if it made no progress for 50 steps
+        f.tick += 1                                      # (the next step, before its next report)
         s.fleet.advise()
         a = f.alerts.get("stalled", {"kind": "robot", "id": r.id})
         assert a and r.stalled and f.snapshot()["robots"][list(f.robots).index(r.id)]["stalled"]
@@ -347,8 +347,10 @@ def test_anomalies_slow_forklift_and_sensor_stops():
     async def go():
         s = sim()
         f = s.fleet.s
+        for q in f.robots.values():                      # the fleet moves at its usual pace...
+            q.pace_n, q.pace_long, q.pace_short = 100, 1.0, 1.0
         r = f.robots["forkliftB"]
-        r.pace_n, r.pace_long, r.pace_short = 100, 1.0, 1.4
+        r.pace_short = 1.4                               # ...but B takes 40% longer per square
         r.stops = [f.tick] * 5
         s.fleet.advisor.anomaly_rules()
         (slow,) = alerts_of(s, "slow_forklift")

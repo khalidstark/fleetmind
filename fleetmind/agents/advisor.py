@@ -278,10 +278,11 @@ class AdvisorAgent:
                 broken[("robot", r.id)] = {"entity": robot_entity(r), "severity": "critical",
                                            "title": f"{r.name} broke down",
                                            "detail": f"At {s.place(r.pos)}. Its pallets went to the others."}
-            since = max(r.last_moved_tick, r.order_sent)
-            r.stalled = bool(r.usable and r.order_cells and not s.frozen and len(r.remaining_cells()) > 1
-                             and r.status not in ("loading", "unloading", "charging")
-                             and s.tick - since >= r_["stall_ticks"])
+            if not (r.usable and r.order_cells and len(r.remaining_cells()) > 1) or s.frozen \
+                    or r.status in ("loading", "unloading", "charging", "idle"):
+                r.last_progress_tick = s.tick                # not meant to be driving: the stall clock waits
+            since = r.last_progress_tick
+            r.stalled = s.tick - since >= r_["stall_ticks"]
             if r.stalled:
                 mins = round((s.tick - since) * s.phys.tick_s / 60, 1)
                 stall[("robot", r.id)] = {"entity": robot_entity(r), "severity": "warning",
@@ -432,14 +433,17 @@ class AdvisorAgent:
         s, r_ = self.s, self.rules
         slow, stops = {}, {}
         window = self.ticks(r_["sensor_window_min"])
+        paces = sorted(r.pace_short for r in s.robots.values() if r.pace_n >= r_["slow_min_samples"])
+        fleet = paces[len(paces) // 2] if paces else 0.0       # the fleet's pace now: traffic slows everyone
         for r in s.robots.values():
             was = self.alerts.get("slow_forklift", robot_entity(r)) is not None
             factor = r_["slow_factor"] - (0.1 if was else 0.0)          # hysteresis: no flapping
-            if r.pace_n >= r_["slow_min_samples"] and r.pace_long and r.pace_short > r.pace_long * factor:
-                pct = round((r.pace_short / r.pace_long - 1) * 100)
+            usual = max(r.pace_long, fleet)
+            if r.pace_n >= r_["slow_min_samples"] and usual and r.pace_short > usual * factor:
+                pct = round((r.pace_short / usual - 1) * 100)
                 slow[("robot", r.id)] = {"entity": robot_entity(r), "severity": "info",
                                          "title": f"{r.name} is {pct}% slower than usual",
-                                         "detail": "Its recent time per square is above its own average."}
+                                         "detail": "Its recent time per square is above its own average and the fleet's."}
             n = sum(1 for t in r.stops if s.tick - t <= window)
             if n >= r_["sensor_stops"]:
                 stops[("robot", r.id)] = {"entity": robot_entity(r), "severity": "warning",

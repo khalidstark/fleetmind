@@ -51,10 +51,13 @@ class MonitorAgent:
                 x = float(r.cell_ticks)
                 r.pace_n += 1
                 r.pace_long = x if r.pace_n == 1 else r.pace_long + (x - r.pace_long) / min(r.pace_n, 200)
-                r.pace_short = x if r.pace_n == 1 else r.pace_short + (x - r.pace_short) * 0.15
+                r.pace_short = x if r.pace_n == 1 else r.pace_short + (x - r.pace_short) * 0.1
             r.cell_ticks = 0
-        if msg["status"] == "blocked" and r.status != "blocked":
-            r.stops.append(s.tick)                    # a sensor stop
+        if pos != r.pos or msg.get("lastNodeIndex") != r.last_idx:
+            r.last_progress_tick = s.tick             # moved, or advanced through a planned wait
+        if msg["status"] == "blocked" and r.status != "blocked" and msg.get("obstacle") \
+                and s.robot_at(tuple(msg["obstacle"]), exclude=r.id) is None:
+            r.stops.append(s.tick)                    # a sensor stop (not just a forklift ahead)
             if len(r.stops) > 50:
                 del r.stops[:-50]
         r.pos, r.heading = pos, tuple(msg.get("heading", (0, 1)))

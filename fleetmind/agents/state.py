@@ -146,6 +146,7 @@ class RobotView:
     moved: int = 0
     busy_ticks: int = 0
     last_moved_tick: int = 0
+    last_progress_tick: int = 0        # last time it moved or advanced along its route (planned waits count)
     stalled: bool = False
     eta_drop_tick: int | None = None
     job_text: str | None = None

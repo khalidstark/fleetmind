@@ -24,7 +24,7 @@ DEFAULT_RULES: dict = {
     "battery_warn_margin": 5.0,         # warning this far above the charge level (suggest charging early)
     "battery_critical": 8.0,            # critical at or below this
     # a busy forklift whose position has not changed for this many steps
-    "stall_ticks": 40,
+    "stall_ticks": 60,
     # heartbeat: offline is a warning, critical after this many heartbeats of silence
     "offline_critical_heartbeats": 2.0,
     # head-on meetings in the same square within a window
@@ -47,8 +47,8 @@ DEFAULT_RULES: dict = {
     "congestion_robots": 3,
     "congestion_horizon_ticks": 60,
     # anomalies: steps per square against the forklift's own long-run average
-    "slow_factor": 1.3,
-    "slow_min_samples": 40,
+    "slow_factor": 1.35,
+    "slow_min_samples": 60,
     "sensor_stops": 5,
     "sensor_window_min": 10.0,
     # assistant: idle fleet nudge, shift summary, how often the advisor forecasts
@@ -151,6 +151,7 @@ class AlertManager:
         self.suggestions: dict[str, Suggestion] = {}
         self._seq = 0
         self._sseq = 0
+        self._resolved: list[str] = []                # recently resolved ids, oldest first (for the page)
         self.new: list[Alert] = []                    # raised since the orchestrator last looked
 
     # ------------------------------------------------------------ helpers
@@ -238,6 +239,7 @@ class AlertManager:
         k = self.key(a.rule, a.entity)
         a.state, a.resolved_tick, a.resolved_by = "resolved", s.tick, by
         self.open.pop(k, None)
+        self._resolved.append(a.id)
         self.recent[k] = a.id
         if by != "auto":
             self.muted.add(k)
@@ -336,10 +338,16 @@ class AlertManager:
                 "suggestion": sg.view() if sg else None}
 
     def visible(self) -> list[dict]:
+        """Open alerts plus the ones resolved in the last resolved_visible_s (not the whole history)."""
         s = self.s
         keep = round(self.rules["resolved_visible_s"] / s.phys.tick_s)
-        out = [a for a in self.alerts.values()
-               if a.state != "resolved" or (a.resolved_tick is not None and s.tick - a.resolved_tick <= keep)]
+        recent = []
+        for aid in self._resolved:
+            a = self.alerts[aid]
+            if a.state == "resolved" and a.resolved_tick is not None and s.tick - a.resolved_tick <= keep:
+                recent.append(a)
+        self._resolved = [a.id for a in recent]
+        out = [self.alerts[aid] for aid in self.open.values()] + recent
         out.sort(key=lambda a: (a.state == "resolved", -SEVERITY[a.severity], -a.last_tick))
         return [self.view(a) for a in out]
 

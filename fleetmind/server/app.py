@@ -69,10 +69,13 @@ class Runtime:
                     self.sim.pump()
                     self._dirty = True
                 # the Advisor looks ahead once per simulation step, after the drain (never inside it)
-                tick = self.sim.fleet.s.tick
+                tick, stage = self.sim.fleet.s.tick, self.sim.fleet.s.stage
                 if self.sim.fleet.advise():
                     await self.sim.fleet.drain()
                     self.sim.pump()
+                    self._dirty = True
+                if self.sim.fleet.s.stage != stage:
+                    self._dirty = True
                 if tick != self._advised:
                     self._advised, self._dirty = tick, True
                     if ADVISOR_LOG and tick % 50 == 0:

@@ -172,3 +172,55 @@ def test_snapshot_truck_risk_matches_the_monitor():
 
 def test_rule_parser_still_reads_thanks():
     assert parse_rules("thanks", {"pending": None}) == [{"action": "thanks"}]
+
+
+def test_a_forklift_broken_in_a_truck_door_is_routed_around_not_waited_on():
+    """Regression: a forklift broke down on Truck 2's door square (10,13) with another right behind
+    it; the one behind was re-ordered into it for ever (hundreds of traffic incidents), and
+    auto_resolved overtook incidents. The broken forklift's square must count as blocked."""
+    async def go():
+        s = sim()
+        f = s.fleet.s
+        assert (10, 13) in f.grid.drop_cells(f.trucks["Truck 2"].dock)
+        await s.say("Move 12 pallets from shelf A to Truck 2")
+        broke = None
+        for _ in range(600):
+            await s.step()
+            at = {r.pos: r.id for r in s.world.robots.values()}
+            if (10, 13) in at and (10, 12) in at:
+                broke = at[(10, 13)]
+                s.event("breakdown", robot=broke)
+                break
+        assert broke, "set-up: a forklift on the door square with one behind it"
+        inc = f.kpi["incidents"]
+        await s.step(2)
+        assert (10, 13) in f.nav.standing and not f.nav.passable((10, 13))
+        for _ in range(500):
+            await s.step()
+            assert f.kpi["auto_resolved"] <= f.kpi["incidents"]
+            if f.trucks["Truck 2"].remaining == 0:
+                break
+        assert f.trucks["Truck 2"].remaining == 0, "the others drop at the free door square"
+        traffic = [r for r in f.history["timeline"] if r["title"].startswith("Traffic conflict")]
+        assert len(traffic) <= 6 and f.kpi["incidents"] - inc <= 6, (len(traffic), f.kpi["incidents"] - inc)
+        a = f.alerts.get("breakdown", {"kind": "robot", "id": broke})
+        assert a and "door" in a.detail
+        s.event("repair", robot=broke)
+        await s.step(2)
+        assert (10, 13) not in f.nav.standing and f.nav.passable((10, 13))
+    asyncio.run(go())
+
+
+def test_one_standing_traffic_conflict_counts_once():
+    async def go():
+        s = sim()
+        f = s.fleet.s
+        out = {"headline": [], "post": [], "counted": 0, "alerts": []}
+        for _ in range(5):
+            s.fleet._apply_incident({"type": "traffic", "robot": "forkliftA", "other": "forkliftB",
+                                     "cell": (5, 5), "mutual": False}, out, 1)
+        assert f.kpi["incidents"] == 1
+        assert sum(1 for r in f.timeline if r["title"].startswith("Traffic conflict")) == 1
+        s.fleet.advise()
+        assert f.kpi["auto_resolved"] == 1 <= f.kpi["incidents"]
+    asyncio.run(go())

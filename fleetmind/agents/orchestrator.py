@@ -65,7 +65,7 @@ class Orchestrator:
         self._last_rebalance = 0
         self._cmd_lock = asyncio.Lock()       # commands are understood and applied one at a time
         self._cmd_done: asyncio.Event | None = None
-        self._traffic: set[str] = set()       # forklifts in a traffic conflict that has not cleared yet
+        self._traffic: dict[str, str] = {}    # forklift -> the one it waits for, until the conflict clears
         self._undo: list[tuple[int, str, list]] = []   # (run, what, [restore functions]) newest last
         self.last_reply_run: int | None = None
         self._stage_until = 0.0
@@ -121,6 +121,7 @@ class Orchestrator:
             for cell in stood_on:
                 self._incidents.append({"type": "cleared", "cell": cell})
         self._incidents += self.monitor.on_tick()
+        self.s.refresh_standing()                # broken or silent forklifts block their square
         if self._incidents:
             self._queue.append({"kind": "incident", "incidents": self._incidents})
             self._incidents = []
@@ -257,7 +258,7 @@ class Orchestrator:
         s = self.s
         before = len(self._queue)
         for rid in [rid for rid in self._traffic if s.robots[rid].blocked_cell is None]:
-            self._traffic.discard(rid)            # the jam cleared by itself
+            del self._traffic[rid]                # the jam cleared by itself
             s.kpi["auto_resolved"] += 1
         self.advisor.run()
         if s.stage and self._stage_until and time.monotonic() > self._stage_until:
@@ -1154,13 +1155,18 @@ class Orchestrator:
         elif kind in ("traffic", "reroute"):
             if kind == "traffic":
                 other = s.robots[inc["other"]]
-                s.log("monitor", "Traffic conflict" + (" (head-on)" if inc.get("mutual") else ""),
-                      f"{r.name} has been waiting for {other.name} at {s.place(inc['cell'])}", "warn", run)
-                s.kpi["incidents"] += 1
-                out["counted"] += 1
-                self._traffic.add(r.id)              # counted as resolved once it moves again
-                if inc.get("mutual"):
-                    self.advisor.note_head_on(inc["cell"], [r.id, other.id])
+                if self._traffic.get(r.id) != other.id:
+                    # one standing conflict is one incident, however often it is re-planned
+                    s.log("monitor", "Traffic conflict" + (" (head-on)" if inc.get("mutual") else ""),
+                          f"{r.name} has been waiting for {other.name} at {s.place(inc['cell'])}", "warn", run)
+                    if r.id not in self._traffic:
+                        s.kpi["incidents"] += 1
+                        out["counted"] += 1
+                    self._traffic[r.id] = other.id    # counted as resolved once it moves again
+                    if inc.get("mutual"):
+                        self.advisor.note_head_on(inc["cell"], [r.id, other.id])
+                if not other.usable:
+                    s.refresh_standing()
             r.reroute = True
             out["act"] = True
         elif kind == "order_rejected":

@@ -241,6 +241,21 @@ class FleetState:
         self.history["chat"].append(item)
         return item
 
+    def refresh_standing(self) -> set[Cell]:
+        """A broken or silent forklift does not move: its square is an obstacle for routes, drops
+        and picks until it is back (else the forklift behind it waits on it for ever). Returns the
+        squares that newly became blocked."""
+        now = frozenset(r.pos for r in self.robots.values() if r.broken or not r.online)
+        if now == self.nav.standing:
+            return set()
+        new = set(now - self.nav.standing)
+        self.nav.standing = now
+        self.nav.invalidate()
+        for r in self.robots.values():
+            if r.usable and any(c in now for c in r.remaining_cells()[1:]):
+                r.reroute = True
+        return new
+
     # ------------------------------------------------------------ deadline risk
     def truck_margin(self, t: Truck) -> float | None:
         """Minutes between when the truck will be loaded and when it leaves (+ spare, - late)."""

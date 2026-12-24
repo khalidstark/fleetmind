@@ -275,9 +275,16 @@ class AdvisorAgent:
                                             "detail": f"No report for {round(silent * s.phys.tick_s)} s, last seen at "
                                                       f"{s.place(r.pos)}. Its pallets went to the others."}
             if r.broken:
+                doors = [t for t in s.trucks.values() if r.pos in s.grid.drop_cells(t.dock)]
+                blocks = ""
+                if doors:
+                    t = doors[0]
+                    free = [c for c in s.grid.drop_cells(t.dock) if s.nav.passable(c)]
+                    blocks = (f" It blocks one of {t.id}'s door squares; drops use the other." if free else
+                              f" It blocks {t.id}'s door: no pallet can be dropped there until it is moved.")
                 broken[("robot", r.id)] = {"entity": robot_entity(r), "severity": "critical",
                                            "title": f"{r.name} broke down",
-                                           "detail": f"At {s.place(r.pos)}. Its pallets went to the others."}
+                                           "detail": f"At {s.place(r.pos)}. Its pallets went to the others.{blocks}"}
             if not (r.usable and r.order_cells and len(r.remaining_cells()) > 1) or s.frozen \
                     or r.status in ("loading", "unloading", "charging", "idle"):
                 r.last_progress_tick = s.tick                # not meant to be driving: the stall clock waits

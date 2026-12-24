@@ -11,6 +11,7 @@
   --mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --r-window: 14px; --r-card: 12px; --r-ctl: 8px;   /* the control room's radii */
 }
+@supports (corner-shape: squircle) { :root { --r-window: 24px; --r-card: 18px; } }
 :root[data-theme="dark"] {
   color-scheme: dark;
   --page: #111213; --sunk: #1d1e20; --ink: #f1f1f1; --ink-2: #c4c6c9; --ink-3: #a3a5a9; --on-ink: #0b0b0c;

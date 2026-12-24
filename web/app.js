@@ -345,6 +345,7 @@ setPaletteSource(() => {
   add("Simulation", "Restart this warehouse", () => { stopDemo(); app.send({ type: "control", action: "reset" }); });
   if (app.views["3d"]) for (const [f, l, k] of [["3d", "Floor in 3D", "V"], ["2d", "Floor from above in 2D", "V"], ["both", "Floor in 3D and 2D side by side", "Shift V"]]) add("View", l, () => setFloor(f), floorMode() === f ? "current" : k);
   for (const [id, p] of Object.entries(PANELS)) if (id !== "floor3d" && id !== "floor2d") add("Panels", `${shown(id) ? "Close" : "Open"} ${p.name}`, () => togglePanel(id), { logs: "L", alerts: "Shift A", decided: "Shift H" }[id]);
+  add("Shift", "Prepare the handover", () => window.open("/handover", "_blank", "noopener"));
   add("Panels", "Reset the layout", resetWorkspace);
   for (const [k, l] of Object.entries(MODES)) add("Show the agents thinking", l, () => setMode(k), getMode() === k ? "current" : "");
   add("View", "Switch light or dark theme", () => $("themeBtn").click());

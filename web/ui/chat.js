@@ -54,6 +54,8 @@ app.on("connection", (up) => { if (up && $("sendNote").classList.contains("bad")
 
 // ------------------------------------------------------------------ messages
 const CARD = { summary: "Shift summary", digest: "While you were away", nudge: "Idle forklifts" };
+// A reply may point at a page of this same site. Anything else, such as "//elsewhere" or a full address, is not drawn.
+const ownPath = (h) => typeof h === "string" && /^\/(?![/\\])[^\\\s\x00-\x1f]*$/.test(h);
 function msgNode(m) {
   const div = document.createElement("div");
   const kind = m.kind || "reply", meta = m.meta || {};
@@ -79,6 +81,7 @@ function msgNode(m) {
   for (const c of meta.choices || []) buttons.push(`<button class="choice" data-say="${esc(c.text)}">${esc(c.label)}</button>`);
   if (!meta.choices && /\(yes\s*\/\s*no\)\s*$/i.test(m.text || "")) buttons.push(`<button class="choice" data-say="yes">Yes</button><button class="choice" data-say="no">No</button>`);
   html += foot;
+  if (meta.link && ownPath(meta.link.href) && meta.link.label) html += `<a class="msg-link" href="${esc(meta.link.href)}" target="_blank" rel="noopener">${esc(meta.link.label)}</a>`;
   if (buttons.length) html += `<div class="msg-actions">${buttons.join("")}</div>`;
   div.innerHTML = html;
   return div;

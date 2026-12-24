@@ -60,6 +60,8 @@ button.small, .small button { min-height: 28px; padding: 3px 9px; font-size: 13p
 .linkish { padding: 0; min-height: 0; color: var(--ink-2); font-size: 12.5px; text-decoration: underline; text-underline-offset: 3px; }
 .linkish:hover { background: none; border-color: transparent; color: var(--ink); }
 select { border: 1px solid var(--edge); border-radius: var(--r-ctl); padding: 5px 8px; background: var(--panel); font-size: 13.5px; min-height: 32px; max-width: 220px; }
+.barlink { padding: 5px 11px; border-radius: var(--r-ctl); color: var(--ink); text-decoration: none; white-space: nowrap; } .barlink:hover { background: var(--sunk); }
+.msg-link { display: table; margin-top: 7px; color: var(--ink); font-weight: 700; text-underline-offset: 3px; }
 .bar select { border-color: transparent; padding-left: 4px; }
 .bar select:hover { background: var(--sunk); }
 input[type="text"], input[type="search"] { border: 1px solid var(--edge); border-radius: var(--r-ctl); padding: 6px 10px; background: var(--panel); min-height: 34px; }
@@ -324,6 +326,7 @@ h1.brand { margin: 0 12px 0 0; } .brand { font: 700 16px/1 var(--mono); letter-s
 /* ------------------------------------------------ narrower windows */
 @media (max-width: 1560px) { .demo:not(.on) { display: none; } } @media (min-width: 1561px) { #demoMenuBtn { display: none; } }
 @media (max-width: 1250px) { .status { display: none; } .dock .logsbtn { margin-left: auto; } #pauseBtn span { display: none; } #pauseBtn { min-width: 0; } .bar select { max-width: 160px; } }
+@media (min-width: 1251px) { .menulink { display: none !important; } } @media (max-width: 1250px) { .barlink { display: none; } }
 @media (max-width: 1060px) { .bar { flex-wrap: wrap; height: auto; padding-top: 5px; row-gap: 0; } .floorseg { height: 38px; } #stepBtn { display: none; } }
 @container panel (max-width: 640px) { .ln .pre { position: static; } }
 @media (min-width: 641px) { #autonomyMenuBtn { display: none; } } .no3d .racklegend { display: none; }

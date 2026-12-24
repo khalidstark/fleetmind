@@ -55,3 +55,41 @@ def test_a_truck_never_shows_more_loaded_than_ordered_after_a_cancel(how):
         assert not st.open_tasks()
         assert st.trucks["Truck 1"].remaining == 0
     run(go())
+
+
+def test_a_forklift_that_missed_the_resume_while_offline_drives_again():
+    async def go():
+        s = make()
+        rid = list(s.world.robots)[1]
+        await s.say("Move 6 pallets from shelf A to Truck 1")
+        await s.step(4)
+        await s.say("stop all")
+        await s.step(2)
+        s.event("disconnect", robot=rid)
+        await s.step(5)
+        await s.say("resume all")
+        await s.step(2)
+        s.event("reconnect", robot=rid)
+        await s.step(3)
+        assert not s.world.robots[rid].paused
+        assert s.fleet.s.robots[rid].usable
+    run(go())
+
+
+def test_a_forklift_that_missed_the_stop_while_offline_stops_when_it_is_back():
+    async def go():
+        s = make()
+        rid = list(s.world.robots)[1]
+        await s.say("Move 6 pallets from shelf A to Truck 1")
+        await s.step(4)
+        s.event("disconnect", robot=rid)
+        await s.step(5)
+        await s.say("stop all")
+        await s.step(2)
+        s.event("reconnect", robot=rid)
+        await s.step(1)
+        at = s.world.robots[rid].pos
+        await s.step(20)
+        assert s.world.robots[rid].paused
+        assert s.world.robots[rid].pos == at
+    run(go())

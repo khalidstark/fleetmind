@@ -1222,6 +1222,11 @@ class Orchestrator:
             out.update(replan=True, commit=True)
         elif kind in ("online", "recovered"):
             r.reroute = True
+            if kind == "online":
+                # a stop or a resume sent while its radio was down never arrived: say it again
+                self.bus.publish(self.topics.instant(r.id),
+                                 {"actions": [{"type": "pause" if s.frozen else "resume"}]})
+                r.paused = s.frozen
             word = "is back online" if kind == "online" else "is repaired"
             s.log("monitor", f"{r.name} {word}", "", "good", run)
             out["headline"].append(f"{r.name} {word} and rejoins the plan.")

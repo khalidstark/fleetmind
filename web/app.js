@@ -340,7 +340,7 @@ setPaletteSource(() => {
   add("Surprises", "Fix everything", SURPRISES.clear);
   for (const l of init?.layouts || []) add("Warehouses", `Open ${l.name}`, () => { stopDemo(); app.send({ type: "control", action: "layout", value: l.id }); }, l.id === init.id ? "current" : "");
   add("Simulation", s?.running ? "Pause" : "Resume", () => app.control("toggle"), "Space");
-  for (const n of [1, 2, 4]) add("Simulation", `Speed ${n}×`, () => app.control("speed", n), String(n));
+  [1, 5, 20].forEach((n, i) => add("Simulation", n === 1 ? "Speed 1×, real time" : `Speed ${n}×`, () => app.control("speed", n), String(i + 1)));
   add("Simulation", "Step one tick", () => app.control("step"), ".");
   add("Simulation", "Restart this warehouse", () => { stopDemo(); app.send({ type: "control", action: "reset" }); });
   if (app.views["3d"]) for (const [f, l, k] of [["3d", "Floor in 3D", "V"], ["2d", "Floor from above in 2D", "V"], ["both", "Floor in 3D and 2D side by side", "Shift V"]]) add("View", l, () => setFloor(f), floorMode() === f ? "current" : k);

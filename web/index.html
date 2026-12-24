@@ -27,9 +27,9 @@
   <div class="clock" title="Warehouse time"><span id="clock" class="loading">--:--</span></div>
   <div class="run" role="group" aria-label="Simulation">
     <button id="pauseBtn" data-needs-conn title="Pause or resume (Space)" aria-pressed="false"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3.5v9M11 3.5v9"/></svg><span>Pause</span></button>
-    <button data-speed="1" class="speed on" data-needs-conn title="Normal speed (1)" aria-pressed="true">1×</button>
-    <button data-speed="2" class="speed" data-needs-conn title="Double speed (2)" aria-pressed="false">2×</button>
-    <button data-speed="4" class="speed" data-needs-conn title="Four times (4)" aria-pressed="false">4×</button>
+    <button data-speed="1" class="speed on" data-needs-conn title="Real time: forklifts move as fast as real ones (1)" aria-pressed="true">1×</button>
+    <button data-speed="5" class="speed" data-needs-conn title="Five times real time (2)" aria-pressed="false">5×</button>
+    <button data-speed="20" class="speed" data-needs-conn title="Twenty times real time (3)" aria-pressed="false">20×</button>
     <button id="stepBtn" data-needs-conn title="Step one tick (.)">Step</button>
   </div>
 
@@ -254,7 +254,7 @@
   <div class="keygrid">
     <section><h4>Simulation</h4><dl>
       <dt><kbd>Space</kbd></dt><dd>Pause or resume</dd>
-      <dt><kbd>1</kbd> <kbd>2</kbd> <kbd>4</kbd></dt><dd>Speed</dd>
+      <dt><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></dt><dd>Speed: real time, 5×, 20×</dd>
       <dt><kbd>.</kbd></dt><dd>Step one tick</dd>
       </dl></section>
     <section><h4>Workspace</h4><dl>

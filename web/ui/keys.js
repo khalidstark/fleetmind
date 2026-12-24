@@ -83,7 +83,7 @@ document.addEventListener("keydown", (e) => {
   if (k === "/") { e.preventDefault(); app.emit("focus-chat"); return; }
   if (k === "?") { e.preventDefault(); openDialog("keys"); return; }
   if (k === " " && !interactive(e.target)) { e.preventDefault(); app.control("toggle"); return; }
-  if (k === "1" || k === "2" || k === "4") { app.control("speed", Number(k)); return; }
+  const speed = { 1: 1, 2: 5, 3: 20 }[k]; if (speed) { app.control("speed", speed); return; }
   if (k === ".") { app.control("step"); return; }
   if (k === "V" && e.shiftKey) { app.showBoth(); return; }
   if (k === "v" || k === "V") { app.toggleView(); return; }

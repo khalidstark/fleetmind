@@ -121,7 +121,7 @@ def test_a_page_that_stops_reading_does_not_freeze_the_others(monkeypatch):
         good, stuck = Page(), Page(stalled=True)
         for p in (stuck, good):
             rt.clients[p] = {"timeline": 0, "chat": 0, "msg": 0, "init": False}
-        rt.act({"type": "control", "action": "speed", "value": 8})
+        rt.act({"type": "control", "action": "speed", "value": 60})
         loop = asyncio.create_task(rt.loop())
         await asyncio.sleep(1.8)
         loop.cancel()

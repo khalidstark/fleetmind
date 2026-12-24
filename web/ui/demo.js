@@ -18,6 +18,7 @@ function setLabel(on) {
 }
 export function stopDemo() {
   if (app.st.demo) app.st.demo.cancelled = true;
+  if (app.st.demo) app.send({ type: "control", action: "speed", value: 1 });
   app.st.demo = null; caption(0, ""); setLabel(false);
 }
 export async function runDemo() {
@@ -29,7 +30,7 @@ export async function runDemo() {
   app.emit("show-map");
   app.send({ type: "control", action: "layout", value: "crossdock" });
   await until((s) => s.fleet.tick < 3 && app.st.init && app.st.init.id === "crossdock", 4000);
-  app.send({ type: "control", action: "speed", value: 1 });
+  app.send({ type: "control", action: "speed", value: 7 });      // the demo is timed for this; real time would take minutes
   caption(1, "The supervisor types two orders in plain English. No routing software, no engineer.");
   if (!(await pause(2000))) return;
   app.say("Move 8 pallets from shelf A to Truck 2 with 2 forklifts");

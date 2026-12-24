@@ -44,7 +44,7 @@ The video is a voiceover on top of pictures, with the team on camera at three mo
 - Start the app with `./run.sh` so the top bar reads "MQTT carries the orders".
 - Choose **Footwear DC (real site)** and restart the warehouse before each take, so the clock starts at 13:30.
 - Record shot 10 from a clean run with no surprises: blocking an aisle or delaying a truck (shot 9) changes the finish time, so film shot 9 in a separate take.
-- The app has 1×, 2× and 4× speed buttons. Type at 1×, then switch to 4× for the long loading and cut in the edit.
+- The app has 1× (real time), 5× and 20× speed buttons. Type at 5×, then switch to 20× for the long loading and cut in the edit.
 - Move the mouse slowly and stop it before you click. A jumping cursor is the most common fault in demo videos.
 
 **The 3D TWIN shots**

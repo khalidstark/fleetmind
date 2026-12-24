@@ -121,7 +121,7 @@ const stagesFor = (tr, state) => {
 // ---------------------------------------------------------------- scene 0: title
 await X(async () => { const X = window.X;
   await X.api({ type: "control", action: "layout", value: "crossdock" });
-  await X.api({ type: "control", action: "speed", value: 1 });
+  await X.api({ type: "control", action: "speed", value: 7 });
   await X.api({ type: "control", action: "pause" });
   document.querySelector('[data-view="3d"]').click();
   document.getElementById("viewHint").classList.add("gone");

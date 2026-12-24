@@ -22,7 +22,7 @@ from ..layout import list_layouts
 from ..simulation import Simulation
 
 WEB = Path(__file__).resolve().parent.parent.parent / "web"
-BASE_TICK = 0.22  # seconds per simulation step at 1x
+FASTEST = 60.0    # 1x is real time: a step takes as long as a real forklift needs for one square (physics.tick_s)
 STALL_S = 20.0    # a page that has not taken a message for this long is dropped (it reconnects by itself)
 ADVISOR_LOG = os.environ.get("FLEETMIND_ADVISOR_LOG") == "1"   # print the advisor's timing every 50 steps
 
@@ -60,6 +60,10 @@ class Runtime:
         s.log("orchestrator", "FleetMind online", f"{self.sim.layout['name']}: {len(s.robots)} forklifts, "
               f"{len(s.trucks)} trucks. Bus: {self.sim.bus_label}. Language: {self.sim.fleet.command.label}", "good")
 
+    def step_s(self) -> float:
+        """Seconds on the wall between two simulation steps at the chosen speed."""
+        return self.sim.fleet.s.phys.tick_s / self.speed
+
     async def loop(self) -> None:
         last_send = 0.0
         while True:
@@ -67,7 +71,7 @@ class Runtime:
                 now = time.monotonic()
                 if self.running and now >= self._next:
                     self.sim.world.step()
-                    self._next = max(self._next + BASE_TICK / self.speed, now)
+                    self._next = max(self._next + self.step_s(), now)
                     self._dirty = True
                 n = self.sim.pump()
                 n += await self.sim.fleet.drain()
@@ -97,7 +101,7 @@ class Runtime:
     def payload_for(self, cur: dict) -> dict:
         sim = self.sim
         s = sim.fleet.s
-        out = {"type": "state", "running": self.running, "speed": self.speed, "tick_ms": BASE_TICK * 1000 / self.speed,
+        out = {"type": "state", "running": self.running, "speed": self.speed, "tick_ms": self.step_s() * 1000,
                **sim.snapshot()}
         if not cur.get("init"):
             out["init"] = {**sim.static_view(), "layouts": list_layouts(), "generation": self.generation}
@@ -257,7 +261,7 @@ class Runtime:
                 value = float(msg.get("value", 1))
                 if not math.isfinite(value):
                     return {"ok": False, "error": "speed must be a number"}
-                self.speed = min(8.0, max(0.25, value))
+                self.speed = min(FASTEST, max(0.25, value))
                 self._next = time.monotonic()
             elif a == "step":
                 sim.world.step()

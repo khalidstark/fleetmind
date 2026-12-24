@@ -118,6 +118,13 @@ export class Pipeline {
       // bloom only needs a blurry source: run it at half (high) or quarter (medium) resolution
       const bl = this.bloom = new M.UnrealBloomPass(new THREE.Vector2(w * pr, h * pr), b.strength, b.radius, b.threshold), k = tier.bloomScale || 0.5;
       const setSize = bl.setSize.bind(bl); bl.setSize = (W, H) => setSize(Math.max(4, Math.round(W * k)), Math.max(4, Math.round(H * k)));
+      // one NaN or infinite pixel (a degenerate specular highlight) would be blurred across the whole
+      // bloom mip chain and blacken the screen: drop such pixels and cap the rest before blurring
+      const hp = bl.materialHighPassFilter;
+      hp.fragmentShader = hp.fragmentShader.replace("vec4 texel = texture2D( tDiffuse, vUv );",
+        "vec4 texel = texture2D( tDiffuse, vUv ); uvec4 fb = floatBitsToUint( texel ) & 0x7f800000u;"
+        + " if ( any( equal( fb, uvec4( 0x7f800000u ) ) ) ) texel = vec4( 0.0 ); texel.rgb = min( texel.rgb, vec3( 32.0 ) );");
+      hp.needsUpdate = true;
       c.addPass(bl);
     }
     this.outline = new OutlineFX(this.scene, this.camera);

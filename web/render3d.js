@@ -634,7 +634,9 @@ export class MapView3D {
     if (!due) return;
     this.dirty = false; this.lastRender = now;
     if (this.ov) this.sunAt(this.controls.target, dist);
-    if ((move && T.robotShadows) || stat || probing || this.shadowDirty) { this.renderer.shadowMap.needsUpdate = true; this.shadowDirty = false; }
+    // moving forklifts redraw the shadow map at most shadowHz times a second: it is the costliest pass
+    const robotShadow = move && T.robotShadows && now - (this.lastShadow || 0) > 1000 / (T.shadowHz || 30) - 4;
+    if (robotShadow || stat || probing || this.shadowDirty) { this.renderer.shadowMap.needsUpdate = true; this.shadowDirty = false; this.lastShadow = now; }
     const sel = this._selected && this.robots.get(this._selected);
     const t0 = performance.now();
     this.renderer.info.reset();

@@ -73,6 +73,15 @@ function pin(about, cols, live) {
 }
 const head = (cols, live) => `<thead><tr>${cols.map(([c, t]) => `<th scope="col" class="${c}">${t}</th>`).join("")}${live ? '<td class="add screen"></td>' : ""}</tr></thead>`;
 const body = (key, problem, rows) => `<tbody data-key="${esc(key)}"${problem ? ' class="problem"' : ""}>${rows}</tbody>`;
+/** Alerts about a truck, an aisle or a forklift that has its own line: said once, on that line. */
+let onLine = new Map();
+function alertRow(key, cols, own) {
+  const xs = onLine.get(key); if (!xs) return "";
+  const text = xs.map((a) => (COVERED.has(a.rule) ? "" : `<b>${esc(a.title)}.</b> ${esc(a.detail)} `)
+    + `Alert${a.since === own ? "" : ` at ${esc(a.since)},`} ${a.seen ? "looked at" : "not looked at yet"}.`
+    + (a.suggestion ? ` FleetMind suggests: ${esc(a.suggestion.label.slice(0, 1).toLowerCase() + a.suggestion.label.slice(1))}.` : "")).join(" ");
+  return `<tr class="sub alert"><td colspan="${cols}">${text}</td></tr>`;
+}
 const section = (key, title, inner) => `<section class="list ${key}" data-key="${key}"><h2>${title}</h2>${inner}</section>`;
 
 function workLine(t) {
@@ -94,7 +103,8 @@ function trucks(f, live) {
       td("", t.ready ? esc(t.ready) : "", t.ready ? "Ready" : "")}${td("", esc(t.departs), "Leaves")}${
       td("", t.needed ? `${t.loaded} of ${t.needed}` : "", t.needed ? "Loaded" : "")}${
       td("team", t.team.length ? esc(join(t.team)) : t.left ? "None" : "", t.left ? "Forklifts on it" : "")}${p.cell}</tr>${
-      work ? `<tr class="sub"><td colspan="${cols.length + (live ? 1 : 0)}">${work}</td></tr>` : ""}${p.row}`);
+      work ? `<tr class="sub"><td colspan="${cols.length + (live ? 1 : 0)}">${work}</td></tr>` : ""}${
+      alertRow(`truck:${t.id}`, cols.length + (live ? 1 : 0))}${p.row}`);
   }).join("");
   const none = quiet.length ? `<p class="plain">Nothing ordered for ${esc(join(quiet.map((t) => t.id).sort((a, b) => a.localeCompare(b, "en", { numeric: true }))))}.</p>` : "";
   return section("trucks", "Trucks and work still open", (rows ? `<table>${head(cols, live)}${rows}</table>` : "") + none);
@@ -111,7 +121,8 @@ function places(f, live) {
     return body(p.key + p.kind, p.kind !== "open", `<tr>${td("name", esc(p.where))}${
       td("big", p.kind === "open" ? "Open" : mark("warn", p.kind === "closed" ? "Closed" : "Blocked"))}${
       td("", p.kind === "open" ? "" : p.since ? esc(p.since) : "Not known", p.kind === "open" ? "" : "Since")}${
-      td("wide", p.kind === "open" ? "" : p.by ? esc(p.by) : "Not known", p.kind === "open" ? "" : "Reported by")}${n.cell}</tr>${n.row}`);
+      td("wide", p.kind === "open" ? "" : p.by ? esc(p.by) : "Not known", p.kind === "open" ? "" : "Reported by")}${n.cell}</tr>${
+      own || !p.about ? alertRow(p.about || p.key, cols.length + (live ? 1 : 0), p.since) : ""}${n.row}`);
   }).join("");
   return section("places", "Closed and blocked aisles", (html ? `<table>${head(cols, live)}${html}</table>` : "")
     + (f.places.length ? "" : '<p class="plain">Every aisle is open.</p>'));
@@ -119,20 +130,22 @@ function places(f, live) {
 // alerts about something that already has its own line above need no second explanation
 const COVERED = new Set(["deadline", "breakdown", "offline", "battery", "aisle_blocked", "stalled"]);
 function alerts(f) {
-  const main = f.alerts.filter((a) => a.severity !== "info"), info = f.alerts.filter((a) => a.severity === "info");
+  const told = new Set([...onLine.values()].flat());
+  const main = f.alerts.filter((a) => a.severity !== "info" && !told.has(a)), info = f.alerts.filter((a) => a.severity === "info" && !told.has(a));
   const cols = [["name", "Alert"], ["", "Since"], ["wide", "FleetMind suggests"], ["", "Looked at"]];
   // said on its own line already and nothing to answer: one sentence is enough
   const short = main.filter((a) => COVERED.has(a.rule) && !a.suggestion), full = main.filter((a) => !short.includes(a));
   const rows = full.map((a) => body(a.id, !a.seen, `<tr>${
     td("name", esc(a.title) + (COVERED.has(a.rule) ? "" : `<span class="more">${esc(a.detail)}</span>`))}${td("", esc(a.since), "Since")}${
-    td("wide", a.suggestion ? esc(a.suggestion.label) : "", a.suggestion ? "Suggested" : "")}${td("", a.seen ? "Yes" : "Not yet", "Looked at")}</tr>`)).join("")
+    td("wide", a.suggestion ? esc(a.suggestion.label) : "", a.suggestion ? "Suggested" : "")}${td("", a.seen ? "Looked at" : "Not looked at yet")}</tr>`)).join("")
     + f.suggestions.map((s) => body(s.id, true, `<tr>${td("name", esc(s.text))}${td("", esc(s.since), "Since")}${
-      td("wide", esc(s.label), "Suggested")}${td("", "Not yet", "Looked at")}</tr>`)).join("");
+      td("wide", esc(s.label), "Suggested")}${td("", "Not answered yet")}</tr>`)).join("");
   const say = (label, xs) => xs.length ? `<p class="plain">${label}: ${esc(join(xs.map((a) => a.title)))}.</p>` : "";
   const rest = say("Nobody has looked at", short.filter((a) => !a.seen)) + say("Looked at and still open", short.filter((a) => a.seen))
     + say("For information", info);
-  return section("alerts", "Alerts still open and suggestions not answered", (rows ? `<table>${head(cols)}${rows}</table>` : "")
-    + (rows || rest ? rest : '<p class="plain">None.</p>'));
+  if (told.size && !rows && !rest) return "";       // every open alert is on its own line above
+  return section("alerts", told.size ? "Other open alerts and suggestions" : "Alerts still open and suggestions not answered",
+    (rows ? `<table>${head(cols)}${rows}</table>` : "") + (rows || rest ? rest : '<p class="plain">None.</p>'));
 }
 function robots(f, live) {
   const cols = [["name", "Forklift"], ["big", "State"], ["", "Battery"], ["where", "Where"], ["wide", "Doing"]];
@@ -142,7 +155,8 @@ function robots(f, live) {
     const battery = r.last_report ? `${r.battery}% at ${esc(r.last_report)}` : r.low ? `<b>${r.battery}%</b>` : `${r.battery}%`;
     return body(`robot:${r.id}`, r.problem, `<tr>${td("name", esc(r.name))}${
       td("big", mark(level, r.word) + (r.since ? ` <span class="since">since ${esc(r.since)}</span>` : ""))}${
-      td("", battery, "Battery")}${td("where", esc(r.where), "Where")}${td("wide", esc(r.job || r.detail || ""))}${p.cell}</tr>${p.row}`);
+      td("", battery, "Battery")}${td("where", esc(r.where), "Where")}${td("wide", esc(r.job || r.detail || ""))}${p.cell}</tr>${
+      alertRow(`robot:${r.id}`, cols.length + (live ? 1 : 0), r.since)}${p.row}`);
   }).join("");
   return section("robots", "Forklifts", `<table>${head(cols, live)}${rows}</table>`);
 }
@@ -153,7 +167,7 @@ function settings(f) {
 function shift(f) {
   const s = f.shift, by = Object.fromEntries(s.figures.map((x) => [x.key, x])), fig = (v, l) => `<div><b>${v}</b> ${l}</div>`;
   const figures = [fig(by.loaded.value, by.loaded.value === 1 ? "pallet loaded" : "pallets loaded"),
-    by.trucks.of ? fig(`${by.trucks.value} of ${by.trucks.of}`, "trucks fully loaded") : "",
+    by.trucks.of ? fig(`${by.trucks.value} of ${by.trucks.of}`, by.trucks.of === 1 ? "truck fully loaded" : "trucks fully loaded") : "",
     fig(by.problems.value, by.problems.value ? `warning${by.problems.value === 1 ? "" : "s"}, ${by.problems.cleared} cleared` : "warnings"),
     by.busy ? fig(`${by.busy.value}%`, "of forklift time in use") : ""].join("");
   const more = s.decisions_total - s.decisions.length;
@@ -163,7 +177,18 @@ function shift(f) {
     + (rows ? `<ol class="log">${rows}</ol>` : "")
     + (more > 0 ? `<p class="plain">The latest ${s.decisions.length} of ${s.decisions_total}. The others are in the control room's log.</p>` : ""));
 }
-const lists = (f, live) => trucks(f, live) + places(f, live) + alerts(f) + robots(f, live) + settings(f) + shift(f);
+function lists(f, live) {
+  // which lines will be drawn, so an alert about one of them can sit on it
+  const drawn = new Set([
+    ...f.trucks.filter((t) => t.state !== "none" || textOf(`truck:${t.id}`) || st.open.has(`truck:${t.id}`)).map((t) => `truck:${t.id}`),
+    ...f.places.map((p) => p.aisle ? `aisle:${p.aisle}` : p.key), ...f.robots.map((r) => `robot:${r.id}`)]);
+  onLine = new Map();
+  for (const a of f.alerts) {
+    const key = `${a.entity.kind}:${a.entity.id}`;
+    if (a.severity !== "info" && drawn.has(key)) onLine.set(key, [...(onLine.get(key) ?? []), a]);
+  }
+  return trucks(f, live) + places(f, live) + alerts(f) + robots(f, live) + settings(f) + shift(f);
+}
 
 // ------------------------------------------------------------------ the page
 /** Which handover a loose second sheet belongs to: printed at the foot of every page. */
@@ -213,7 +238,12 @@ function drawNotes() {
 const nameOf = (about) => { const [k, ref] = [about.slice(0, about.indexOf(":")), about.slice(about.indexOf(":") + 1)];
   return k === "robot" ? st.view.facts.robots.find((r) => r.id === ref)?.name ?? ref : ref; };
 
-const changeList = (cs) => `<ul class="changes">${cs.map((c) => `<li>${esc(c.text)}</li>`).join("")}</ul>`;
+/** The changes that count, then the pallets loaded meanwhile, which are normal and not counted. */
+function changeList(cs) {
+  const big = cs.filter((c) => c.key !== "loaded"), loaded = cs.find((c) => c.key === "loaded");
+  return (big.length ? `<ul class="changes">${big.map((c) => `<li>${esc(c.text)}</li>`).join("")}</ul>` : "")
+    + (loaded ? `<p class="also">${big.length ? "Also " : ""}${esc(loaded.text)}</p>` : "");
+}
 const line = (label, who) => `<div><span>${label}</span><b>${who ? esc(who.by) : ""}</b><span>${who ? `${esc(who.time)}, ${shortDay(who.at)}` : "at"}</span>${who ? "" : "<i></i>"}</div>`;
 function drawSign() {
   const v = st.view, p = v.prepared;

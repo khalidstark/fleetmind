@@ -64,7 +64,9 @@ def default_solver() -> str:
 
 
 def solve(vehicles: list[Vehicle], work: list[Work], dist: Callable[[Cell, Cell], int | None],
-          handle_ticks: int = 4, time_limit_ms: int = 150, solver: str | None = None) -> Assignment:
+          handle_ticks: int = 4, time_limit_ms: int = 150, solver: str | None = None,
+          rec=None) -> Assignment:
+    """rec: a record.Recording that writes down what the solvers try, or None for a throwaway solve."""
     out = Assignment(routes={v.id: [] for v in vehicles})
     if not work:
         return out
@@ -90,20 +92,31 @@ def solve(vehicles: list[Vehicle], work: list[Work], dist: Callable[[Cell, Cell]
     allowed = _allowed(vehicles, work)
     weights = [max(1, w.weight) for w in work]
     limits = [v.limit for v in vehicles]
+    _PENALTY.clear()                # its keys are object ids, which a later solve may get again
+    if rec is not None:
+        from .record import problem
+        rec.input = problem(vehicles, work, first, link, weights, allowed, limits,
+                            drop_penalty(first, link, weights), handle_ticks, out.unassigned)
     t0 = time.perf_counter()
+    if rec is not None:
+        rec.t0 = t0
     plans: list[tuple[int, str, list[list[int]]]] = []      # (cost, solver, routes as task indexes)
     if solver in ("fleetmind", "portfolio"):
         share = time_limit_ms * (0.45 if solver == "portfolio" else 1.0)
-        routes = _solve_lns(first, link, weights, allowed, share, limits=limits)
+        routes = _solve_lns(first, link, weights, allowed, share, limits=limits, rec=rec)
         plans.append((plan_cost(first, link, weights, routes)[0], "fleetmind", routes))
         out.times["fleetmind"] = round((time.perf_counter() - t0) * 1000, 1)
+        if rec is not None:
+            rec.answer("fleetmind", routes, plans[-1][0], t0, time.perf_counter())
     if solver in ("ortools", "portfolio"):
         left = time_limit_ms - (time.perf_counter() - t0) * 1000
         t1 = time.perf_counter()
         try:
-            routes = _solve_ortools(first, link, weights, allowed, max(10, left), limits)
+            routes = _solve_ortools(first, link, weights, allowed, max(10, left), limits, rec)
             plans.append((plan_cost(first, link, weights, routes)[0], "ortools", routes))
             out.times["ortools"] = round((time.perf_counter() - t1) * 1000, 1)
+            if rec is not None:
+                rec.answer("ortools", routes, plans[-1][0], t1, time.perf_counter())
         except Exception as e:
             out.note = f"OR-Tools unavailable ({type(e).__name__}: {e})"
     if not plans:
@@ -123,6 +136,8 @@ def solve(vehicles: list[Vehicle], work: list[Work], dist: Callable[[Cell, Cell]
     out.unassigned += [w.id for j, w in enumerate(work) if j not in seen]
     out.cost = plan_cost(first, link, weights, routes)[0]
     out.solver = LABELS[name]
+    if rec is not None and name == "greedy":
+        rec.answer("greedy", routes, cost, t0, time.perf_counter())
     return out
 
 
@@ -191,7 +206,7 @@ def drop_penalty(first, link, weights) -> int:
 
 
 # ============================================================ OR-Tools routing
-def _solve_ortools(first, link, weights, allowed, time_limit_ms, limits=None) -> list[list[int]]:
+def _solve_ortools(first, link, weights, allowed, time_limit_ms, limits=None, rec=None) -> list[list[int]]:
     from ortools.constraint_solver import pywrapcp, routing_enums_pb2
 
     n, nv = len(weights), len(first)
@@ -228,6 +243,8 @@ def _solve_ortools(first, link, weights, allowed, time_limit_ms, limits=None) ->
     params.first_solution_strategy = routing_enums_pb2.FirstSolutionStrategy.PARALLEL_CHEAPEST_INSERTION
     params.local_search_metaheuristic = routing_enums_pb2.LocalSearchMetaheuristic.GUIDED_LOCAL_SEARCH
     params.time_limit.FromMilliseconds(int(time_limit_ms))
+    if rec is not None:                # OR-Tools keeps its search to itself; it does report each plan it finds
+        routing.AddAtSolutionCallback(lambda: rec.ort_plan(routing, time.perf_counter()))
     solution = routing.SolveWithParameters(params)
     if solution is None:
         raise RuntimeError("no solution")
@@ -254,7 +271,7 @@ LNS_HEAT = TUNING["lns_heat"]        # how much worse a plan may be and still be
 def _solve_lns(first, link, weights, allowed, time_limit_ms, seed: int = 11,
                remove: float | None = None, heat: float | None = None,
                regret: float | None = None, cap: int | None = None, focus: float | None = None,
-               limits: list[int | None] | None = None) -> list[list[int]]:
+               limits: list[int | None] | None = None, rec=None, rounds: int | None = None) -> list[list[int]]:
     """Large-neighbourhood search built around this problem's cost.
 
     Start: insert pallets, most urgent first, wherever they add least cost. Then, until the time
@@ -264,6 +281,9 @@ def _solve_lns(first, link, weights, allowed, time_limit_ms, seed: int = 11,
     best forklift, the repair rule Parimi and Williams use for task re-assignment (arXiv 2603.28968). The trick that makes it fast is that the cost of putting a pallet at
     any place in any list is found in constant time from two running sums per list: when each
     pallet finishes, and how much priority weight comes after it.
+
+    rec writes down every round for the Solver window. rounds: stop after this many instead of by
+    the clock, so that a run can be repeated exactly.
     """
     remove = LNS_REMOVE if remove is None else remove
     heat = LNS_HEAT if heat is None else heat
@@ -375,17 +395,23 @@ def _solve_lns(first, link, weights, allowed, time_limit_ms, seed: int = 11,
             if not insert_all(cur, [j]):
                 left_out.append(j)
     todo_all = [j for j in range(n) if j not in left_out]
+    cur_cost = plan_cost(first, link, weights, cur)[0]
+    if rec is not None:
+        rec.start_lns(seed=seed, remove=remove, heat=heat, regret=regret, cap=cap, focus=focus,
+                      limit_ms=round(time_limit_ms, 1), first_plan=[r[:] for r in cur], first_cost=cur_cost,
+                      at=time.perf_counter())
     if len(todo_all) < 2:
         return cur
-    cur_cost = plan_cost(first, link, weights, cur)[0]
     best, best_cost = [r[:] for r in cur], cur_cost
     start = time.perf_counter()
     most = max(2, min(len(todo_all), int(remove * len(todo_all)) + 1, cap))
+    done = 0
     while True:
         now = time.perf_counter()
-        if now >= deadline:
+        if now >= deadline if rounds is None else done >= rounds:
             break
-        cool = 1 - min(1.0, (now - start) / max(1e-6, deadline - start))
+        cool = 1 - (min(1.0, (now - start) / max(1e-6, deadline - start)) if rounds is None else done / rounds)
+        done += 1
         cand = [r[:] for r in cur]
         k = rng.randint(1, most)
         mode = rng.random()
@@ -393,15 +419,19 @@ def _solve_lns(first, link, weights, allowed, time_limit_ms, seed: int = 11,
         busy = [v for v, r in enumerate(cand) if r]
         if nv > 3 and len(busy) > 1 and rng.random() < focus:   # a few forklifts' lists, repaired among themselves
             only = set(rng.sample(busy, min(len(busy), rng.randint(2, 3))))
+            kind = 3
             pool = [j for v in only for j in cand[v]]
             out = rng.sample(pool, min(k, len(pool)))
         elif mode < 0.45:                                      # any k pallets
+            kind = 0
             out = rng.sample(todo_all, k)
         elif mode < 0.75:                                    # the k that cost the most where they are
+            kind = 1
             _, finish = plan_cost(first, link, weights, cand)
             ranked = sorted(todo_all, key=lambda j: -weights[j] * finish[j] * (0.6 + 0.8 * rng.random()))
             out = ranked[:k]
         else:                                                # a stretch of one forklift's list
+            kind = 2
             busy = [v for v, r in enumerate(cand) if r]
             r = cand[rng.choice(busy)]
             a = rng.randrange(len(r))
@@ -414,9 +444,14 @@ def _solve_lns(first, link, weights, allowed, time_limit_ms, seed: int = 11,
         else:
             rng.shuffle(out)
         if not insert_all(cand, out, by_regret, only):
+            if rec is not None:
+                rec.round(now, cool, kind, by_regret, out, None, -1, False)
             continue
         cost = plan_cost(first, link, weights, cand)[0]
-        if cost < cur_cost * (1 + heat * cool):
+        keep = cost < cur_cost * (1 + heat * cool)
+        if rec is not None:
+            rec.round(now, cool, kind, by_regret, out, cand, cost, keep)
+        if keep:
             cur, cur_cost = cand, cost
             if cost < best_cost:
                 best, best_cost = [r[:] for r in cand], cost

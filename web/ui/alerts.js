@@ -2,7 +2,7 @@
 // them on) a sound and a browser notification for critical ones. The element that puts a problem in front of
 // the supervisor is the briefing (briefing.js); this module only says which problems there are.
 import { app, schedule, renderer } from "./core.js";
-import { $, esc, setHtml, setText, store, sevIcon } from "./util.js";
+import { $, cap, esc, setHtml, setText, store, sevIcon } from "./util.js";
 import { suggestionHtml } from "./suggest.js";
 import { openPanel, setCount, shown, togglePanel } from "./workspace.js";
 
@@ -152,7 +152,7 @@ renderer("alerts", () => {
   if (!Array.isArray(raw)) html = `<div class="empty"><b>No alerts from this server</b>This warehouse server does not send alerts yet. Problems still appear in the chat and in How it decided.</div>`;
   else if (!rows.length) html = `<div class="empty"><b>${list.length ? "Nothing matches" : "All clear"}</b>${list.length ? "Try another filter, or show resolved alerts." : "FleetMind is watching batteries, deadlines, aisles and the forklifts' signals. Anything that needs you appears on the floor and here."}</div>`;
   else html = rows.map((a) => `<div class="alert-row ${esc(a.severity)} ${esc(a.state)}" data-id="${esc(a.id)}">
-      <div class="ar-head">${sevIcon(a.severity)}<span class="ar-title"><span class="sr">${esc(a.severity)}: </span>${esc(a.title)}</span><span class="ar-state ${esc(a.state)}">${STATE_WORD[a.state] || esc(a.state)}</span></div>
+      <div class="ar-head">${sevIcon(a.severity)}<span class="ar-title"><span class="sr">${esc(a.severity)}: </span>${esc(cap(a.title))}</span><span class="ar-state ${esc(a.state)}">${STATE_WORD[a.state] || esc(a.state)}</span></div>
       ${a.detail ? `<div class="ar-detail">${esc(a.detail)}</div>` : ""}
       <div class="ar-meta"><span>${esc(entityText(a.entity))}</span><span>${esc(a.first_seen || "")}${a.last_seen && a.last_seen !== a.first_seen ? ` to ${esc(a.last_seen)}` : ""}</span>
         ${a.count > 1 ? `<span>${a.count} times</span>` : ""}${a.escalated ? `<span class="esc">Escalated</span>` : ""}

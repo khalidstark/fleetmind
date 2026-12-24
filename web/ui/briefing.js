@@ -5,7 +5,7 @@
 // notice; then ordinary reasoning, which waits while someone is typing or dragging (interruptions between two
 // steps of work annoy far less than ones in the middle; see focus-research.md).
 import { app, everyFrame } from "./core.js";
-import { $, esc, setHtml, store, sevIcon, ICONS } from "./util.js";
+import { $, cap, esc, setHtml, store, sevIcon, ICONS } from "./util.js";
 import { problems, whereWhen } from "./alerts.js";
 import { suggestionState } from "./suggest.js";
 import { runOf, chainHtml, outcomeOf, causeOf, kindOf, stepCount, subjectOf } from "./chain.js";
@@ -149,12 +149,12 @@ function draw() {
   }
   const scroll = box.querySelector(".bmid"), top = scroll ? scroll.scrollTop : 0, atEnd = !scroll || scroll.scrollTop + scroll.clientHeight >= scroll.scrollHeight - 30;
   const changed = setHtml("briefIn", `<header class="bh">
-      <div class="bt">${a ? `<h2>${sevIcon(a.severity)}<span>${a.escalated && !/for \d+ min/.test(a.title) ? "Still open: " : ""}${esc(a.title)}</span></h2>`
+      <div class="bt">${a ? `<h2>${sevIcon(a.severity)}<span>${a.escalated && !/for \d+ min/.test(a.title) ? "Still open: " : ""}${esc(cap(a.title))}</span></h2>`
       : `<h2><span>${kindOf(r) === "order" && !/^You /.test(causeOf(r)) ? `“${esc(causeOf(r))}”` : esc(causeOf(r))}</span></h2>`}</div>
       <div class="bctl"><button class="pbtn" data-brief="pin" aria-pressed="${pinned}" title="${pinned ? "Let it close by itself" : "Keep it open"}">${pinned ? "Unpin" : "Pin"}</button><button class="pbtn" data-brief="close" aria-label="Put away" title="Put away">${ICONS.x}</button></div>${a ? `<p>${esc(a.detail || whereWhen(a))}</p>` : ""}</header>
     ${chain || (outcome && !a) ? `<div class="bmid">${urgent ? outcome : ""}${chain}${urgent ? "" : outcome}</div>` : a && outcome ? `<div class="bmid">${outcome}</div>` : ""}
     ${act}
-    ${others.length ? `<ul class="bmore">${others.slice(0, 3).map((x) => `<li><button data-front="${esc(x.id)}">${sevIcon(x.severity)}<span>${esc(x.title)}</span></button></li>`).join("")}${others.length > 3 ? `<li><button data-brief="alerts">${others.length - 3} more in Alerts</button></li>` : ""}</ul>` : ""}
+    ${others.length ? `<ul class="bmore">${others.slice(0, 3).map((x) => `<li><button data-front="${esc(x.id)}">${sevIcon(x.severity)}<span>${esc(cap(x.title))}</span></button></li>`).join("")}${others.length > 3 ? `<li><button data-brief="alerts">${others.length - 3} more in Alerts</button></li>` : ""}</ul>` : ""}
     ${r ? `<footer class="bf"><button class="linkish" data-brief="run">${all ? stepCount(r) : "How it decided"}</button>${all ? `<button class="linkish" data-brief="logs">Exact lines in Logs</button>` : ""}${queue.length ? `<span>${queue.length} more waiting</span>` : ""}</footer>` : ""}`);
   if (changed) { const m = box.querySelector(".bmid"); if (m) m.scrollTop = atEnd && !urgent ? m.scrollHeight : top; put(); }
   // read out once: a problem as it is raised, ordinary reasoning only by its outcome

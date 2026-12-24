@@ -293,7 +293,7 @@ $("layoutResetBtn").addEventListener("click", resetWorkspace);
 const markMode = () => { for (const b of $("briefRow").querySelectorAll("button")) { const on = b.dataset.briefMode === getMode(); b.classList.toggle("on", on); b.setAttribute("aria-checked", String(on)); } };
 $("briefRow").addEventListener("click", (e) => { const b = e.target.closest("[data-brief-mode]"); if (b) setMode(b.dataset.briefMode); });
 app.on("brief-mode", markMode);
-app.on("brief", () => { const id = frontAlert()?.entity?.id ?? null; app.eachView((v) => { v.announce?.(id, frontAlert()?.id ?? null); }); });
+app.on("brief", () => { const id = frontAlert()?.entity?.id ?? null; app.eachView((v) => { v.announce?.(id, frontAlert()?.id ?? null, frontAlert()?.entity?.cell); }); });
 
 // ------------------------------------------------------------------ end of shift
 let shiftShown = null;

@@ -217,7 +217,7 @@ export class MapView {
     const [x, y] = this.toScreen(c[0] + 0.5, c[1] + 0.5);
     return { x, y, r: Math.max(24, cs * 1.15) };
   }
-  announce(entity, alert) { this.announced = entity; this.announcedAlert = alert; this.dirty = true; }
+  announce(entity, alert, cell) { this.announced = entity; this.announcedAlert = alert; this.announcedCell = cell ? cell.join(",") : null; this.dirty = true; }
   aisle(id) { return this.layout.aisles.find((a) => a.name === id || a.id === id || a.name === `Aisle ${id}`); }
   flyTo(e) {
     if (!e || !this.layout) return;
@@ -445,7 +445,7 @@ export class MapView {
       if (real.has(k) && told) { c.fillStyle = col; c.fillRect(px, py, s, s); } else { c.fillStyle = P.floor; c.fillRect(px, py, s, s); c.strokeStyle = col; c.lineWidth = Math.max(2, cs * 0.08); c.setLineDash([cs * 0.18, cs * 0.12]); c.strokeRect(px + 1, py + 1, s - 2, s - 2); c.setLineDash([]); }
       c.strokeStyle = real.has(k) && told ? on : col; c.lineWidth = Math.max(2, cs * 0.1); c.lineCap = "round"; c.beginPath();
       const q = s * 0.27; c.moveTo(px + q, py + q); c.lineTo(px + s - q, py + s - q); c.moveTo(px + s - q, py + q); c.lineTo(px + q, py + s - q); c.stroke();
-      this.tags.push({ x: (x + 0.5) * cs, y: y * cs, text: told ? `${a ? a.name : "Square"} blocked` : "Obstacle, not reported yet", bg: told ? col : P.paper, fg: told ? on : P.ink, edge: col, rank: 2 });
+      if (k !== this.announcedCell) this.tags.push({ x: (x + 0.5) * cs, y: y * cs, text: told ? `${a ? a.name : "Square"} blocked` : "Obstacle, not reported yet", bg: told ? col : P.paper, fg: told ? on : P.ink, edge: col, rank: 2 });
     }
   }
   gap(a, p, q) {      // is there a break in the aisle between two of its squares?

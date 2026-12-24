@@ -139,7 +139,7 @@ def test_breakdown_and_offline_alerts_resolve_when_the_forklift_is_back():
     asyncio.run(go())
 
 
-def test_blocked_aisle_alert_offers_reopen_after_a_while_and_clears():
+def test_a_sensed_blockage_asks_for_the_spot_to_be_checked_and_clears():
     async def go():
         s = sim(aisle_blocked_min=1.0)
         f = s.fleet.s
@@ -153,11 +153,14 @@ def test_blocked_aisle_alert_offers_reopen_after_a_while_and_clears():
                 break
         (a,) = alerts_of(s, "aisle_blocked")
         assert a.severity == "warning" and a.incidents == 1 and a.entity.get("cell")
-        assert a.suggestion is None, "no reopen offer straight away"
+        assert a.suggestion is None, "no question straight away"
         await s.step(round(60 / f.phys.tick_s) + 2)
         sg = f.alerts.suggestions[a.suggestion]
-        assert sg.label.startswith("Reopen") and sg.intents[0]["action"] == "clear_obstacle"
-        assert any((m["meta"] or {}).get("suggestion") == sg.id for m in f.chat)
+        assert sg.intents == [{"action": "clear_obstacle", "cells": [list(cell)]}], "only the sensed square"
+        assert "Reopen" not in sg.label and "Reopen" not in sg.accept
+        msg = next(m for m in f.chat if (m["meta"] or {}).get("suggestion") == sg.id)
+        assert f"Is it clear?" in msg["text"] and f"({cell[0]},{cell[1]})" in msg["text"]
+        assert "look before answering" in msg["text"]
         s.event("clear_obstacles")
         await s.step(2)
         assert a.state == "resolved" and sg.state == "expired"
@@ -239,9 +242,10 @@ def test_deadline_risk_is_graded_from_the_forecast(spare, risk, severity):
         s.fleet.advisor.forecast()
         assert t.forecast_eta is not None
         t.departs_tick = t.forecast_eta + round(spare * 60 / f.phys.tick_s)
-        s.fleet.advisor.dirty, s.fleet.advisor.last_tick = False, -1
-        s.fleet.advisor.last_forecast = f.tick              # keep this forecast for the check
-        s.fleet.advise()
+        for _ in range(4):                                  # the moves are played out one per advisor step
+            s.fleet.advisor.dirty, s.fleet.advisor.last_tick = False, -1
+            s.fleet.advisor.last_forecast = f.tick          # keep this forecast for the check
+            s.fleet.advise()
         assert t.risk == risk
         snap = next(x for x in f.snapshot()["trucks"] if x["id"] == "Truck 3")
         assert snap["risk"] == risk and snap["forecast_eta"] and snap["margin_min"] == pytest.approx(spare, abs=0.2)
@@ -486,4 +490,64 @@ def test_advisor_stays_cheap_on_the_biggest_site():
         print("advisor on footwear, 300 pallets:", st)
         assert st["runs"] >= 140
         assert st["ms_p95"] < 60 and st["forecast_ms_p95"] < 60, st
+    asyncio.run(go())
+
+
+# ------------------------------------------------------------------ a person's closure is theirs
+@pytest.mark.parametrize("level", ["suggest", "notify", "auto"])
+def test_an_aisle_a_person_closed_is_never_pushed_open(level):
+    """Preview finding: "Reopen Aisle 5" was offered 4 min after a supervisor closed it for oil on the floor."""
+    async def go():
+        s = sim(aisle_closed_ask_min=20.0)
+        f = s.fleet.s
+        for fam in f.autonomy:
+            f.autonomy[fam] = level
+        aisle = f.layout["aisles"][0]["name"]
+        await s.say("Move 4 pallets from shelf A to Truck 1")
+        await s.say(f"{aisle} is blocked, oil on the floor")
+        assert aisle in s.fleet.closed_aisles
+        await s.step(round(19 * 60 / f.phys.tick_s))      # 19 min: well past the sensor question time
+        (a,) = [x for x in alerts_of(s, "aisle_blocked") if x.entity.get("id") == aisle]
+        assert a.severity == "info" and a.suggestion is None and not a.escalated
+        assert a.title == f"{aisle} closed for 19 min" and "blocked" not in a.title
+        assert not [m for m in f.chat if m["role"] == "fleetmind" and "closed for" in m["text"]]
+        assert aisle in s.fleet.closed_aisles and not any("clear" in c and aisle in c for c in f.chips)
+        await s.step(round(2 * 60 / f.phys.tick_s))       # past 20 min: asked once, keeping it closed first
+        asks = [m for m in f.chat if m["role"] == "fleetmind" and "Is it still closed?" in m["text"]]
+        assert len(asks) == 1 and asks[0]["text"].startswith(f"{aisle} has been closed for")
+        acts = asks[0]["meta"]["actions"]
+        assert [x["label"] for x in acts] == ["Still closed", "It's clear now"]
+        assert all(x["kind"] != "suggestion" for x in acts), "both are plain answers, none a recommended move"
+        assert aisle in s.fleet.closed_aisles, "never reopened on its own"
+        await s.say(acts[0]["text"])                       # "Still closed": asked again only much later
+        assert aisle in s.fleet.closed_aisles
+        assert "stays closed" in f.chat[-1]["text"]
+        await s.step(round(5 * 60 / f.phys.tick_s))
+        assert len([m for m in f.chat if "Is it still closed?" in m["text"]]) == 1
+    asyncio.run(go())
+
+
+@pytest.mark.parametrize("level", ["notify", "auto"])
+def test_a_sensed_blockage_is_never_reopened_without_a_person(level):
+    async def go():
+        s = sim(aisle_blocked_min=1.0)
+        f = s.fleet.s
+        for fam in f.autonomy:
+            f.autonomy[fam] = level
+        await s.say("Move 5 pallets from shelf C to Truck 1")
+        await s.step(3)
+        cell = tuple(s.event("block_route")["cell"])
+        for _ in range(120):
+            await s.step()
+            if cell in f.known_obstacles:
+                break
+        await s.step(round(4 * 60 / f.phys.tick_s))
+        (a,) = alerts_of(s, "aisle_blocked")
+        sg = f.alerts.suggestions[a.suggestion]
+        assert sg.state == "open" and cell in f.known_obstacles, "still waiting for a person to check"
+        # even a family set to act on its own does not take a reopening
+        a.suggestion = None
+        sg.state = "expired"
+        s.fleet.advisor._act_or_suggest(a, "deadline", "x", "x?", "x", sg.intents, "done")
+        assert cell in f.known_obstacles and f.alerts.suggestions[a.suggestion].state == "open"
     asyncio.run(go())

@@ -11,12 +11,13 @@
   --mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --r-window: 14px; --r-card: 12px; --r-ctl: 8px;   /* the control room's radii */
 }
+/* a squircle hugs its corner, so it needs a longer reach to look as round as a 14px arc (as in the control room) */
 @supports (corner-shape: squircle) { :root { --r-window: 24px; --r-card: 18px; } }
 :root[data-theme="dark"] {
   color-scheme: dark;
   --page: #111213; --sunk: #1d1e20; --ink: #f1f1f1; --ink-2: #c4c6c9; --ink-3: #a3a5a9; --on-ink: #0b0b0c;
   --line: #2f3134; --edge: #85888c;
-  --red: #cf2a1e; --on-red: #fff; --red-ink: #ff8175; --orange: #ff962e; --on-orange: #000;
+  --red: #a81810; --on-red: #fff; --red-ink: #ff5f4c; --orange: #ff962e; --on-orange: #000;
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -32,10 +33,13 @@ button, input, select, textarea { font: inherit; color: inherit; }
 
 button, .btn {
   display: inline-flex; align-items: center; min-height: 36px; padding: 6px 13px; border: 1px solid var(--edge); border-radius: var(--r-ctl);
-  background: var(--page); font-size: 14.5px; text-decoration: none; cursor: pointer; white-space: nowrap;
+  background: var(--page); font-size: 14.5px; text-decoration: none; cursor: pointer; white-space: nowrap; transition: background-color .1s, border-color .1s, color 80ms;
 }
 button:hover, .btn:hover { background: var(--sunk); border-color: var(--ink); }
 button:disabled { opacity: .5; cursor: default; }
+/* the one action on the page, as in the control room */
+button.go { background: var(--ink); border-color: var(--ink); color: var(--on-ink); font-weight: 700; }
+button.go:hover { background: var(--page); color: var(--ink); }
 .quiet { border-color: transparent; }
 .quiet:hover { border-color: transparent; }
 button.link { min-height: 0; padding: 0; border: 0; background: none; font-size: 13px; color: var(--ink-3); text-decoration: underline; text-underline-offset: 3px; }
@@ -48,7 +52,7 @@ textarea::placeholder { color: var(--ink-3); opacity: 1; }
 
 /* ------------------------------------------------ bar */
 .bar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 4px; padding: 8px max(16px, calc(50vw - 520px)); background: var(--page); border-bottom: 1px solid var(--line); }
-.brand { font: 700 17px/1 var(--mono); letter-spacing: -.01em; text-decoration: none; margin-right: 16px; }
+.brand { font: 700 16px/1 var(--mono); letter-spacing: -.02em; text-decoration: none; margin-right: 16px; }
 .live { font-size: 14px; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .status { padding: 10px max(16px, calc(50vw - 520px)); background: var(--sunk); font-size: 15px; }
 .status.bad { background: var(--orange); color: var(--on-orange); font-weight: 700; }
@@ -121,6 +125,7 @@ tr.sub td { color: var(--ink-2); font-size: 14px; }
 .changebox { margin-top: 10px; }
 .changebox.some { padding: 12px 16px 14px; border: 2px solid var(--ink); border-radius: var(--r-card); }
 .changes li { padding: 3px 0; }
+.changebox .also { margin-top: 4px; color: var(--ink-2); }
 form label { display: block; margin-bottom: 6px; }
 .field { display: flex; gap: 8px; max-width: 520px; }
 .field button { min-height: 40px; }
@@ -178,19 +183,19 @@ form label { display: block; margin-bottom: 6px; }
   }
   .screen, textarea, button { display: none !important; }
   .paper { display: block; }
-  body { font-size: 9pt; line-height: 1.27; }
+  body { font-size: 9pt; line-height: 1.22; }
   .sheet { max-width: none; padding: 0; display: flex; flex-direction: column; min-height: calc(100vh - 1mm); }
   .sheet > * { flex: none; }
   .status { padding: 0 0 5pt; font-size: 9pt; background: none; }
   .status.bad { border: 1.5pt solid #000; padding: 4pt 7pt; margin-bottom: 7pt; }
   h1, .when b { font-size: 16pt; } .head { margin-bottom: 6pt; } .head p { margin-top: 1pt; }
-  .summary, .summary.ok { padding: 6pt 0 7pt; border-top: 2pt solid #000; border-bottom: 2pt solid #000; border-radius: 0; }
+  .summary, .summary.ok { padding: 5pt 0 6pt; border-top: 2pt solid #000; border-bottom: 2pt solid #000; border-radius: 0; }
   .summary .lead { font-size: 18pt; } .summary .rest { font-size: 11pt; } .summary .lead + .rest { margin-top: 2pt; }
   h2 { font-size: 10.5pt; padding-bottom: 2.5pt; border-bottom-width: .75pt; break-after: avoid; }
-  .list, .notes, .signoff { margin-top: 7.5pt; }
+  .list, .notes, .signoff { margin-top: 6.5pt; }
   .notes.empty { display: none; }
   .notes > .said { display: block !important; font-size: 10pt; } .notes h2 { padding-bottom: 1pt; }
-  th, td { padding: 1.9pt 9pt 1.9pt 0; } thead th { font-size: 7.5pt; padding: 1.6pt 9pt 1.2pt 0; }
+  th, td { padding: 1.6pt 9pt 1.6pt 0; } tr.sub td { line-height: 1.2; } thead th { font-size: 7.5pt; padding: 1.6pt 9pt 1.2pt 0; }
   tbody, .settings li { border-top-width: .5pt; }
   tbody, .settings li, .signoff, .figures, .log li { break-inside: avoid; }
   thead { display: table-header-group; }
@@ -207,7 +212,7 @@ form label { display: block; margin-bottom: 6px; }
   .changes li { padding: .5pt 0; }
   /* on paper the blank lines are signed by hand, so the note about typed names stays with the accepted copies */
   .signoff h2, body:not(.copy) .signoff > .fine { display: none; }
-  .copy .signoff > div > p, .copy .changes, .copy .changes li { display: inline; padding: 0; } .copy .changes li::before { content: " "; }
+  .copy .signoff > div > p, .copy .changes, .copy .changes li { display: inline; padding: 0; } .copy .changes li::before, .copy .also::before { content: " "; }
   .signpaper, .signpaper.paper { display: grid; gap: 20pt; }
   .signpaper div { display: flex; align-items: flex-end; gap: 5pt; min-height: 19pt; }
   .signpaper b { flex: 1; font-size: 10.5pt; border-bottom: .5pt solid #000; } .signpaper b:empty { height: 12pt; }

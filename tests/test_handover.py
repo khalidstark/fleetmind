@@ -115,7 +115,7 @@ def test_each_problem_has_its_sentence(kw, want):
 def test_never_more_than_four_sentences():
     s = summarise(facts(frozen=True, bus_ok=False, trucks=[truck(1, "late", -3), truck(2, "hold", None)],
                         places=[place("Aisle 1", "closed")], robots=[robot("A", "broken"), *facts()["robots"]]))
-    assert len(s["lines"]) == 4 and s["lines"][3] == "3 more below."
+    assert len(s["lines"]) == 4 and s["lines"][3] == "3 more in the lists below."
 
 
 # ------------------------------------------------------------------ the lists against the state

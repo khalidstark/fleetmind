@@ -381,7 +381,7 @@ def summarise(f: dict) -> dict:
     if lines:
         if len(lines) > 4:
             n = len(lines) - 3
-            lines = lines[:3] + [f"{n} more below."]
+            lines = lines[:3] + [f"{n} more in the lists below."]
         return {"level": "bad" if bad else "warn", "lines": lines}
     # nothing is wrong: say so, and what that rests on
     left = [t for t in trucks if t["left"]]

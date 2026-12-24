@@ -468,7 +468,7 @@ body.is-offline .mapwrap > canvas { filter: grayscale(.7) brightness(.92); }
 .examples { display: flex; flex-direction: column; gap: 5px; margin-top: 6px; }
 .examples button { justify-content: flex-start; white-space: normal; text-align: left; font-weight: 400; padding: 6px 10px; border-color: var(--line-2); }
 .chatlog:not(:empty) ~ .chatempty { display: none; }
-.msg { max-width: 92%; padding: 7px 11px 7px; border-radius: var(--r-card); white-space: pre-line; font-size: 13.5px; line-height: 1.42; position: relative; }
+.msg { max-width: 92%; overflow-wrap: anywhere; padding: 7px 11px 7px; border-radius: var(--r-card); white-space: pre-line; font-size: 13.5px; line-height: 1.42; position: relative; }
 /* the time sits under the message in plain type; who said it is the side it sits on (and is read out) */
 .msg-meta { display: flex; align-items: baseline; gap: 10px; margin-top: 3px; font-size: 12px; line-height: 1.4; color: var(--ink-2); white-space: normal; font-variant-numeric: tabular-nums; }
 .msg.supervisor { align-self: flex-end; background: var(--ink); color: var(--on-ink); }

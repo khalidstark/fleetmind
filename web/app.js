@@ -205,7 +205,7 @@ app.flashHint = flashHint;
 function errorToast(text) {
   const el = document.createElement("div");
   el.className = "toast critical"; el.setAttribute("role", "alert");
-  el.innerHTML = `<div class="toast-head">${sevIcon("critical")}<div class="toast-title">${esc(text)}</div></div>
+  el.innerHTML = `<div class="toast-head">${sevIcon("critical")}<div class="toast-title">${esc(text.charAt(0).toUpperCase() + text.slice(1))}</div></div>
     <button class="iconbtn toast-x" aria-label="Close"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>`;
   const close = () => { el.classList.add("out"); setTimeout(() => el.remove(), 220); };
   el.querySelector("button").addEventListener("click", close);

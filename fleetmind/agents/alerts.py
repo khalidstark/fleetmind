@@ -191,9 +191,9 @@ class AlertManager:
         if aid:
             a = self.alerts[aid]
             a.last_tick, a.title, a.detail = s.tick, title, detail or a.detail
-            a.incidents += incidents
-            if incidents:
+            if incidents and a.incidents:                  # else: the first report of what is already shown
                 a.count += 1
+            a.incidents += incidents
             if SEVERITY[severity] > SEVERITY[a.severity]:
                 a.severity = severity
                 if a.state == "acked":                 # it got worse: it needs looking at again

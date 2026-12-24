@@ -1,0 +1,223 @@
+/* Shift handover: one sheet of paper, on a screen, a phone and an A4 or Letter page.
+   Same look as the control room: paper, ink, plain grotesk type, hairlines, no boxes in boxes.
+   Loud, in order: the sentence on top (a solid slab when something is wrong), then a solid mark on the thing itself.
+   Everything routine is plain text. State is always a word, never colour alone, so it survives a grey printer. */
+:root {
+  color-scheme: light;
+  --page: #fff; --sunk: #f1f1ef; --ink: #000; --ink-2: #3d3d3d; --ink-3: #595959; --on-ink: #fff;
+  --line: #dcdcd9; --edge: #6f6f6b;
+  --red: #a81810; --on-red: #fff; --red-ink: #a81810; --orange: #f08019; --on-orange: #000;
+  --font: "Helvetica Neue", Helvetica, Arial, "Liberation Sans", sans-serif;
+  --mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --r-window: 14px; --r-card: 12px; --r-ctl: 8px;   /* the control room's radii */
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #111213; --sunk: #1d1e20; --ink: #f1f1f1; --ink-2: #c4c6c9; --ink-3: #a3a5a9; --on-ink: #0b0b0c;
+  --line: #2f3134; --edge: #85888c;
+  --red: #cf2a1e; --on-red: #fff; --red-ink: #ff8175; --orange: #ff962e; --on-orange: #000;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { scroll-padding: 72px 0 24px; -webkit-text-size-adjust: 100%; }
+body { margin: 0; font: 15px/1.42 var(--font); color: var(--ink); background: var(--page); -webkit-font-smoothing: antialiased; }
+h1, h2, p, ul { margin: 0; padding: 0; } ul { list-style: none; }
+a { color: inherit; text-underline-offset: 3px; }
+button, input, select, textarea { font: inherit; color: inherit; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.paper { display: none; }
+.spacer { flex: 1; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+button, .btn {
+  display: inline-flex; align-items: center; min-height: 36px; padding: 6px 13px; border: 1px solid var(--edge); border-radius: var(--r-ctl);
+  background: var(--page); font-size: 14.5px; text-decoration: none; cursor: pointer; white-space: nowrap;
+}
+button:hover, .btn:hover { background: var(--sunk); border-color: var(--ink); }
+button:disabled { opacity: .5; cursor: default; }
+.quiet { border-color: transparent; }
+.quiet:hover { border-color: transparent; }
+button.link { min-height: 0; padding: 0; border: 0; background: none; font-size: 13px; color: var(--ink-3); text-decoration: underline; text-underline-offset: 3px; }
+button.link:hover { color: var(--ink); }
+input[type="text"], select, textarea { border: 1px solid var(--edge); border-radius: var(--r-ctl); background: var(--page); }
+input[type="text"] { min-height: 40px; padding: 7px 11px; width: 100%; }
+select { min-height: 34px; padding: 4px 8px; max-width: 100%; }
+textarea { display: block; width: 100%; padding: 9px 11px; resize: none; overflow: hidden; line-height: 1.42; }
+textarea::placeholder { color: var(--ink-3); opacity: 1; }
+
+/* ------------------------------------------------ bar */
+.bar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 4px; padding: 8px max(16px, calc(50vw - 520px)); background: var(--page); border-bottom: 1px solid var(--line); }
+.brand { font: 700 17px/1 var(--mono); letter-spacing: -.01em; text-decoration: none; margin-right: 16px; }
+.live { font-size: 14px; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.status { padding: 10px max(16px, calc(50vw - 520px)); background: var(--sunk); font-size: 15px; }
+.status.bad { background: var(--orange); color: var(--on-orange); font-weight: 700; }
+
+/* ------------------------------------------------ sheet */
+.sheet { max-width: 1072px; margin: 0 auto; padding: 26px 16px 40px; }
+.head { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; margin-bottom: 16px; }
+h1 { font-size: 30px; line-height: 1.1; font-weight: 400; letter-spacing: -.02em; }
+.head p { color: var(--ink-2); margin-top: 4px; }
+.when { text-align: right; }
+.when b { display: block; font-size: 30px; line-height: 1.1; font-weight: 400; letter-spacing: -.02em; color: var(--ink); font-variant-numeric: tabular-nums; }
+.summary { padding: 18px 22px 20px; border-radius: var(--r-window); }
+.summary .lead { font-size: 32px; line-height: 1.15; font-weight: 700; letter-spacing: -.02em; text-wrap: balance; }
+.summary .rest { font-size: 19px; line-height: 1.35; }
+.summary .lead + .rest { margin-top: 8px; }
+.summary.bad { background: var(--red); color: var(--on-red); }
+.summary.warn { background: var(--orange); color: var(--on-orange); }
+.summary.ok { padding: 2px 0 0; }
+.pointer { margin-top: 12px; }
+
+h2 { font-size: 18px; line-height: 1.2; font-weight: 700; padding-bottom: 7px; border-bottom: 1px solid var(--ink); }
+.list, .notes, .signoff, .earlier { margin-top: 30px; }
+.plain { padding-top: 8px; color: var(--ink-2); }
+
+.notes h2 { border: 0; padding-bottom: 6px; }
+.said { white-space: pre-wrap; overflow-wrap: anywhere; }
+.notes .said { font-size: 16px; }
+body:not(.copy):not(.file) .notes > .said { display: none; }
+.notefoot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; margin-top: 8px; font-size: 14px; color: var(--ink-2); }
+.conflict { margin-top: 10px; padding: 11px 13px; border: 1px solid var(--ink); border-radius: var(--r-card); }
+.conflict p { margin-bottom: 8px; overflow-wrap: anywhere; }
+.error { color: var(--red-ink); font-weight: 700; }
+
+/* ------------------------------------------------ lists: one tbody per thing, its details and note stay with it */
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; vertical-align: baseline; padding: 7px 14px 7px 0; font-weight: 400; }
+thead th { font-size: 13px; color: var(--ink-3); padding: 6px 14px 5px 0; }
+tbody { border-top: 1px solid var(--line); }
+tbody .name { font-weight: 700; }
+.alerts tbody .name { font-weight: 400; }
+.alerts .more { display: block; font-weight: 400; color: var(--ink-2); font-size: 14px; }
+tr.sub td, tr.pin td { padding-top: 0; }
+tr.sub td { color: var(--ink-2); font-size: 14px; }
+.pin .said { white-space: normal; }
+.pin textarea { padding: 6px 10px; }
+.mark { display: inline-block; font-weight: 700; padding: 1px 8px 2px; margin: -1px 0 -2px -8px; border-radius: var(--r-ctl); }
+.mark.bad { background: var(--red); color: var(--on-red); }
+.mark.warn { background: var(--orange); color: var(--on-orange); }
+.mark.tight { padding: 0; margin: 0; }
+.since { color: var(--ink-2); white-space: nowrap; }
+.add { text-align: right; padding-right: 0; white-space: nowrap; width: 1%; }
+/* with a mouse the link waits until its line is pointed at; "Pin a note to" is always there */
+@media screen and (hover: hover) and (min-width: 701px) { .add button { opacity: 0; } tbody:hover .add button, .add button:focus-visible { opacity: 1; } }
+.trucks .name, .robots .name { white-space: nowrap; width: 12%; }
+.trucks .big { width: 24%; } .trucks .team { width: 26%; }
+.robots .big { width: 25%; } .robots .where { width: 20%; }
+.places .name { width: 28%; } .places .big { width: 16%; }
+.alerts .name { width: 50%; }
+
+.settings li { padding: 7px 0; border-top: 1px solid var(--line); } .settings li:first-child { border-top: 0; }
+.figures { display: flex; flex-wrap: wrap; gap: 6px 34px; padding: 10px 0 8px; }
+.figures b { font-size: 20px; font-weight: 400; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+.log { list-style: none; margin: 0; padding: 0; columns: 2; column-gap: 40px; }
+.log li { display: flex; gap: 14px; padding: 5px 0; break-inside: avoid; font-size: 14.5px; }
+.log .t { color: var(--ink-3); font-variant-numeric: tabular-nums; }
+
+/* ------------------------------------------------ handing over */
+.signoff > div, .signoff > form, .signoff > p { margin-top: 12px; }
+.signoff > div:empty { display: none; }
+.changebox { margin-top: 10px; }
+.changebox.some { padding: 12px 16px 14px; border: 2px solid var(--ink); border-radius: var(--r-card); }
+.changes li { padding: 3px 0; }
+form label { display: block; margin-bottom: 6px; }
+.field { display: flex; gap: 8px; max-width: 520px; }
+.field button { min-height: 40px; }
+.fine { font-size: 13.5px; color: var(--ink-3); }
+.signpaper { grid-template-columns: 1fr 1fr; gap: 24px; }
+.signpaper:not(.paper) { display: grid; }
+.signpaper b { display: block; font-size: 20px; overflow-wrap: anywhere; }
+.signpaper span { color: var(--ink-2); }
+.earlier { max-width: 1072px; margin: 0 auto; padding: 0 16px 60px; }
+.earlier li { display: grid; grid-template-columns: 170px 1fr 1.6fr; gap: 14px; padding: 8px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; } .earlier li:first-child { border-top: 0; }
+.earlier p { padding-top: 8px; color: var(--ink-2); } .earlier li span:last-child { color: var(--ink-2); }
+
+/* Squircles where the browser has them, the plain radius elsewhere. The lists themselves stay without boxes. */
+#general { border-radius: var(--r-card); }
+@supports (corner-shape: squircle) { .summary, .conflict, .changebox, .mark, .btn, button, input, select, textarea { corner-shape: squircle; } }
+
+/* ------------------------------------------------ phone: a line becomes a short block, labels move into it */
+@media screen and (max-width: 700px) {
+  .bar { flex-wrap: wrap; gap: 0 2px; padding: 6px 12px; } .bar .live { margin-left: auto; } .bar .spacer { flex: 0 0 100%; }
+  .brand { margin: 8px 0; } .bar .quiet { padding: 6px 10px; } .bar #earlierLink { margin-left: -10px; }
+  .status { padding: 10px 16px; }
+  html { scroll-padding-top: 104px; }
+  .sheet { padding-top: 18px; }
+  h1, .when b { font-size: 24px; } .when span { font-size: 13px; }
+  .head { align-items: flex-start; }
+  .summary { padding: 15px 16px 17px; } .summary .lead { font-size: 26px; } .summary .rest { font-size: 17px; }
+  .list table, .list table tbody { display: block; } .list table thead { display: none; }
+  .list table tbody { padding: 9px 0 10px; }
+  .list table tr { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; }
+  .list table td { display: block; padding: 0; width: auto; }
+  .list table td:empty { display: none; }
+  td[data-l]::before { content: attr(data-l) " "; color: var(--ink-3); }
+  /* name and state fill the first line, the facts follow under it */
+  .list table tr:not(.sub):not(.pin)::before { content: ""; order: 1; flex: 0 0 100%; }
+  .list table td { order: 2; } .list .name, .list .big { order: 0; }
+  .list .name { flex: 1 1 auto; font-size: 16px; } .list table .big { width: auto; margin-left: auto; white-space: nowrap; } .list .big .mark { margin-right: 0; }
+  .list .where { flex: 1 1 50%; } .list .team, .list .wide { flex: 1 1 60%; } .alerts td.wide { order: 3; flex-basis: 100%; }
+  .list table .add { order: 4; margin-left: auto; } .add button.link { min-height: 32px; font-size: 14px; }
+  .pin td, .sub td { flex: 1 1 100%; }
+  .alerts .name { flex-basis: 100%; }
+  .log { columns: 1; }
+  .figures { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; } .figures b { display: block; }
+  textarea, input[type="text"], select { font-size: 16px; }
+  .field { flex-direction: column; } .field button { justify-content: center; min-height: 46px; }
+  .earlier li { grid-template-columns: 1fr; gap: 0; }
+  .signpaper { gap: 14px; }
+}
+
+/* ------------------------------------------------ paper: black on white whatever the theme, no controls */
+@page { size: auto; margin: 9mm 13mm 11mm; @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 8pt Helvetica, Arial, sans-serif; color: #000; } }
+@media print {
+  :root, :root[data-theme="dark"] {
+    color-scheme: light; --page: #fff; --sunk: #fff; --ink: #000; --ink-2: #000; --ink-3: #333; --line: #aaa; --edge: #000;
+    --red: #fff; --on-red: #000; --red-ink: #000; --orange: #fff; --on-orange: #000;
+  }
+  .screen, textarea, button { display: none !important; }
+  .paper { display: block; }
+  body { font-size: 9pt; line-height: 1.27; }
+  .sheet { max-width: none; padding: 0; display: flex; flex-direction: column; min-height: calc(100vh - 1mm); }
+  .sheet > * { flex: none; }
+  .status { padding: 0 0 5pt; font-size: 9pt; background: none; }
+  .status.bad { border: 1.5pt solid #000; padding: 4pt 7pt; margin-bottom: 7pt; }
+  h1, .when b { font-size: 16pt; } .head { margin-bottom: 6pt; } .head p { margin-top: 1pt; }
+  .summary, .summary.ok { padding: 6pt 0 7pt; border-top: 2pt solid #000; border-bottom: 2pt solid #000; border-radius: 0; }
+  .summary .lead { font-size: 18pt; } .summary .rest { font-size: 11pt; } .summary .lead + .rest { margin-top: 2pt; }
+  h2 { font-size: 10.5pt; padding-bottom: 2.5pt; border-bottom-width: .75pt; break-after: avoid; }
+  .list, .notes, .signoff { margin-top: 7.5pt; }
+  .notes.empty { display: none; }
+  .notes > .said { display: block !important; font-size: 10pt; } .notes h2 { padding-bottom: 1pt; }
+  th, td { padding: 1.9pt 9pt 1.9pt 0; } thead th { font-size: 7.5pt; padding: 1.6pt 9pt 1.2pt 0; }
+  tbody, .settings li { border-top-width: .5pt; }
+  tbody, .settings li, .signoff, .figures, .log li { break-inside: avoid; }
+  thead { display: table-header-group; }
+  tr.sub td, .alerts .more { font-size: 8.5pt; }
+  .mark { padding: 0 4pt; margin: 0 0 0 -4.75pt; border: .75pt solid #000; border-radius: 4pt; }
+  .mark.bad { border-width: 1.75pt; margin-left: -5.75pt; } .mark.tight { border: 0; padding: 0; margin: 0; }
+  .robots .name { width: 10%; } .robots .big { width: 23%; white-space: nowrap; } .robots td:nth-child(3) { white-space: nowrap; } .robots .where { width: 20%; }
+  .robots .wide { width: 36%; padding-right: 0; }
+
+  .plain { padding-top: 3pt; } .settings li { padding: 2.4pt 0; }
+  .log { columns: 2; column-gap: 20pt; } .log li { padding: 1pt 0; font-size: 8.5pt; gap: 8pt; }
+  .figures { gap: 2pt 20pt; padding: 3pt 0 2pt; } .figures b { font-size: 11pt; font-weight: 700; }
+  .signoff > div, .signoff > p { margin-top: 5pt; } .changebox.some { padding: 4pt 7pt; border-width: .75pt; border-radius: 0; }
+  .changes li { padding: .5pt 0; }
+  /* on paper the blank lines are signed by hand, so the note about typed names stays with the accepted copies */
+  .signoff h2, body:not(.copy) .signoff > .fine { display: none; }
+  .copy .signoff > div > p, .copy .changes, .copy .changes li { display: inline; padding: 0; } .copy .changes li::before { content: " "; }
+  .signpaper, .signpaper.paper { display: grid; gap: 20pt; }
+  .signpaper div { display: flex; align-items: flex-end; gap: 5pt; min-height: 19pt; }
+  .signpaper b { flex: 1; font-size: 10.5pt; border-bottom: .5pt solid #000; } .signpaper b:empty { height: 12pt; }
+  .signpaper i { width: 17mm; border-bottom: .5pt solid #000; } .signpaper span { flex: none; }
+  .fine { font-size: 7.5pt; } .signoff > .fine { margin-top: 3pt; }
+  /* ruled lines fill what is left of the page, and vanish when nothing is */
+  .sheet > .hand { flex: 1 1 0; min-height: 0; overflow: hidden; container-type: size; }
+  .hand > * { display: none; }
+  @container (min-height: 26mm) {
+    .hand > div { display: block; height: 10pt; }
+    .hand > p { display: block; font-size: 10.5pt; font-weight: 700; }
+    .hand > i { display: block; height: 8mm; border-bottom: .5pt solid #888; }
+  }
+}

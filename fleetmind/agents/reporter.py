@@ -112,6 +112,7 @@ class ReporterAgent:
                 "- Aisle 3 is blocked / Aisle 3 is clear\n"
                 "- Send Forklift B to charge, hold Truck 1, stop all, resume all, status\n"
                 f"- Add a forklift to {list(s.trucks)[0]}, undo, why?\n"
+                "- Prepare the handover (the whole warehouse on one printable page)\n"
                 "- Only suggest from now on / handle charging yourself")
 
     # ------------------------------------------------------------ "why?" (built by rules from the timeline)

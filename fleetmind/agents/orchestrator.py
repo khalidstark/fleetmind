@@ -46,6 +46,7 @@ class Run(TypedDict, total=False):
     counted: int
     choices: list[dict]
     actions: list[dict]
+    link: dict               # a page the reply points to: {"label", "href"}
     alerts: list[str]
     lead: list[str]          # first sentence of the run's outcome (trace)
     focus: list[str]         # trucks the outcome talks about first
@@ -639,6 +640,8 @@ class Orchestrator:
                 meta["actions"] = actions
             if run.get("choices"):
                 meta["choices"] = run["choices"][:8]
+            if run.get("link"):
+                meta["link"] = run["link"]
             if run.get("alerts"):
                 meta["alert"] = run["alerts"][0]
                 meta["alerts"] = run["alerts"]
@@ -1066,6 +1069,12 @@ class Orchestrator:
     def _do_help(self, i: dict, out: Run, run: int) -> None:
         out["post"].append(("raw", self.reporter.help()))
 
+    def _do_handover(self, i: dict, out: Run, run: int) -> None:
+        """"Prepare the handover": the whole warehouse on one page (agents/handover.py)."""
+        from .handover import build, one_line
+        out["post"].append(("raw", "The handover page is ready. " + one_line(build(self))))
+        out["link"] = {"label": "Open the handover page", "href": "/handover"}
+
     def _do_thanks(self, i: dict, out: Run, run: int) -> None:
         open_ = len(self.s.open_tasks())
         out["headline"].append("You're welcome. " + (f"{open_} pallet{'s' if open_ != 1 else ''} still to move; "
@@ -1108,6 +1117,7 @@ class Orchestrator:
                                                                                 aisle=name))
         self.closed_aisles[name] = set(cells)
         s.known_obstacles.update(cells)
+        s.blocks.update({tuple(c): {"tick": s.tick, "by": "supervisor", "robot": None} for c in cells})
         s.nav.invalidate()
         for r in s.robots.values():
             if any(c in s.known_obstacles for c in r.remaining_cells()[1:]):
@@ -1398,6 +1408,7 @@ class Orchestrator:
             s.kpi["incidents"] += 1
             out["counted"] += 1
             s.known_obstacles.add(cell)
+            s.blocks[tuple(cell)] = {"tick": s.tick, "by": "forklift", "robot": r.id}
             s.nav.invalidate()
             hit = [q for q in s.robots.values() if cell in q.remaining_cells()[1:]]
             for q in hit:
@@ -1605,7 +1616,7 @@ def _asked_text(intents: list[dict], text: str) -> str:
                                                 f"in {i['departs_in_minutes']} minutes" if i.get("departs_in_minutes") else "at a new time"),
                  "delay": f"to mark {tr} late", "hold": f"to hold {tr}", "resume": f"to resume {tr or 'the fleet'}",
                  "cancel": f"to cancel what is left for {tr}", "eta": f"when {tr or 'the trucks'} will be ready",
-                 "status": "how the fleet is doing", "help": "what I can do", "charge": f"to send {rb} to charge",
+                 "status": "how the fleet is doing", "handover": "for the shift handover page", "help": "what I can do", "charge": f"to send {rb} to charge",
                  "report_obstacle": f"to close {i.get('aisle')}", "clear_obstacle": f"to reopen {i.get('aisle') or 'it'}",
                  "pause_all": "to stop every forklift", "resume_all": "to start the fleet again",
                  "why": f"why {tr or rb or 'I did that'}", "undo": "to undo my last change",

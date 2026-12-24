@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Shift handover</title>
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f8a8a'/%3E%3Cpath d='M10 23V9h11M10 16h8' fill='none' stroke='%23fff' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<script>
+  // Theme before first paint: the control room's choice, else the system's.
+  (() => { let t = null; try { t = localStorage.getItem("fleetmind.theme"); } catch {}
+    if (t !== "light" && t !== "dark") t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    document.documentElement.dataset.theme = t; })();
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/handover.css">
+<style id="foot"></style>
+</head>
+<body>
+<header class="bar screen">
+  <a class="brand" href="/" translate="no" aria-label="fleetmind, back to the control room">fleetmind</a>
+  <span id="live" class="live">Loading</span>
+  <span class="spacer"></span>
+  <a class="btn quiet" id="earlierLink" href="#earlier">Earlier handovers</a>
+  <button class="quiet" id="downloadBtn">Download</button>
+  <button class="quiet" id="printBtn">Print</button>
+</header>
+<div id="status" class="status" role="status" hidden></div>
+
+<main id="sheet" class="sheet" aria-busy="true">
+  <header class="head">
+    <div>
+      <h1 id="site">Shift handover</h1>
+      <p id="dateline"></p>
+    </div>
+    <p class="when"><b id="time"></b><span id="timeNote"></span></p>
+  </header>
+
+  <section id="summary" class="summary" aria-label="What you need to know"></section>
+  <p id="pointer" class="pointer screen" hidden></p>
+
+  <section id="notes" class="notes" hidden>
+    <h2><label for="general" id="notesTitle">Notes</label></h2>
+    <textarea id="general" class="screen" rows="2" placeholder="What should the next supervisor know that is not in the lists below?"></textarea>
+    <div id="generalText" class="said"></div>
+    <div class="notefoot screen" id="noteFoot">
+      <label>Pin a note to <select id="pinTo"></select></label>
+      <button class="link" id="lastNotes" hidden>Bring back the last handover's notes</button>
+      <span class="spacer"></span><span id="saved" role="status"></span>
+    </div>
+    <div id="conflict" class="conflict screen" role="alert" hidden></div>
+  </section>
+
+  <div id="lists"></div>
+
+  <section id="signoff" class="signoff" hidden>
+    <h2>Handing over</h2>
+    <div id="signState"></div>
+    <form id="outForm" class="screen" hidden>
+      <label for="outName">Your name, as the outgoing supervisor</label>
+      <div class="field"><input id="outName" type="text" autocomplete="name"><button>Ready to hand over</button></div>
+    </form>
+    <form id="inForm" class="screen" hidden>
+      <label for="inName">Your name, as the incoming supervisor</label>
+      <div class="field"><input id="inName" type="text" autocomplete="off"><button>I have read this</button></div>
+    </form>
+    <p id="signError" class="error screen" role="alert" hidden></p>
+    <div id="signPaper" class="signpaper paper"></div>
+    <p class="fine" id="signFine">Names are typed, not checked. This is a record, not a signature.</p>
+  </section>
+  <div id="hand" class="hand paper" aria-hidden="true"><div></div><p>Written by hand</p><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+</main>
+
+<section id="earlier" class="earlier screen" hidden></section>
+<noscript><p class="status bad">This page needs JavaScript.</p></noscript>
+<script type="module" src="/handover.js"></script>
+</body>
+</html>

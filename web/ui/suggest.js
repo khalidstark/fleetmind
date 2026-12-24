@@ -12,12 +12,12 @@ export function suggestionState(s) { return local.get(s.id) || s.state || "open"
 export function suggestionHtml(s, { compact = false } = {}) {
   const state = suggestionState(s);
   if (state === "accepted" || state === "ignored" || state === "expired") {
-    const word = { accepted: "Accepted", ignored: "Ignored", expired: "No longer needed" }[state];
-    return `<div class="sugg done" data-sugg="${esc(s.id)}"><div class="sugg-label">Suggestion · ${word}</div><div class="sugg-text">${esc(s.label || s.text)}</div></div>`;
+    const word = { accepted: "Suggestion accepted", ignored: "Suggestion ignored", expired: "Suggestion no longer needed" }[state];
+    return `<div class="sugg done" data-sugg="${esc(s.id)}"><div class="sugg-label">${word}</div><div class="sugg-text">${esc(s.label || s.text)}</div></div>`;
   }
   const busy = state === "accepting" || state === "ignoring";
   return `<div class="sugg" data-sugg="${esc(s.id)}">
-    <div class="sugg-label"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5a4 4 0 0 1 2.5 7.1V11h-5V9.6A4 4 0 0 1 8 2.5zM6 13.5h4"/></svg>FleetMind suggests</div>
+    <div class="sugg-label">FleetMind suggests</div>
     ${compact ? "" : `<div class="sugg-text">${esc(s.text || s.label)}</div>`}
     <div class="sugg-actions">
       <button class="primary small" data-accept="${esc(s.id)}" ${busy ? "disabled" : ""}>${state === "accepting" ? "Sending…" : esc(s.accept || s.label || "Accept")}</button>

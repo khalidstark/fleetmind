@@ -37,6 +37,13 @@ export function isTyping(e) {
   return t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
 }
 
+// Severity as an icon with a meaning: a warning triangle for critical and warning, an "i" for information.
+export function sevIcon(sev) {
+  const s = sev === "critical" || sev === "warning" ? sev : "info";
+  const path = s === "info" ? '<circle cx="8" cy="8" r="6"/><path d="M8 7.3v3.9M8 4.9v.1"/>' : '<path d="M8 2l6.5 11.5h-13zM8 6.5v3.2M8 11.6v.1"/>';
+  return `<svg class="ico sev-ico ${s}" viewBox="0 0 16 16" aria-hidden="true">${path}</svg>`;
+}
+
 export const ICONS = {
   check: '<svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3 3 7-7"/></svg>',
   clock: '<svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.5 1.5"/></svg>',

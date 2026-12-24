@@ -66,7 +66,8 @@ function kv(intents) {
     .map(([k, v]) => k === "action" ? `<span class="action"><b>${esc(v)}</b></span>` : `<span>${esc(k)} <b>${esc(typeof v === "object" ? JSON.stringify(v) : v)}</b></span>`).join("")}</div>`).join("");
 }
 function rowHtml(e) {
-  return `<i class="who-dot ${esc(e.agent)}" aria-hidden="true"></i><span><span class="act-who">${esc(e.agent)}</span><span class="act-title">${esc(e.title)}</span>
+  const who = String(e.agent || "");
+  return `<span class="act-who">${esc(who.charAt(0).toUpperCase() + who.slice(1))}</span><span><span class="act-title">${esc(e.title)}</span>
     ${e.detail ? `<span class="act-detail">${esc(e.detail)}</span>` : ""}${e.data?.intents ? kv(e.data.intents) : ""}</span>`;
 }
 function headHtml(entries) {
@@ -74,7 +75,9 @@ function headHtml(entries) {
   for (const e of entries) { const s = STEP_LABEL(e); if (s && steps[steps.length - 1] !== s) steps.push(s); }
   let ms = null;
   for (const e of entries) { const m = e.agent === "planner" && /in ([\d.]+) ms/.exec(e.title); if (m) ms = (ms || 0) + Number(m[1]); }
-  return `<time>${esc(entries[0].time)}</time><span class="run-steps">${steps.map((s) => `<span>${s}</span>`).join("")}</span>
+  // the steps in order, as plain words: "Watch, plan, reply"
+  const words = steps.map((s, i) => (i ? s.toLowerCase() : s)).join(", ");
+  return `<time>${esc(entries[0].time)}</time><span class="run-steps">${esc(words)}</span>
     ${ms !== null ? `<span class="run-ms">${Math.round(ms)} ms</span>` : ""}`;
 }
 function appendRows(list) {

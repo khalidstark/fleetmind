@@ -5,7 +5,7 @@ import { $, esc, sleep } from "./util.js";
 function caption(step, text) {
   const c = $("caption");
   if (!text) { c.hidden = true; return; }
-  c.hidden = false; c.innerHTML = `<small>Guided demo · step ${step} of 6</small>${esc(text)}`;
+  c.hidden = false; c.innerHTML = `<small>Guided demo, step ${step} of 6. </small>${esc(text)}`;
 }
 async function until(pred, maxMs) {
   const t0 = Date.now();

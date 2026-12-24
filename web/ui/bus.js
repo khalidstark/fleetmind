@@ -61,7 +61,7 @@ function drawWindow() {
   for (let k = first; k < last; k++) {
     const i = shown[k], r = app.st.bus[i];
     html += `<div class="busrow ${r.dir}${selected === r ? " sel" : ""}" style="top:${k * ROW}px" data-i="${i}" role="button" tabindex="-1">
-      <span class="dir">${r.dir === "down" ? "to" : r.dir === "site" ? "site" : "from"} ${esc(r.robot === "site" ? "" : letterOf(r.robot))}</span><span class="topic">${esc(r.topic)}</span><span class="sum">${esc(r.sum)}</span></div>`;
+      <span class="dir">${r.dir === "down" ? "To" : r.dir === "site" ? "Site" : "From"} ${esc(r.robot === "site" ? "" : letterOf(r.robot))}</span><span class="topic">${esc(r.topic)}</span><span class="sum">${esc(r.sum)}</span></div>`;
   }
   setHtml(rowsEl, html);
 }
@@ -84,7 +84,7 @@ function inspect() {
   const el = $("busInspect");
   el.hidden = !selected;
   if (!selected) return;
-  el.innerHTML = `<div class="bi-head"><span>${esc(selected.topic)}</span><button data-bi="copy">Copy</button><button data-bi="pin">Pin</button><button class="ghost" data-bi="close" aria-label="Close">Close</button></div>
+  el.innerHTML = `<div class="bi-head"><span><code>${esc(selected.topic)}</code></span><button data-bi="copy">Copy</button><button data-bi="pin">Pin</button><button class="ghost" data-bi="close" aria-label="Close">Close</button></div>
     <pre>${esc(JSON.stringify(selected.payload, null, 1))}</pre>`;
 }
 const copy = (r, btn) => navigator.clipboard?.writeText(JSON.stringify(r.payload, null, 2)).then(() => { btn.textContent = "Copied"; setTimeout(() => (btn.textContent = "Copy"), 1200); }, () => {});
@@ -97,7 +97,7 @@ $("busInspect").addEventListener("click", (e) => {
 function drawPins() {
   const el = $("busPins");
   el.hidden = !pins.length;
-  el.innerHTML = pins.map((r, i) => `<div class="pin"><div class="bi-head"><span>Pinned · ${esc(r.topic)}</span><button data-pin-copy="${i}">Copy</button><button class="ghost" data-unpin="${i}">Unpin</button></div><pre>${esc(JSON.stringify(r.payload, null, 1))}</pre></div>`).join("");
+  el.innerHTML = pins.map((r, i) => `<div class="pin"><div class="bi-head"><span>Pinned: <code>${esc(r.topic)}</code></span><button data-pin-copy="${i}">Copy</button><button class="ghost" data-unpin="${i}">Unpin</button></div><pre>${esc(JSON.stringify(r.payload, null, 1))}</pre></div>`).join("");
 }
 $("busPins").addEventListener("click", (e) => {
   const u = e.target.closest("[data-unpin]"), c = e.target.closest("[data-pin-copy]");

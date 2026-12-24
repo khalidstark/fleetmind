@@ -47,12 +47,12 @@
 
   <div class="bar-group right">
     <div class="schips" id="schips">
-      <span class="schip" id="chipLlm" tabindex="0" role="status"><i aria-hidden="true"></i><span class="schip-label">Language</span><span class="schip-val">…</span></span>
-      <span class="schip" id="chipBus" tabindex="0" role="status"><i aria-hidden="true"></i><span class="schip-label">Bus</span><span class="schip-val">…</span></span>
+      <span class="schip" id="chipLlm" tabindex="0" role="status"><span class="schip-val">Reading orders</span></span>
+      <span class="schip" id="chipBus" tabindex="0" role="status"><span class="schip-val">Message bus</span></span>
     </div>
 
     <div class="menu" id="autonomyMenu">
-      <button class="ghost autonomy-btn" data-menu aria-haspopup="true" aria-expanded="false" title="How much FleetMind may do on its own">
+      <button class="autonomy-btn" data-menu aria-haspopup="true" aria-expanded="false" title="How much FleetMind may do on its own">
         <span class="lbl">Autonomy</span> <b id="autonomyLabel">Suggest</b>
         <svg class="ico caret" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>
       </button>
@@ -126,9 +126,9 @@
   </header>
   <div class="ac-filters" role="group" aria-label="Filter alerts">
     <button class="fchip on" data-sev="all" aria-pressed="true">All</button>
-    <button class="fchip" data-sev="critical" aria-pressed="false"><i class="sev critical" aria-hidden="true"></i>Critical</button>
-    <button class="fchip" data-sev="warning" aria-pressed="false"><i class="sev warning" aria-hidden="true"></i>Warning</button>
-    <button class="fchip" data-sev="info" aria-pressed="false"><i class="sev info" aria-hidden="true"></i>Info</button>
+    <button class="fchip" data-sev="critical" aria-pressed="false">Critical</button>
+    <button class="fchip" data-sev="warning" aria-pressed="false">Warning</button>
+    <button class="fchip" data-sev="info" aria-pressed="false">Info</button>
     <label class="check small"><input type="checkbox" id="acResolved"> Resolved</label>
   </div>
   <div class="ac-list" id="acList"></div>
@@ -213,11 +213,11 @@
 
     <footer class="mapfoot">
       <ol class="loop" id="loop" aria-label="The agent loop">
-        <li data-step="understand"><i aria-hidden="true"></i><b>Understand</b></li>
-        <li data-step="plan"><i aria-hidden="true"></i><b>Plan</b></li>
-        <li data-step="act"><i aria-hidden="true"></i><b>Act</b></li>
-        <li data-step="watch"><i aria-hidden="true"></i><b>Watch</b></li>
-        <li data-step="replan"><i aria-hidden="true"></i><b>Re-plan</b></li>
+        <li data-step="understand"><b>Understand</b></li>
+        <li data-step="plan"><b>Plan</b></li>
+        <li data-step="act"><b>Act</b></li>
+        <li data-step="watch"><b>Watch</b></li>
+        <li data-step="replan"><b>Re-plan</b></li>
       </ol>
       <span class="loopnote" id="planNote">Planner and two solvers</span>
       <span class="loopnote ago" id="replanAgo"></span>
@@ -263,12 +263,12 @@
         <label class="check small"><input type="checkbox" id="showRoutine"> Routine</label>
       </div>
       <div class="agentfilter" id="agentFilter" role="group" aria-label="Show agents">
-        <button class="fchip on" data-agent="command" aria-pressed="true"><i class="who-dot command" aria-hidden="true"></i>Command</button>
-        <button class="fchip on" data-agent="planner" aria-pressed="true"><i class="who-dot planner" aria-hidden="true"></i>Planner</button>
-        <button class="fchip on" data-agent="orchestrator" aria-pressed="true"><i class="who-dot orchestrator" aria-hidden="true"></i>Orchestrator</button>
-        <button class="fchip on" data-agent="monitor" aria-pressed="true"><i class="who-dot monitor" aria-hidden="true"></i>Monitor</button>
-        <button class="fchip on" data-agent="reporter" aria-pressed="true"><i class="who-dot reporter" aria-hidden="true"></i>Reporter</button>
-        <button class="fchip on" data-agent="advisor" aria-pressed="true"><i class="who-dot advisor" aria-hidden="true"></i>Advisor</button>
+        <button class="fchip on" data-agent="command" aria-pressed="true">Command</button>
+        <button class="fchip on" data-agent="planner" aria-pressed="true">Planner</button>
+        <button class="fchip on" data-agent="orchestrator" aria-pressed="true">Orchestrator</button>
+        <button class="fchip on" data-agent="monitor" aria-pressed="true">Monitor</button>
+        <button class="fchip on" data-agent="reporter" aria-pressed="true">Reporter</button>
+        <button class="fchip on" data-agent="advisor" aria-pressed="true">Advisor</button>
       </div>
       <div id="activity" class="activity" aria-live="off"></div>
     </section>

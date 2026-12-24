@@ -1,7 +1,7 @@
 // The alert centre: bell and count, the panel with filters, toasts over the map with Show me and Acknowledge,
 // and (only once the user switches them on) a sound and a browser notification for critical alerts.
 import { app, schedule, renderer } from "./core.js";
-import { $, esc, setHtml, setText, store, ICONS } from "./util.js";
+import { $, esc, setHtml, setText, store, ICONS, sevIcon } from "./util.js";
 import { suggestionHtml } from "./suggest.js";
 
 const SEV_RANK = { critical: 0, warning: 1, info: 2 };
@@ -23,6 +23,14 @@ export function entityText(e) {
   if (e.kind === "cell" && e.cell) return `square (${e.cell.join(", ")})`;
   if (e.kind === "system") return "System";
   return e.id || "";
+}
+
+// "Forklift A at 13:34, 2 times": where, when and how often, in plain words
+function whereWhen(a) {
+  const where = entityText(a.entity);
+  let s = where && a.last_seen ? `${where} at ${a.last_seen}` : where || (a.last_seen ? `At ${a.last_seen}` : "");
+  if (a.count > 1) s += `${s ? ", " : ""}${a.count} times`;
+  return s;
 }
 
 // ------------------------------------------------------------------ incoming state
@@ -127,9 +135,9 @@ renderer("toasts", () => {
     if (!t.hover && t.until < now) { dropToast(id); continue; }
     const a = byId(id) || t.alert; t.alert = a;
     t.el.hidden = i++ >= MAX_TOASTS;
-    setHtml(t.el, `<div class="toast-head"><i class="sev ${esc(a.severity)}" aria-hidden="true"></i><div class="toast-title">${a.escalated ? "Still open: " : ""}${esc(a.title)}</div></div>
+    setHtml(t.el, `<div class="toast-head">${sevIcon(a.severity)}<div class="toast-title">${a.escalated ? "Still open: " : ""}${esc(a.title)}</div></div>
       ${a.detail ? `<div class="toast-detail">${esc(a.detail)}</div>` : ""}
-      <div class="toast-meta">${esc(entityText(a.entity))}${a.last_seen ? ` · ${esc(a.last_seen)}` : ""}${a.count > 1 ? ` · ${a.count}×` : ""}</div>
+      <div class="toast-meta">${esc(whereWhen(a))}</div>
       ${a.suggestion && (a.suggestion.state || "open") === "open" ? `<div class="sugg-wrap">${suggestionHtml(a.suggestion, { compact: true })}</div>` : ""}
       <div class="toast-actions">
         ${a.entity && a.entity.kind !== "system" ? `<button class="small" data-alert-act="show" data-id="${esc(id)}">${ICONS.target}Show me</button>` : ""}
@@ -162,7 +170,7 @@ function alarm(a) {
   if (prefs.sound) beep();
   if (prefs.notify && "Notification" in window && Notification.permission === "granted" && (document.hidden || !document.hasFocus())) {
     try {
-      const n = new Notification(`FleetMind: ${a.title}`, { body: [a.detail, entityText(a.entity)].filter(Boolean).join(" · "), tag: a.id });
+      const n = new Notification(`FleetMind: ${a.title}`, { body: [a.detail, whereWhen(a)].filter(Boolean).join("\n"), tag: a.id });
       n.onclick = () => { window.focus(); showMe(a); n.close(); };
     } catch {}
   }
@@ -224,13 +232,14 @@ renderer("alerts", () => {
     .sort((a, b) => (a.state === "resolved") - (b.state === "resolved") || (a.state === "acked") - (b.state === "acked")
       || (SEV_RANK[a.severity] ?? 3) - (SEV_RANK[b.severity] ?? 3) || String(b.last_seen).localeCompare(String(a.last_seen)));
   const open = list.filter((a) => a.state === "raised").length;
-  setText($("acCount"), raw ? `${open} new · ${list.filter((a) => a.state === "acked").length} acknowledged` : "");
+  const acked = list.filter((a) => a.state === "acked").length;
+  setText($("acCount"), !raw ? "" : !open && !acked ? "" : acked ? `${open} new and ${acked} acknowledged` : `${open} new`);
   $("acAckAll").disabled = !open;
   let html;
   if (!Array.isArray(raw)) html = `<div class="ac-empty"><b>No alerts from this server</b>This warehouse server does not send alerts yet. Problems still appear in the chat and in How it decided.</div>`;
   else if (!rows.length) html = `<div class="ac-empty"><b>${list.length ? "Nothing matches" : "All clear"}</b>${list.length ? "Try another filter, or show resolved alerts." : "FleetMind is watching batteries, deadlines, aisles and the forklifts' signals. Anything that needs you appears here."}</div>`;
   else html = rows.map((a) => `<div class="alert-row ${esc(a.severity)} ${esc(a.state)}" data-id="${esc(a.id)}">
-      <div class="ar-head"><i class="sev ${esc(a.severity)}" aria-hidden="true"></i><span class="ar-title"><span class="sr">${esc(a.severity)}: </span>${esc(a.title)}</span><span class="ar-state ${esc(a.state)}">${STATE_WORD[a.state] || esc(a.state)}</span></div>
+      <div class="ar-head">${sevIcon(a.severity)}<span class="ar-title"><span class="sr">${esc(a.severity)}: </span>${esc(a.title)}</span><span class="ar-state ${esc(a.state)}">${STATE_WORD[a.state] || esc(a.state)}</span></div>
       ${a.detail ? `<div class="ar-detail">${esc(a.detail)}</div>` : ""}
       <div class="ar-meta"><span>${esc(entityText(a.entity))}</span><span>${esc(a.first_seen || "")}${a.last_seen && a.last_seen !== a.first_seen ? `–${esc(a.last_seen)}` : ""}</span>
         ${a.count > 1 ? `<span>${a.count} times</span>` : ""}${a.escalated ? `<span class="esc">Escalated</span>` : ""}

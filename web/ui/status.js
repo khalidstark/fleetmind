@@ -26,20 +26,21 @@ function renderChips(m) {
   const llmName = h.llm || ({ muse: "Muse Spark", claude: "Claude" }[mode]) || "Built-in rules";
   const usesModel = h.llm ? !/rules/i.test(h.llm) : mode && mode !== "rules";
   const llm = $("chipLlm");
-  let cls = usesModel ? "ok" : "", val = usesModel ? llmName : "Rules";
-  if (h.llm_fallback) { cls = "degraded"; val = `${llmName}, fallback`; }
+  // a plain sentence; colour only when something is wrong
+  let cls = "", val = usesModel ? `${llmName} reads the orders` : "Rules read the orders";
+  if (h.llm_fallback) { cls = "degraded"; val = `Rules took over from ${llmName}`; }
   llm.className = "schip " + cls; setText(llm.querySelector(".schip-val"), val);
   llm.dataset.tip = (usesModel ? `${init.llm || llmName} reads the supervisor's orders.` : "No language model key is set, so built-in rules read the orders.\nSet MODEL_API_KEY (Muse) or ANTHROPIC_API_KEY (Claude).")
     + (h.llm_fallback ? "\nThe model did not answer the last time; the rules took over." : "");
-  llm.setAttribute("aria-label", `Language: ${val}`);
+  llm.setAttribute("aria-label", val);
   const busName = h.bus || ((init.bus || "").startsWith("MQTT") ? "mqtt" : "memory");
   const mqtt = /mqtt/i.test(busName), busOk = h.bus_ok !== false;
   const bus = $("chipBus");
-  bus.className = "schip " + (!busOk ? "bad" : mqtt ? "ok" : "");
-  const bval = !busOk ? "Broker down" : mqtt ? "MQTT" : "In-process";
+  bus.className = "schip" + (!busOk ? " bad" : "");
+  const bval = !busOk ? "Message broker down" : mqtt ? "MQTT message bus" : "In-process message bus";
   setText(bus.querySelector(".schip-val"), bval);
   bus.dataset.tip = !busOk ? "The MQTT broker is not answering. Orders cannot reach the forklifts." : init.bus || "Message bus";
-  bus.setAttribute("aria-label", `Bus: ${bval}`);
+  bus.setAttribute("aria-label", bval);
 }
 
 // ------------------------------------------------------------------ autonomy

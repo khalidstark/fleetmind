@@ -2,7 +2,7 @@
 // the socket, the controls and the layout states (drawer, phone screens, offline, connecting).
 import { MapView } from "./render.js";
 import { app, schedule, renderer } from "./ui/core.js";
-import { $, esc, setText, store } from "./ui/util.js";
+import { $, esc, setText, store, sevIcon } from "./ui/util.js";
 import { initTheme } from "./ui/theme.js";
 import { initTabs, setTab } from "./ui/tabs.js";
 import { initMenus, closeMenus } from "./ui/menus.js";
@@ -205,7 +205,7 @@ app.flashHint = flashHint;
 function errorToast(text) {
   const el = document.createElement("div");
   el.className = "toast critical"; el.setAttribute("role", "alert");
-  el.innerHTML = `<div class="toast-head"><i class="sev critical" aria-hidden="true"></i><div class="toast-title">${esc(text)}</div></div>
+  el.innerHTML = `<div class="toast-head">${sevIcon("critical")}<div class="toast-title">${esc(text)}</div></div>
     <button class="iconbtn toast-x" aria-label="Close"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>`;
   const close = () => { el.classList.add("out"); setTimeout(() => el.remove(), 220); };
   el.querySelector("button").addEventListener("click", close);
@@ -311,8 +311,8 @@ renderer("shift", () => {
   const k = m.fleet.kpi;
   const late = ordered.filter((t) => { const i = truckInfo(t); return t.done && t.departs && t.done > t.departs || i.risk === "late"; }).length;
   const card = $("shiftDone");
-  card.innerHTML = `<div class="eyebrow"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3 3 7-7"/></svg>Shift complete</div>
-    <h3 id="shiftTitle">${ordered.length === 1 ? `${esc(ordered[0].id)} is` : `All ${ordered.length} trucks are`} loaded</h3>
+  card.innerHTML = `<h3 id="shiftTitle">Shift complete</h3>
+    <p>${ordered.length === 1 ? `${esc(ordered[0].id)} is` : `All ${ordered.length} trucks are`} loaded.</p>
     <div class="sumgrid">
       <div><b>${k.delivered}</b><span>Pallets</span></div>
       <div><b>${late}</b><span>Late trucks</span></div>

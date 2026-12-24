@@ -60,20 +60,24 @@ function msgNode(m) {
   div.className = `msg ${m.role} ${kind}${card ? " card" : ""}${meta.error ? " error" : ""}`;
   div.dataset.text = (m.text || "").toLowerCase();
   if (meta.run != null) div.dataset.run = meta.run;
+  // who said it is the side the bubble sits on (and is read out); the time goes under the message in plain type
+  const who = m.role === "supervisor" ? "You" : "FleetMind";
+  const foot = card ? "" : `<div class="msg-meta"><span class="sr">${who}, </span><time>${esc(m.time)}</time>${meta.error ? `<span class="msg-flag">Not done</span>` : ""}${m.role !== "supervisor" && meta.run != null ? `<button class="trace-link" data-run="${esc(meta.run)}">How it decided</button>` : ""}</div>`;
   let html = card
-    ? `<div class="card-label">${esc(card)} · ${esc(m.time)}</div>${esc(m.text)}`
-    : `<time>${m.role === "supervisor" ? "You" : "FleetMind"}, ${esc(m.time)}${m.role !== "supervisor" && meta.run != null ? `<button class="trace-link" data-run="${esc(meta.run)}">How it decided</button>` : ""}</time>${esc(m.text)}`;
+    ? `<div class="card-head"><b>${esc(card)}</b><time>${esc(m.time)}</time></div>${esc(m.text)}`
+    : esc(m.text);
   if (Array.isArray(meta.items) && meta.items.length) {
     // the newest five, with their times; the rest are in the chat above and in How it decided
     const shown = meta.items.slice(-5), more = meta.items.length - shown.length;
     html += `<ul>${shown.map((i) => typeof i === "string" ? `<li>${esc(i)}</li>`
-      : `<li>${i.time ? `<span class="t">${esc(i.time)}</span> ` : ""}${esc(i.text)}</li>`).join("")}</ul>`
+      : `<li>${i.time ? `<span class="t">${esc(i.time)}</span>` : ""}<span>${esc(i.text)}</span></li>`).join("")}</ul>`
       + (more > 0 ? `<div class="more">and ${more} earlier ${more === 1 ? "update" : "updates"} in the chat above</div>` : "");
   }
   const buttons = [];
   for (const a of meta.actions || []) buttons.push(`<button data-action='${esc(JSON.stringify(a))}'>${esc(a.label)}</button>`);
   for (const c of meta.choices || []) buttons.push(`<button class="choice" data-say="${esc(c.text)}">${esc(c.label)}</button>`);
   if (!meta.choices && /\(yes\s*\/\s*no\)\s*$/i.test(m.text || "")) buttons.push(`<button class="choice" data-say="yes">Yes</button><button class="choice" data-say="no">No</button>`);
+  html += foot;
   if (buttons.length) html += `<div class="msg-actions">${buttons.join("")}</div>`;
   div.innerHTML = html;
   return div;

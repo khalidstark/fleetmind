@@ -1,6 +1,6 @@
 // Trucks rail, forklift pills and the selected forklift's card.
 import { app, schedule, renderer } from "./core.js";
-import { $, esc, setHtml, setText, hm, minsText, ICONS } from "./util.js";
+import { $, esc, setHtml, setText, hm, minsText, plural, ICONS } from "./util.js";
 
 export const STATUS = { idle: "Idle", moving: "Driving", loading: "Picking up", unloading: "Dropping off", charging: "Charging",
   blocked: "Blocked", error: "Broken down", offline: "No signal", paused: "Paused" };
@@ -33,7 +33,7 @@ function truckCard(t, first) {
       <div class="truck-note">No pallets ordered</div></button>`;
   }
   let fig, note;
-  if (done) { fig = `${ICONS.check}Loaded${t.done ? " at " + esc(t.done) : ""}`; note = `${t.loaded} pallets, departs ${esc(t.departs)}`; }
+  if (done) { fig = `${ICONS.check}Loaded${t.done ? " at " + esc(t.done) : ""}`; note = `${plural(t.loaded, "pallet")}, departs ${esc(t.departs)}`; }
   else if (t.hold) { fig = `${ICONS.pause}On hold`; note = `Departs ${esc(t.departs)}`; }
   else if (margin !== null) {
     const late = margin < 0;
@@ -44,8 +44,8 @@ function truckCard(t, first) {
     note = `Departs ${esc(t.departs)}`;
   }
   let tags = "";
-  if (t.late && !done) tags += `<span class="tag hold">driver late</span>`;
-  if (t.pinned && !done) tags += `<span class="tag info">prioritised</span>`;
+  if (t.late && !done) tags += `<span class="tag hold">Driver late</span>`;
+  if (t.pinned && !done) tags += `<span class="tag info">Prioritised</span>`;
   const pct = Math.round((100 * t.loaded) / Math.max(1, t.needed));
   const label = `${t.id}: ${t.loaded} of ${t.needed} loaded. ${fig.replace(/<[^>]+>/g, "")}`;
   return `<button class="truck r-${risk}${sel}" data-truck="${esc(t.id)}" aria-pressed="${!!sel}" aria-label="${esc(label)}">

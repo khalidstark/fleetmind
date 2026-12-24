@@ -47,6 +47,8 @@ class RobotController:
 
         bus.subscribe(topics.order(rid), self._on_order)
         bus.subscribe(topics.instant(rid), self._on_instant)
+        # VDA 5050 last will: if the vehicle drops off the network the broker reports it for us
+        bus.add_will(topics.connection(rid), {"serialNumber": rid, "connectionState": "CONNECTIONBROKEN"})
 
     # ------------------------------------------------------------ inbound
     def _on_order(self, topic: str, order: dict) -> None:

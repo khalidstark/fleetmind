@@ -32,6 +32,7 @@ class Runtime:
         self.generation = 0
         self._dirty = True
         self._next = time.monotonic()
+        self._tasks: set[asyncio.Task] = set()
         self.start(os.environ.get("FLEETMIND_LAYOUT", "crossdock"))
 
     def start(self, layout_id: str) -> None:
@@ -83,9 +84,10 @@ class Runtime:
         if cur.get("grid_version") != sim.world.grid.version:
             out["grid"] = sim.world.grid.grid_strings()
             cur["grid_version"] = sim.world.grid.version
-        out["timeline"] = s.timeline[cur["timeline"]:]
-        out["chat"] = s.chat[cur["chat"]:]
-        cur["timeline"], cur["chat"] = len(s.timeline), len(s.chat)
+        # the page gets what it has not seen yet, by id: the timeline and chat are ring buffers
+        out["timeline"] = s.timeline.since(cur["timeline"])
+        out["chat"] = s.chat.since(cur["chat"])
+        cur["timeline"], cur["chat"] = s.timeline.last_id, s.chat.last_id
         msgs = [m for m in sim.messages if m["id"] > cur["msg"]]
         if msgs:
             cur["msg"] = msgs[-1]["id"]
@@ -103,6 +105,21 @@ class Runtime:
         for ws in dead:
             self.clients.pop(ws, None)
 
+    def spawn(self, coro) -> asyncio.Task:
+        """Run a coroutine in the background and log it if it fails (instead of losing the error)."""
+        task = asyncio.get_running_loop().create_task(coro)
+        self._tasks.add(task)
+        task.add_done_callback(self._task_done)
+        return task
+
+    def _task_done(self, task: asyncio.Task) -> None:
+        self._tasks.discard(task)
+        if task.cancelled():
+            return
+        e = task.exception()
+        if e is not None:
+            print("background task failed:", repr(e))
+
     def act(self, msg: dict) -> dict:
         """One entry point for everything the page (or curl) can ask for."""
         kind = msg.get("type")
@@ -111,8 +128,10 @@ class Runtime:
         if kind == "command":
             text = str(msg.get("text", "")).strip()[:400]
             if text:
-                asyncio.get_running_loop().create_task(sim.fleet.handle_command(text))
-            return {"ok": bool(text)}
+                run = msg.get("run")
+                self.spawn(sim.fleet.handle_command(text, req=msg.get("req"),
+                                                    about_run=int(run) if str(run or "").isdigit() else None))
+            return {"ok": bool(text)} if text else {"ok": False, "error": "empty message"}
         if kind == "event" and msg.get("kind") == "urgent_order":
             s = sim.fleet.s
             trucks = sorted(s.trucks.values(), key=lambda t: (t.needed, t.id))
@@ -126,7 +145,7 @@ class Runtime:
                     if acc >= mark:
                         break
             text = f"Urgent: move 3 pallets from shelf {shelf} to {trucks[0].id} right now"
-            asyncio.get_running_loop().create_task(sim.fleet.handle_command(text))
+            self.spawn(sim.fleet.handle_command(text, req=msg.get("req")))
             return {"ok": True, "text": text}
         if kind == "event":
             args = {k: v for k, v in msg.items() if k not in ("type", "kind")}
@@ -184,7 +203,8 @@ async def api_log():
     """Every decision, for audit: the agent timeline, the conversation and the last robot messages."""
     s = runtime.sim.fleet.s
     body = {"site": runtime.sim.layout["name"], "exported_at": s.now(), "kpi": s.snapshot()["kpi"],
-            "conversation": s.chat, "decisions": s.timeline, "last_messages": list(runtime.sim.messages)[-200:]}
+            "conversation": s.history["chat"], "decisions": s.history["timeline"],
+            "last_messages": list(runtime.sim.messages)[-200:]}
     return JSONResponse(body, headers={"Content-Disposition": 'attachment; filename="fleetmind-decision-log.json"'})
 
 

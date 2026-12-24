@@ -8,6 +8,7 @@ FleetMind talks to the warehouse only through the message bus.
 """
 from __future__ import annotations
 
+import asyncio
 import math
 import time
 from collections import deque
@@ -58,6 +59,8 @@ class Orchestrator:
         self._runs = 0
         self._last_plan_tick = 0
         self._last_rebalance = 0
+        self._cmd_lock = asyncio.Lock()       # commands are understood and applied one at a time
+        self._cmd_done: asyncio.Event | None = None
         self.graph = self._build_graph()
 
         t = self.topics
@@ -190,18 +193,37 @@ class Orchestrator:
             self._incidents.append({"type": "charged", "robot": r.id})
 
     # ================================================================ entry points
-    async def handle_command(self, text: str) -> None:
-        """Parse a supervisor message (may call the LLM) and queue it for the graph."""
-        s = self.s
-        s.kpi["commands"] += 1
-        s.say("supervisor", text, "command")
-        ctx = {"shelves": s.grid.shelf_names(), "trucks": list(s.trucks),
-               "robots": [r.name for r in s.robots.values()],
-               "aisles": [a["name"] for a in s.layout.get("aisles", [])],
-               "pending": self.pending,
-               "history": [{"role": m["role"], "text": m["text"]} for m in s.chat[-7:-1]]}
-        parsed = await self.command.parse(text, ctx)
-        self._queue.append({"kind": "command", "text": text, "parsed": parsed})
+    async def handle_command(self, text: str, req: str | None = None, about_run: int | None = None) -> None:
+        """Parse a supervisor message (may call the LLM) and queue it for the graph.
+
+        Commands are taken one at a time: a second message waits until the first has been applied,
+        so it is read against the right pending question ("cancel Truck 2" then a quick "yes")."""
+        async with self._cmd_lock:
+            prev = self._cmd_done
+            if prev is not None and not prev.is_set():
+                try:
+                    await asyncio.wait_for(prev.wait(), timeout=30)
+                except asyncio.TimeoutError:
+                    pass
+            s = self.s
+            s.kpi["commands"] += 1
+            s.say("supervisor", text, "command", {"req": req} if req else None)
+            ctx = {"shelves": s.grid.shelf_names(), "trucks": list(s.trucks),
+                   "robots": [r.name for r in s.robots.values()],
+                   "aisles": [a["name"] for a in s.layout.get("aisles", [])],
+                   "pending": self.pending,
+                   "history": [{"role": m["role"], "text": m["text"]} for m in s.chat[-7:-1]]}
+            try:
+                parsed = await self.command.parse(text, ctx)
+            except Exception as e:
+                s.say("fleetmind", "Sorry, I could not read that message. Please try again.", "error",
+                      {"req": req, "error": True})
+                s.log("command", "Could not read the message", f"{type(e).__name__}: {e}"[:200], "warn")
+                raise
+            done = asyncio.Event()
+            self._cmd_done = done
+            self._queue.append({"kind": "command", "text": text, "parsed": parsed, "req": req,
+                                "about_run": about_run, "_done": done})
 
     async def command_and_wait(self, text: str) -> None:
         await self.handle_command(text)
@@ -211,8 +233,19 @@ class Orchestrator:
         n = 0
         while self._queue:
             trigger = self._queue.popleft()
+            done = trigger.pop("_done", None)
             self._runs += 1
-            await self.graph.ainvoke({"run": self._runs, "trigger": trigger})
+            try:
+                await self.graph.ainvoke({"run": self._runs, "trigger": trigger})
+            except Exception as e:
+                self.s.log("orchestrator", "Run failed", f"{type(e).__name__}: {e}"[:200], "warn", self._runs)
+                if trigger["kind"] == "command":
+                    self.s.say("fleetmind", "Sorry, that did not work. Nothing was changed on the floor.", "error",
+                               {"req": trigger.get("req"), "error": True, "run": self._runs})
+                raise
+            finally:
+                if done is not None:
+                    done.set()
             n += 1
         return n
 
@@ -324,7 +357,10 @@ class Orchestrator:
         if text:
             kind = run.get("kind", "reply")
             s.log("reporter", "Reported to supervisor", text.split("\n")[0][:140], "info", run["run"])
-            s.say("fleetmind", text, kind)
+            meta = {"run": run["run"]}
+            if run["trigger"].get("req"):
+                meta["req"] = run["trigger"]["req"]
+            s.say("fleetmind", text, kind, meta)
         return {}
 
     # ================================================================ intents
@@ -594,6 +630,7 @@ class Orchestrator:
         truck = self._truck(i, out)
         if truck is None:
             return
+        self.pending = None
         truck.hold = True
         out["headline"].append(f"Understood: loading of {truck.id} is on hold. Forklifts already carrying a "
                                "pallet for it finish their drop.")
@@ -604,7 +641,10 @@ class Orchestrator:
     def _do_resume(self, i: dict, out: Run, run: int) -> None:
         truck = self._truck(i, out)
         if truck is None:
+            if i.get("truck"):
+                return                  # a truck was named but does not exist: _truck said so
             return self._do_resume_all(i, out, run)
+        self.pending = None
         truck.hold = False
         out["headline"].append(f"Understood: {truck.id} resumes loading.")
         out["post"] += [("team", truck.id), ("eta", truck.id)]
@@ -696,7 +736,24 @@ class Orchestrator:
     def _do_charge(self, i: dict, out: Run, run: int) -> None:
         r = self.s.find_robot(i.get("robot"))
         if r is None:
-            out["headline"].append("Which forklift should charge? " + ", ".join(x.name for x in self.s.robots.values()))
+            if i.get("robot"):
+                out["headline"].append(f"There is no {i['robot']} here (forklifts: "
+                                       f"{', '.join(x.name for x in self.s.robots.values())}).")
+            else:
+                out["headline"].append("Which forklift should charge? " + ", ".join(x.name for x in self.s.robots.values()))
+            return
+        self.pending = None
+        why = ("is offline, so it cannot receive the order. Check its radio first" if not r.online else
+               "has broken down and cannot drive to a charger. It needs a technician first" if r.broken else None)
+        if why:
+            out["headline"].append(f"{r.name} {why}.")
+            self.s.log("orchestrator", "Charge not sent", f"{r.name} {why}", "warn", run)
+            return
+        if r.status == "charging":
+            out["headline"].append(f"{r.name} is already charging ({round(r.battery)}%).")
+            return
+        if r.wants_charge:
+            out["headline"].append(f"{r.name} is already on its way to a charger ({round(r.battery)}%).")
             return
         r.wants_charge = True
         tail = " after it drops its pallet" if r.load else ""
@@ -801,8 +858,11 @@ class Orchestrator:
             s.log("monitor", f"{r.name} went silent", f"no report for {inc['silent_for']} ticks "
                   f"(last seen at {s.place(r.pos)})", "alert", run)
             s.log("orchestrator", "Monitor -> Planner", f"tasks paused, {n} reassigned", "action", run)
-            out["headline"].append(f"{r.name} has gone silent (no report for {round(inc['silent_for'] * s.clock.seconds)} s, last seen at "
-                                   f"{s.place(r.pos)}). I paused its tasks"
+            gone = (f"{r.name} lost its connection (the broker reported it, last seen at {s.place(r.pos)})"
+                    if inc.get("will") else
+                    f"{r.name} has gone silent (no report for {round(inc['silent_for'] * s.clock.seconds)} s, last seen at "
+                    f"{s.place(r.pos)})")
+            out["headline"].append(f"{gone}. I paused its tasks"
                                    + (f", reassigned {n} pallet{'s' if n != 1 else ''}" if n else "")
                                    + " and keep the others clear of it. Please check it.")
             out["post"].append(("eta", None))
@@ -830,10 +890,14 @@ class Orchestrator:
             out["replan"] = True
         elif kind == "deadline_risk":
             t = s.trucks[inc["truck"]]
-            mins = s.clock.minutes(inc["late_by"])
-            s.log("monitor", f"{t.id} at risk", f"expected {s.clock.at(t.eta)}, departs {t.departs}", "warn", run)
-            out["headline"].append(f"Heads up: {t.id} is now expected at {s.clock.at(t.eta)}, about {mins} min after "
-                                   f"its {t.departs} departure. Say \"prioritize {t.id}\" if it must leave on time.")
+            eta = t.forecast_eta if t.forecast_eta is not None else t.eta
+            when = s.clock.at(max(eta, s.tick)) if eta is not None else "later than planned"
+            margin = inc.get("margin")
+            gap = (f"about {max(1, round(-margin))} min after its {t.departs} departure" if margin is not None and margin < 0
+                   else f"with less than a minute to spare before its {t.departs} departure")
+            s.log("monitor", f"{t.id} at risk", f"expected {when}, departs {t.departs}", "warn", run)
+            out["headline"].append(f"Heads up: {t.id} is now expected at {when}, {gap}. "
+                                   f"Say \"prioritize {t.id}\" if it must leave on time.")
         elif kind == "map_changed":
             cell = inc["cell"]
             for q in s.robots.values():

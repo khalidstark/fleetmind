@@ -20,13 +20,11 @@ from pydantic import BaseModel
 
 ACTIONS = ("move", "prioritize", "delay", "depart", "hold", "resume", "cancel", "eta", "status",
            "report_obstacle", "clear_obstacle", "charge", "pause_all", "resume_all",
-           "confirm", "deny", "help", "unknown")
+           "confirm", "deny", "help", "thanks", "unknown")
 
 
 class Intent(BaseModel):
-    action: Literal["move", "prioritize", "delay", "depart", "hold", "resume", "cancel", "eta", "status",
-                    "report_obstacle", "clear_obstacle", "charge", "pause_all", "resume_all",
-                    "confirm", "deny", "help", "thanks", "unknown"]
+    action: Literal[ACTIONS]            # one list for the Claude model and the Muse JSON schema
     truck: Optional[str] = None         # e.g. "Truck 3"
     late_truck: Optional[str] = None    # for prioritize: the truck that can wait
     shelf: Optional[str] = None         # single letter

@@ -12,12 +12,12 @@ from ..planning.record import Recording
 from .trace import clean
 
 KEEP = 30             # solves remembered
+_ids = count(1)       # one numbering for the whole server, so a new warehouse never reuses a number
 
 
 class SolveLog:
     def __init__(self, keep: int = KEEP):
         self.items: deque[Recording] = deque(maxlen=keep)
-        self._ids = count(1)
 
     def add(self, s, rec: Recording, result, committed: dict, plan: dict) -> None:
         """File one solve with what set it off, in the words the timeline uses."""
@@ -32,7 +32,7 @@ class SolveLog:
             w.update(shelf=t.shelf, truck=t.truck)
         busy = [{"id": t, "robot": s.robots[rid].name, "truck": s.tasks[t].truck, "ticks": off}
                 for t, (rid, off) in committed.items()]
-        rec.meta = {"id": next(self._ids), "run": s.current_run, "time": s.now(), "cause": self._cause(s),
+        rec.meta = {"id": next(_ids), "run": s.current_run, "time": s.now(), "cause": self._cause(s),
                     "tick_s": s.phys.tick_s, "limit_ms": plan["limit_ms"], "solver": result.solver,
                     "cost": result.cost, "note": result.note, "tried": result.tried, "times": result.times,
                     "options": plan["options"], "on_the_way": busy}

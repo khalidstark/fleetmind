@@ -16,6 +16,8 @@ import json
 import zlib
 from array import array
 
+from .assignment import BIG
+
 MAX_ROUNDS = 40_000   # rounds written down in one solve; a normal solve does a few thousand
 SEND_DROPPED = 400    # dropped plans sent to the page; every kept plan is always sent
 KINDS = ("random", "costliest", "stretch", "focus")      # which pallets a round takes out
@@ -29,6 +31,7 @@ class Recording:
         self.t0 = 0.0                           # perf_counter when the solving started
         self.cost, self.at, self.cool = array("q"), array("d"), array("d")
         self.kind, self.regret, self.kept = array("b"), array("b"), array("b")
+        self.only = array("Q")                  # the forklifts a round was limited to, as bits; 0 = all
         self.out, self.out_n = array("H"), array("H")
         self.plan = array("H")                  # tried plans: each forklift's list, closed by END
         self.lns: dict | None = None            # seed, settings, the first plan
@@ -45,7 +48,7 @@ class Recording:
     def start_lns(self, **info) -> None:
         self.lns = info
 
-    def round(self, now, cool, kind, regret, out, cand, cost, kept) -> None:
+    def round(self, now, cool, kind, regret, only, out, cand, cost, kept) -> None:
         """One round. cand is None when some pallet had nowhere to go."""
         if len(self.cost) >= MAX_ROUNDS and not kept:
             self.unwritten += 1
@@ -56,6 +59,7 @@ class Recording:
         self.kind.append(kind)
         self.regret.append(regret)
         self.kept.append(kept)
+        self.only.append(sum([1 << v for v in only]) if only else 0)
         self.out.extend(out)
         self.out_n.append(len(out))
         if cand is not None:
@@ -81,6 +85,24 @@ class Recording:
     # ---------------------------------------------------------- read
     def rounds(self) -> int:
         return len(self.cost) + self.unwritten
+
+    def plan_of(self, i: int) -> list[list[int]] | None:
+        """The plan round i tried, kept or not."""
+        if self.cost[i - 1] < 0:
+            return None
+        nv = len(self.lns["first_plan"])
+        skip, out, seq = nv * sum(c >= 0 for c in self.cost[:i - 1]), [], []
+        for x in self.plan:
+            if skip:
+                skip -= x == END
+            elif x == END:
+                out.append(seq)
+                seq = []
+                if len(out) == nv:
+                    return out
+            else:
+                seq.append(x)
+        return None
 
     def tree(self) -> list[dict]:
         """Every written round as a node, in order. Node 0 is the first plan."""
@@ -167,6 +189,81 @@ def fair(items: list, most: int) -> list:
         return items
     step = len(items) / most
     return [items[int((i + 0.5) * step)] for i in range(most)]
+
+
+def retrace(rec: Recording, i: int) -> dict | None:
+    """Round i again, pallet by pallet: every place each pallet could have gone, and the one it got.
+
+    Worked out when a page asks. It follows the rule of _solve_lns's insert_all, including that a pallet
+    waiting its turn only looks again at a list that changed. The result is compared with the recorded plan;
+    if it is not the same, nothing is returned rather than something untrue.
+    """
+    if rec.lns is None or not 1 <= i <= len(rec.cost):
+        return None
+    nodes, p = rec.tree(), rec.input
+    first, weights = p["first"], [w["weight"] for w in p["pallets"]]
+    link = {a: r["ticks"] for r in p["after"] for a in r["after"]}
+    node, nv = nodes[i], len(first)
+    todo, mask = node["took"], rec.only[i - 1]
+    number = {f["id"]: v for v, f in enumerate(p["forklifts"])}
+    may = {j: [v for v in (range(nv) if p["pallets"][j]["team"] is None else [number[t] for t in p["pallets"][j]["team"]])
+               if not mask or mask >> v & 1] for j in todo}
+    routes = [[j for j in r if j not in todo] for r in nodes[node["parent"]]["plan"]]
+    lim = p["limits"] or [None] * nv
+
+    def length(v, seq):
+        t = weighted = 0
+        for k, j in enumerate(seq):
+            hop = first[v][j] if k == 0 else link[seq[k - 1]][j]
+            if hop >= BIG:
+                return None, None
+            t += hop
+            weighted += weights[j] * t
+        return t, weighted
+
+    def places(j, v):
+        """[added cost, forklift, place] for every place in v's list that is possible."""
+        ends = [length(u, r)[0] for u, r in enumerate(routes)]
+        t0, w0 = length(v, routes[v])
+        out = []
+        for k in range(len(routes[v]) + 1):
+            t, w = length(v, routes[v][:k] + [j] + routes[v][k:])
+            if t is None or (lim[v] is not None and t > lim[v]):
+                continue
+            out.append([w - w0 + t - t0 + max(t, *[e for u, e in enumerate(ends) if u != v], 0) - max(ends), v, k])
+        return out
+
+    seen = {j: {v: places(j, v) for v in may[j]} for j in todo} if node["regret"] else {}
+    steps, left = [], list(todo)
+    while left:
+        if node["regret"]:
+            pick = None
+            for j in left:
+                ranked = sorted(min(o) for o in seen[j].values() if o)
+                if not ranked:
+                    steps.append({"pallet": j, "places": [], "chosen": None})
+                    return {"round": i, "steps": steps}
+                regret = ranked[1][0] - ranked[0][0] if len(ranked) > 1 else BIG * BIG
+                if pick is None or (regret, weights[j]) > pick[0]:
+                    pick = ((regret, weights[j]), j)
+            j = pick[1]
+            options = seen[j]
+        else:
+            j = left[0]
+            options = {v: places(j, v) for v in may[j]}
+        every = [o for v in may[j] for o in options[v]]
+        best = min(every, default=None)
+        steps.append({"pallet": j, "places": every, "chosen": best})
+        if best is None:
+            return {"round": i, "steps": steps}
+        _, v, k = best
+        routes[v].insert(k, j)
+        left.remove(j)
+        if node["regret"]:
+            for x in left:
+                if v in seen[x]:
+                    seen[x][v] = places(x, v)
+    return {"round": i, "steps": steps} if routes == rec.plan_of(i) else None
 
 
 def problem(vehicles, work, first, link, weights, allowed, limits, penalty: int, handle_ticks: int, skipped) -> dict:

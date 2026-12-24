@@ -445,12 +445,12 @@ def _solve_lns(first, link, weights, allowed, time_limit_ms, seed: int = 11,
             rng.shuffle(out)
         if not insert_all(cand, out, by_regret, only):
             if rec is not None:
-                rec.round(now, cool, kind, by_regret, out, None, -1, False)
+                rec.round(now, cool, kind, by_regret, only, out, None, -1, False)
             continue
         cost = plan_cost(first, link, weights, cand)[0]
         keep = cost < cur_cost * (1 + heat * cool)
         if rec is not None:
-            rec.round(now, cool, kind, by_regret, out, cand, cost, keep)
+            rec.round(now, cool, kind, by_regret, only, out, cand, cost, keep)
         if keep:
             cur, cur_cost = cand, cost
             if cost < best_cost:

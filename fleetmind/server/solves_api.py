@@ -6,6 +6,8 @@ import zlib
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse, Response
 
+from ..planning.record import retrace
+
 # sim: a function returning the simulation of the moment; switching warehouse makes a new one
 FRESH = {"Cache-Control": "no-store"}
 
@@ -24,5 +26,13 @@ def solves_router(sim) -> APIRouter:
         if rec is None:
             return JSONResponse({"error": "That solve is no longer kept. The last 30 are."}, status_code=404, headers=FRESH)
         return Response(zlib.decompress(rec.pack()), media_type="application/json", headers=FRESH)
+
+    @api.get("/api/solves/{sid}/rounds/{n}")
+    def solve_round(sid: int, n: int):
+        rec = sim().fleet.planner.solves.get(sid)
+        got = rec and retrace(rec, n)
+        if not got:
+            return JSONResponse({"error": "That round cannot be traced again."}, status_code=404, headers=FRESH)
+        return JSONResponse(got, headers=FRESH)
 
     return api

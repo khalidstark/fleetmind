@@ -40,9 +40,23 @@ class MonitorAgent:
             return [], []
         progress, incidents = [], []
         pos = tuple(msg["position"])
+        working = msg["status"] in ("moving", "blocked") and r.order_cells
+        if working:
+            r.cell_ticks += 1
         if pos != r.pos:
             r.moved += 1
             r.last_moved_tick = s.tick
+            if working and r.cell_ticks:
+                # anomaly watch: steps spent per square, recent against long-run
+                x = float(r.cell_ticks)
+                r.pace_n += 1
+                r.pace_long = x if r.pace_n == 1 else r.pace_long + (x - r.pace_long) / min(r.pace_n, 200)
+                r.pace_short = x if r.pace_n == 1 else r.pace_short + (x - r.pace_short) * 0.15
+            r.cell_ticks = 0
+        if msg["status"] == "blocked" and r.status != "blocked":
+            r.stops.append(s.tick)                    # a sensor stop
+            if len(r.stops) > 50:
+                del r.stops[:-50]
         r.pos, r.heading = pos, tuple(msg.get("heading", (0, 1)))
         r.battery, r.status, r.load = msg["battery"], msg["status"], msg.get("load")
         r.last_seen = s.tick
@@ -103,13 +117,9 @@ class MonitorAgent:
             if r.blocked_cell and r.online:
                 incidents += self._classify_block(r)
         for t in s.trucks.values():
-            # one definition of "at risk" (state.truck_risk), the same the page shows
-            risk = s.update_risk(t)
-            if risk in ("at_risk", "late") and not t.risk_warned and not t.hold:
-                t.risk_warned = True
-                incidents.append({"type": "deadline_risk", "truck": t.id, "margin": t.margin_min})
-            elif risk in ("ok", "done"):
-                t.risk_warned = False
+            # one definition of "at risk" (state.truck_risk), the same the page shows; the Advisor
+            # raises the deadline alert from it, with the forecast
+            s.update_risk(t)
         return incidents
 
     def _classify_block(self, r: RobotView) -> list[dict]:

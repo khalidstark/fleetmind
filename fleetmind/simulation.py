@@ -50,6 +50,7 @@ class Simulation:
         for _ in range(6):
             n = self.pump()
             n += await self.fleet.drain()
+            n += self.fleet.advise()          # the Advisor looks ahead after the drain, once per step
             if not n:
                 break
 

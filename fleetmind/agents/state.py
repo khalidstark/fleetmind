@@ -148,6 +148,13 @@ class RobotView:
     last_moved_tick: int = 0
     stalled: bool = False
     eta_drop_tick: int | None = None
+    job_text: str | None = None
+    # anomaly watch: steps per square (long-run and recent averages) and sensor stops
+    cell_ticks: int = 0
+    pace_long: float = 0.0
+    pace_short: float = 0.0
+    pace_n: int = 0
+    stops: list[int] = field(default_factory=list)
 
     @property
     def usable(self) -> bool:
@@ -196,6 +203,15 @@ class FleetState:
                     "plan_ms": [], "orders_sent": 0}
         self._seq = 0
         self.frozen = False  # supervisor pressed "stop all"
+        self.deliveries: list[int] = []      # tick of every pallet dropped (for digests and summaries)
+        # assistant state shown on the page
+        self.autonomy: dict[str, str] = {"deadline": "suggest", "charging": "suggest"}
+        self.chips: list[str] = []
+        self.stage: dict | None = None
+        self.health: dict = {}
+        from .alerts import AlertManager, rules_for
+        self.rules = rules_for(layout)
+        self.alerts = AlertManager(self, self.rules)
 
     # ------------------------------------------------------------ ids / log
     def next_id(self, prefix: str) -> str:
@@ -326,6 +342,9 @@ class FleetState:
                 "route": [list(c) for c in r.remaining_cells()], "purpose": r.order_key,
                 "how": r.order_how, "queue": list(r.queue), "wants_charge": r.wants_charge,
                 "task": r.queue[0] if r.queue else None,
+                "stalled": r.stalled, "route_len": max(0, len(r.remaining_cells()) - 1),
+                "eta_drop": self.clock.at(r.eta_drop_tick) if r.eta_drop_tick is not None else None,
+                "job": r.job_text,
             } for r in self.robots.values()],
             "trucks": [{
                 "id": t.id, "dock": t.dock, "departs": t.departs, "needed": t.needed, "loaded": t.loaded,
@@ -344,5 +363,12 @@ class FleetState:
                     "incidents": self.kpi["incidents"], "auto_resolved": self.kpi["auto_resolved"],
                     "commands": self.kpi["commands"], "plan_ms": round(avg, 1),
                     "utilisation": round(util * 100), "orders_sent": self.kpi["orders_sent"],
-                    "open": len(self.open_tasks())},
+                    "open": len(self.open_tasks()), "alerts_open": self.alerts.open_count()},
+            "alerts": self.alerts.visible(),
+            "alerts_unacked": self.alerts.unacked(),
+            "suggestions": self.alerts.open_suggestions(),
+            "autonomy": dict(self.autonomy),
+            "chips": list(self.chips),
+            "stage": self.stage,
+            "health": dict(self.health),
         }

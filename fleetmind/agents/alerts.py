@@ -208,7 +208,8 @@ class AlertManager:
             a = last
             a.state, a.resolved_tick, a.resolved_by, a.acked_by = "raised", None, None, None
             a.count += 1
-            a.incidents += incidents
+            a.incidents = incidents                            # the earlier ones were counted when it resolved
+            a.escalated = False
             a.last_tick, a.raised_tick, a.title, a.detail, a.severity = s.tick, s.tick, title, detail, severity
             a.suggestion_done = False
             self.open[k] = a.id

@@ -54,8 +54,8 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 button.go { background: var(--ink); border-color: var(--ink); color: var(--on-ink); font-weight: 700; }
 button.go:hover { background: var(--panel); color: var(--ink); }
 button.small, .small button { min-height: 28px; padding: 3px 9px; font-size: 13px; }
-.bar button, .dock button, .tools button, .pbtn, .linkish, .fchip, .choices button, .iconbtn { border-color: transparent; background: none; }
-.bar button:hover, .dock button:hover, .tools button:hover, .pbtn:hover, .iconbtn:hover { background: var(--sunk); border-color: transparent; }
+.bar button, .tools button, .pbtn, .linkish, .fchip, .choices button, .iconbtn { border-color: transparent; background: none; }
+.bar button:hover, .tools button:hover, .pbtn:hover, .iconbtn:hover { background: var(--sunk); border-color: transparent; }
 .iconbtn { width: 34px; padding: 0; }
 .linkish { padding: 0; min-height: 0; color: var(--ink-2); font-size: 12.5px; text-decoration: underline; text-underline-offset: 3px; }
 .linkish:hover { background: none; border-color: transparent; color: var(--ink); }
@@ -143,13 +143,20 @@ h1.brand { margin: 0 12px 0 0; } .brand { font: 700 16px/1 var(--mono); letter-s
 .floorlayer { position: absolute; }
 
 /* the bottom bar: every panel by name, always in reach */
-.dock { flex: none; height: 34px; display: flex; align-items: stretch; padding: 0 8px 0 5px; background: var(--page); position: relative; z-index: 40; }
-.dtabs { display: flex; min-width: 0; overflow-x: auto; scrollbar-width: none; }
-.dock .dtabs button { min-height: 0; border-radius: 0; border: 0; padding: 0 9px; font-size: 13px; color: var(--ink-3); flex: none; position: relative; }
-.dock button.left, .ptab.left, .bar button.left { color: var(--ink); outline: 2px solid var(--ink); outline-offset: -4px; } .dock .dtabs button.on { color: var(--ink); } .dock .dtabs button.on::before { content: ""; position: absolute; top: 0; left: 9px; right: 9px; height: 2px; background: var(--ink); } .dock .dtabs button.behind { color: var(--ink); } .dock button:focus-visible { outline-offset: -3px; }
-.status { margin-left: auto; display: flex; align-items: center; gap: 16px; padding: 0 14px; font-size: 12.5px; color: var(--ink-2); white-space: nowrap; overflow: hidden; }
-.schip.degraded { color: var(--orange-ink); font-weight: 700; } .schip.bad { background: var(--red); color: var(--on-red); font-weight: 700; padding: 2px 8px; border-radius: 4px; }
-.dock .logsbtn { align-self: center; min-height: 26px; padding: 1px 13px; border-color: var(--edge); font-family: var(--mono); font-weight: 500; } .dock .logsbtn:hover { border-color: var(--ink); } .dock .logsbtn.on { border-color: var(--ink); box-shadow: inset 0 -2px 0 var(--ink); }
+/* the bottom bar is the darkest strip on the page, so it reads as the place the windows come from. A window on screen is a
+   filled tab, one open behind another is outlined, a closed one is plain. The fill rises into the tab when its window opens. */
+:root { --dock: #101011; --dock-ink: #cfcfcc; --dock-fill: #fff; --dock-on: #000; --dock-edge: #8f8f8b; } :root[data-theme="dark"] { --dock: #303337; --dock-ink: #d3d5d8; --dock-fill: #f4f4f4; --dock-edge: #9a9da1; }
+.dock { flex: none; height: 42px; margin: 0 6px 6px; display: flex; align-items: center; padding: 0 6px; border-radius: 14px; background: var(--dock); color: var(--dock-ink); position: relative; z-index: 40; }
+.dtabs { display: flex; gap: 3px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.dock button { position: relative; z-index: 0; flex: none; background: none; min-height: 30px; padding: 0 11px; border: 0; border-radius: 8px; font-size: 13.5px; color: var(--dock-ink); transition: color .2s var(--ease); }
+.dock button::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--dock-fill); clip-path: inset(100% 0 0 0); transition: clip-path .3s var(--tab); }
+.dock button:hover { background: rgba(255,255,255,.16); color: #fff; } .dock button:active { transform: translateY(1px); }
+.dock button.on, .dock button.on:hover { color: var(--dock-on); font-weight: 700; } .dock button.on::before { clip-path: inset(0); }
+.dock .dtabs button.behind { box-shadow: inset 0 0 0 1.5px var(--dock-edge); color: #fff; }
+.ptab.left, .bar button.left { color: var(--ink); outline: 2px solid var(--ink); outline-offset: -4px; } .dock button.left { outline: 2px solid var(--dock-fill); outline-offset: -2px; color: #fff; } .dock button:focus-visible { outline: 2px solid var(--dock-fill); outline-offset: 1px; } .dock button.on:focus-visible { outline-color: var(--dock-on); outline-offset: -4px; }
+.status { margin-left: auto; display: flex; align-items: center; gap: 16px; padding: 0 14px; font-size: 12.5px; color: var(--dock-ink); white-space: nowrap; overflow: hidden; }
+.schip.degraded { color: #ff962e; font-weight: 700; } .schip.bad { background: var(--red); color: var(--on-red); font-weight: 700; padding: 2px 8px; border-radius: 4px; }
+.dock .logsbtn { padding: 0 14px; font-family: var(--mono); font-weight: 500; box-shadow: inset 0 0 0 1.5px var(--dock-edge); } .dock .logsbtn.on { box-shadow: none; }
 
 /* ------------------------------------------------ the floor */
 .floor { background: var(--map-bg); }
@@ -326,7 +333,7 @@ h1.brand { margin: 0 12px 0 0; } .brand { font: 700 16px/1 var(--mono); letter-s
 
 
 @keyframes fade { from { opacity: 0; } }
-@supports (corner-shape: squircle) { .panel, .phead, .dropmark, .brief, .menu-list, .dlg, .shiftdone, .caption, .msg.supervisor, button:not(.ptab):not(.fchip), .dot { corner-shape: squircle; } }
+@supports (corner-shape: squircle) { .panel, .phead, .dropmark, .brief, .menu-list, .dlg, .shiftdone, .caption, .msg.supervisor, button:not(.ptab):not(.fchip), .dock, .dock button::before, .dot { corner-shape: squircle; } }
 
 /* ------------------------------------------------ narrower windows */
 @media (max-width: 1560px) { .demo:not(.on) { display: none; } } @media (min-width: 1561px) { #demoMenuBtn { display: none; } }
@@ -337,7 +344,7 @@ h1.brand { margin: 0 12px 0 0; } .brand { font: 700 16px/1 var(--mono); letter-s
 @media (min-width: 641px) { #autonomyMenuBtn { display: none; } } .no3d .racklegend { display: none; }
 @media (max-width: 640px) {
   .bar { padding: 5px 6px 0 10px; } h1.brand { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .clock { padding: 0 4px; } .bar select { max-width: 124px; } .run { margin: 0; } .run .speed[data-speed="5"] { display: none; } .run button { padding: 5px 6px; } .floorseg { order: 5; } .floorseg [data-floor="both"], #autonomyMenu > button { display: none; } #autonomyMenu { display: contents; } .bar .spacer { display: none; } #themeBtn { margin-left: auto; } .bar .menu > button, .iconbtn { padding-left: 6px; padding-right: 6px; } .bar .menu { position: static; } .menu-list, .menu-list.right { left: 8px; right: 8px; max-height: 70dvh; overflow: auto; } .floorseg button, .bar .menu:has(.surprise) > button, #toolBtn { padding-left: 7px; padding-right: 7px; } .bar .menu:has(.surprise) { order: 6; margin-left: auto; } .bar .menu:has(#toolBtn) { order: 7; }
-  .ptab, .dock .dtabs button { font-size: 14px; } .dock { height: auto; padding: 0 4px; } .dock .dtabs { display: contents; } .dock { flex-wrap: wrap; align-items: stretch; } .dock .dtabs button { height: 37px; font-size: 13.5px; padding: 0 7px; } .dock .dtabs [data-dock^="floor"] { display: none; } .dock .logsbtn { min-height: 31px; margin: 3px 3px 3px auto; } .phead > .pbtn { width: 40px; } .phead > .pbtn[data-w="max"], .phead .line { display: none; } input[type="text"], input[type="search"] { font-size: 16px; } .brief.critical h2 { font-size: 27px; } .keygrid { grid-template-columns: 1fr !important; } .logacts { margin-left: 0; flex-wrap: wrap; } .divider::after { content: ""; position: absolute; left: 50%; top: 3.5px; width: 40px; height: 5px; margin-left: -20px; background: var(--ink); border-radius: 3px; }
+  .ptab, .dock .dtabs button { font-size: 14px; } .dock { height: auto; padding: 4px; flex-wrap: wrap; gap: 2px; } .dock .dtabs { display: contents; } .dock .dtabs button { height: 36px; font-size: 13.5px; padding: 0 8px; } .dock .dtabs [data-dock^="floor"] { display: none; } .dock .logsbtn { height: 36px; margin-left: auto; } .phead > .pbtn { width: 40px; } .phead > .pbtn[data-w="max"], .phead .line { display: none; } input[type="text"], input[type="search"] { font-size: 16px; } .brief.critical h2 { font-size: 27px; } .keygrid { grid-template-columns: 1fr !important; } .logacts { margin-left: 0; flex-wrap: wrap; } .divider::after { content: ""; position: absolute; left: 50%; top: 3.5px; width: 40px; height: 5px; margin-left: -20px; background: var(--ink); border-radius: 3px; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
 

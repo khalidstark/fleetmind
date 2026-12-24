@@ -410,8 +410,7 @@ class Orchestrator:
 
     async def _n_report(self, run: Run) -> dict:
         s = self.s
-        if run.get("counted") and run["trigger"]["kind"] == "incident":
-            s.kpi["auto_resolved"] += run["counted"]
+        # kpi.auto_resolved is counted when an incident really clears (alerts.resolve, traffic in advise)
         if run.get("quiet"):
             return {}
         rep = self.reporter

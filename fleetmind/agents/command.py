@@ -437,6 +437,8 @@ def _clause(t: str, ctx: dict) -> dict | None:
             if late:
                 out["late_truck"] = late
             return out
+        if not target and not late and _has(t, "priorit"):
+            return {"action": "prioritize"}           # which truck? the orchestrator asks, with buttons
         if late:
             out = {"action": "delay", "truck": late}
             dm = re.search(r"\b(\d+)\s*(?:min|minutes|mins)\b", t)

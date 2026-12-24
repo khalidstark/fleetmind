@@ -433,7 +433,9 @@ class AdvisorAgent:
         slow, stops = {}, {}
         window = self.ticks(r_["sensor_window_min"])
         for r in s.robots.values():
-            if r.pace_n >= r_["slow_min_samples"] and r.pace_long and r.pace_short > r.pace_long * r_["slow_factor"]:
+            was = self.alerts.get("slow_forklift", robot_entity(r)) is not None
+            factor = r_["slow_factor"] - (0.1 if was else 0.0)          # hysteresis: no flapping
+            if r.pace_n >= r_["slow_min_samples"] and r.pace_long and r.pace_short > r.pace_long * factor:
                 pct = round((r.pace_short / r.pace_long - 1) * 100)
                 slow[("robot", r.id)] = {"entity": robot_entity(r), "severity": "info",
                                          "title": f"{r.name} is {pct}% slower than usual",
@@ -642,7 +644,7 @@ class AdvisorAgent:
                 items.append({"time": m["time"], "kind": m["kind"], "text": m["text"]})
         delivered = sum(1 for t in s.tasks.values() if t.status == "done")
         loaded = [t for t in s.trucks.values() if t.done_tick is not None and t.done_tick > since_tick]
-        raised = [a for a in self.alerts.alerts.values() if a.first_tick > since_tick]
+        raised = [a for a in self.alerts.alerts.values() if a.first_tick > since_tick and SEVERITY[a.severity] >= 1]
         need = [a for a in self.alerts.alerts.values() if a.state == "raised" and SEVERITY[a.severity] >= 1]
         mins = round((s.tick - since_tick) * s.phys.tick_s / 60)
         parts: list[str] = []

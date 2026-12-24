@@ -11,6 +11,17 @@ def _join(names: list[str]) -> str:
     return ", ".join(names[:-1]) + " and " + names[-1]
 
 
+# how a decision row reads in "why?": "I widened the team (Truck 3: all forklifts)"
+DID = {"New loading job": "created the loading job", "Priority changed": "changed the priority",
+       "Team widened": "widened the team", "Truck on hold": "put the truck on hold",
+       "Departure set": "set the departure", "Truck delayed": "moved the late truck to the back",
+       "Aisle closed by supervisor": "closed the aisle", "Aisle reopened": "reopened the aisle",
+       "Square reopened": "reopened the square", "Charge requested": "sent the forklift to charge",
+       "Charge not sent": "did not send it to charge", "Pallets reassigned": "reassigned the pallets",
+       "Order cancelled": "cancelled the order", "Fleet stop": "stopped the fleet", "Fleet resumed": "resumed the fleet",
+       "Undone": "undid", "Autonomy changed": "changed what I do on my own"}
+
+
 class ReporterAgent:
     def __init__(self, state: FleetState):
         self.s = state
@@ -129,7 +140,8 @@ class ReporterAgent:
             elif agent == "orchestrator" and data.get("trace"):
                 sent = detail.split(". Time spent")[0]
             elif agent == "orchestrator" and title not in ("Monitor -> Planner",) and r["level"] in ("action", "warn"):
-                did.append(f"{title[:1].lower() + title[1:]}" + (f": {detail}" if detail else ""))
+                verb = DID.get(title, title[:1].lower() + title[1:])
+                did.append(verb + (f" ({detail})" if detail else ""))
         out = []
         if why:
             out.append("This was because " + _join(why[:3]) + ".")

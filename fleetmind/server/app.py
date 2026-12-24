@@ -76,7 +76,7 @@ class Runtime:
                 if tick != self._advised:
                     self._advised, self._dirty = tick, True
                     if ADVISOR_LOG and tick % 50 == 0:
-                        print("advisor", tick, self.sim.fleet.advisor.stats())
+                        print("advisor", tick, self.sim.fleet.advisor.stats(), flush=True)
                 if self._dirty and (now - last_send) > 0.03:
                     await self.broadcast()
                     self._dirty, last_send = False, now

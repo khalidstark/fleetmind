@@ -44,6 +44,7 @@ class Nav:
         self.grid = grid
         self.phys = for_layout(grid.layout)
         self.blocked = blocked  # obstacles FleetMind knows about (shared set, mutated by the fleet)
+        self.standing: frozenset[Cell] = frozenset()   # squares held by broken or silent forklifts
         self._cache: dict[Cell, dict[Cell, int]] = {}
         self._turn_cache: dict[Cell, dict[tuple[Cell, Cell], int]] = {}
 
@@ -64,7 +65,7 @@ class Nav:
         self._turn_cache.clear()
 
     def passable(self, c: Cell) -> bool:
-        return self.grid.drivable(c) and c not in self.blocked
+        return self.grid.drivable(c) and c not in self.blocked and c not in self.standing
 
     def neighbours(self, c: Cell):
         for n in self.grid.neighbours(c):

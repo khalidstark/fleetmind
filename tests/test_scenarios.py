@@ -178,7 +178,11 @@ def test_blocked_aisle_is_detected_and_rerouted_without_a_command():
         await run_until(s, lambda: cell in s.fleet.s.known_obstacles, limit=120)
         assert any(m["kind"] == "alert" and "blocked" in m["text"] for m in s.fleet.s.chat)
         await run_until(s, lambda: loaded(s, "Truck 1") == 5)
+        s.event("clear_obstacles")                 # staff clear it: only now has the incident really cleared
+        await s.step(2)
         assert s.fleet.s.kpi["auto_resolved"] >= 1
+        assert s.fleet.s.kpi["auto_resolved"] <= s.fleet.s.kpi["incidents"]
+        assert all(a.state == "resolved" for a in s.fleet.s.alerts.alerts.values() if a.rule == "aisle_blocked")
     asyncio.run(go())
 
 

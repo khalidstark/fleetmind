@@ -89,10 +89,11 @@ class MonitorAgent:
         if msg["status"] == "error" and not r.broken:
             r.broken = True
             err = (msg.get("errors") or [{}])[0]
+            r.fault = err.get("errorDescription")
             incidents.append({"type": "breakdown", "robot": r.id,
                               "error": err.get("errorDescription") or err.get("errorType", "fault")})
         elif msg["status"] != "error" and r.broken:
-            r.broken = False
+            r.broken, r.fault = False, None
             incidents.append({"type": "recovered", "robot": r.id})
 
         if msg["status"] == "blocked" and msg.get("obstacle"):

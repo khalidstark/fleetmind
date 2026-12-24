@@ -147,6 +147,7 @@ class RobotView:
     last_seen: int = 0
     online: bool = True
     broken: bool = False
+    fault: str | None = None           # what a broken forklift said is wrong with it
     paused: bool = False
     # current order as FleetMind sent it
     order_id: str | None = None
@@ -199,6 +200,7 @@ class FleetState:
         self.layout = layout
         self.grid = GridMap(layout)
         self.known_obstacles: set[Cell] = set()
+        self.blocks: dict[Cell, dict] = {}   # obstacle square -> {"tick", "by", "robot"}: who reported it, and when
         self.nav = Nav(self.grid, self.known_obstacles)
         self.phys = self.nav.phys
         self.clock = SimClock(layout["scenario"]["clock"], self.phys.tick_s)

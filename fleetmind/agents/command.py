@@ -21,7 +21,7 @@ from pydantic import BaseModel
 
 ACTIONS = ("move", "prioritize", "delay", "depart", "hold", "resume", "cancel", "eta", "status",
            "report_obstacle", "clear_obstacle", "charge", "pause_all", "resume_all",
-           "confirm", "deny", "help", "thanks", "why", "set_autonomy", "widen", "release", "undo", "unknown")
+           "confirm", "deny", "help", "thanks", "why", "set_autonomy", "widen", "release", "undo", "handover", "unknown")
 
 
 class Intent(BaseModel):
@@ -81,6 +81,8 @@ or all. level is suggest ("only suggest from now on", "ask me first"), notify ("
 - widen: put more forklifts on a truck ("add a forklift to Truck 3"). forklifts = how many to add (default 1).
 - release: give a forklift's queued pallets to the others ("reassign Forklift B's pallets"). Set robot.
 - undo: take back the last change FleetMind made.
+- handover: the supervisor wants the shift handover page ("prepare the handover", "I'm handing over my shift", \
+"end of shift report").
 - unknown: you cannot tell what is wanted, or a required field is missing and cannot be inferred. \
 Put one short clarifying question in `question`.
 
@@ -375,6 +377,9 @@ def _clause(t: str, ctx: dict) -> dict | None:
         if m:
             out["run"] = int(m.group(1))
         return out
+    if pallets is None and not (truck or shelf or aisle or robot) and \
+            re.search(r"\b(hand(ing)?[\s-]?over|shift[\s-]?(change|report)|end[\s-]of[\s-]shift)\b", t):
+        return {"action": "handover"}
     autonomy = _autonomy(t)
     if autonomy:
         return autonomy

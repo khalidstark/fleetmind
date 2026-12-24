@@ -13,10 +13,11 @@ import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from ..agents.handover import Handover
 from ..layout import list_layouts
 from ..simulation import Simulation
 
@@ -50,6 +51,7 @@ class Runtime:
         self.sim = Simulation(layout_id, prefer_mqtt=os.environ.get("FLEETMIND_BUS", "auto") != "memory",
                               seed=7 + self.generation)
         self.sim.fleet.planner.warm_up()
+        self.handover = Handover(self.sim)
         self.running = True
         self._next = time.monotonic() + 0.5
         for cur in self.clients.values():
@@ -305,6 +307,37 @@ async def api_log():
             "autonomy": s.autonomy, "advisor": runtime.sim.fleet.advisor.stats(),
             "last_messages": list(runtime.sim.messages)[-200:]}
     return JSONResponse(body, headers={"Content-Disposition": 'attachment; filename="fleetmind-decision-log.json"'})
+
+
+@app.get("/handover")
+async def handover_page():
+    return FileResponse(WEB / "handover.html", headers={"Cache-Control": "no-store"})
+
+
+@app.get("/api/handover")
+async def api_handover():
+    """The shift handover as it stands now (agents/handover.py)."""
+    return JSONResponse(runtime.handover.view(runtime.running), headers={"Cache-Control": "no-store"})
+
+
+@app.get("/api/handover/{copy_id}")
+async def api_handover_copy(copy_id: str):
+    rec = runtime.handover.store.copy(copy_id)
+    return JSONResponse(rec or {"ok": False, "error": "There is no handover with that number."}, status_code=200 if rec else 404)
+
+
+@app.post("/api/handover")
+async def api_handover_act(request: Request):
+    raw = b""
+    async for part in request.stream():
+        raw += part
+        if len(raw) > 32_768:
+            return JSONResponse({"ok": False, "error": "That is too long to save."}, status_code=413)
+    try:
+        msg = json.loads(raw)
+    except (ValueError, RecursionError):
+        msg = None
+    return JSONResponse(runtime.handover.act(msg, runtime.running))
 
 
 def act_safely(msg) -> dict:

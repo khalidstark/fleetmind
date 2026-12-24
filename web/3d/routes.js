@@ -122,7 +122,7 @@ export class Routes {
       const y = 0.012 + (i % 8) * 0.0015;
       const pts = polyline(route, y);
       if (pts.length < 2) return;
-      const { g, total, cum } = ribbon(pts, 0.17);
+      const { g, total, cum } = ribbon(pts, 0.22);
       const mat = this.material(colours[r.id] || "#2f6fd6", false);
       mat.uniforms.total.value = total;
       const mesh = new THREE.Mesh(g, mat); mesh.layers.set(OVERLAY); mesh.renderOrder = 2; mesh.frustumCulled = false;
@@ -131,7 +131,7 @@ export class Routes {
       const dot = new THREE.Mesh(this.dotGeo, new THREE.MeshBasicMaterial({ color: colours[r.id], transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5, side: THREE.DoubleSide }));
       dot.position.copy(end.position); dot.layers.set(OVERLAY); dot.renderOrder = 3;
       this.g.add(mesh, end, dot);
-      R = { id: r.id, cells: route.map((c) => c.slice()), last: route, pts, cum, total, mesh, end, dot, prog: 0, width: 0.17, colour: colours[r.id] };
+      R = { id: r.id, cells: route.map((c) => c.slice()), last: route, pts, cum, total, mesh, end, dot, prog: 0, width: 0.22, colour: colours[r.id] };
       R.eta = this.v.labels.make("fm3d-eta", "", { fade: [1.3, 2.1], center: [0.5, 1.25] });
       R.eta.element.style.setProperty("--c", colours[r.id]);
       R.eta.position.copy(end.position).add(new THREE.Vector3(0, 0.05, 0)); this.g.add(R.eta);

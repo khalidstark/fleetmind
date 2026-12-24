@@ -524,10 +524,10 @@ export class MapView3D {
   buildPools() {
     const n = 256;
     this.pSlot = new THREE.InstancedMesh(new THREE.BoxGeometry(1.02, 1, 1.02),
-      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.16, depthWrite: false, toneMapped: false }), n);
+      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.09, depthWrite: false, toneMapped: false }), n);
     this.pSlot.count = 0; this.pSlot.frustumCulled = false; this.pSlot.layers.set(OVERLAY); this.pSlot.renderOrder = 5;
     this.pSlot.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3);
-    const frame = new THREE.RingGeometry(0.66, 0.74, 4, 1); frame.rotateZ(Math.PI / 4); frame.rotateX(-Math.PI / 2);
+    const frame = new THREE.RingGeometry(0.69, 0.735, 4, 1); frame.rotateZ(Math.PI / 4); frame.rotateX(-Math.PI / 2);
     this.pSlotEdge = new THREE.InstancedMesh(frame, new THREE.MeshBasicMaterial({ toneMapped: false, side: THREE.DoubleSide }), n);
     this.pSlotEdge.count = 0; this.pSlotEdge.frustumCulled = false; this.pSlotEdge.layers.set(OVERLAY);
     this.pSlotEdge.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3);
@@ -618,7 +618,7 @@ export class MapView3D {
     stat = this.world.animateSlots(now) || stat;
     busy = this.alerts.animate(dt, now) || busy;
     const dist = this.camDist();
-    const roofBusy = this.world.animateRoof(dt, dist, this.ov ? this.ov.d : dist);
+    const roofBusy = this.world.animateRoof(dt, dist, this.ov ? this.ov.d : dist, this.camera.position.y - this.root.position.y);
     // hover marker
     this.hoverMesh.visible = !!this._hover;
     if (this._hover) {

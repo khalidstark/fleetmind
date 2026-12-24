@@ -48,7 +48,8 @@ export class CameraRig {
       if (k >= 1) this.flight = null;
       moving = true;
     } else if (followPos && this.followId) {
-      const delta = _v.copy(followPos).sub(c.target).multiplyScalar(damp(dt, 0.18));
+      // the forklift pose is already smoothed, so a short time constant keeps it centred without jitter
+      const delta = _v.copy(followPos).sub(c.target).multiplyScalar(damp(dt, 0.05));
       if (delta.lengthSq() > 1e-8) { c.target.add(delta); cam.position.add(delta); moving = true; }
     }
     const idle = now - this.lastInput > this.idleMs;

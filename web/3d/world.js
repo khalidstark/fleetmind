@@ -280,13 +280,14 @@ export class World {
     const lampGeo = merge(lamps.map(([x, yy, z]) => { const g = new THREE.CylinderGeometry(0.16, 0.2, 0.05, 16); g.translate(x, yy, z); return g; }));
     const lampMesh = new THREE.Mesh(lampGeo, lampMat); lampMesh.renderOrder = 4; lampMesh.layers.set(OVERLAY);
     this.gRoof.add(truss, lampMesh);
-    this.roof = { mat, lampMat, k: 0 };
+    this.roof = { mat, lampMat, k: 0, y };
   }
 
   // Called every frame with the camera distance to its target: roof structure fades in when close.
-  animateRoof(dt, dist, overview) {
+  animateRoof(dt, dist, overview, camY = Infinity) {
     if (!this.roof) return false;
-    const want = dist < overview * 0.42 ? 0.85 : 0;
+    // shown when zoomed in, but not once the camera is down at roof height, where lamps fill the view
+    const want = dist < overview * 0.42 && camY > this.roof.y + 2.5 ? 0.85 : 0;
     const k = this.roof.k + (want - this.roof.k) * damp(dt, 0.25);
     this.roof.k = Math.abs(k - want) < 0.005 ? want : k;
     this.roof.mat.opacity = this.roof.k * 0.75; this.roof.lampMat.opacity = this.roof.k;

@@ -487,7 +487,9 @@ body.is-offline .mapwrap > canvas { filter: grayscale(.7) brightness(.92); }
 .msg.card.digest .card-label { color: var(--info-ink); }
 .msg.card.nudge .card-label { color: var(--caution-ink); }
 .msg.card ul { margin: 6px 0 0; padding: 0 0 0 16px; white-space: normal; }
-.msg.card li { margin: 2px 0; }
+.msg.card li { margin: 3px 0; }
+.msg.card li .t { font: 500 11px/1 var(--mono); color: var(--ink-3); }
+.msg.card .more { margin-top: 6px; font-size: 12px; color: var(--ink-3); }
 .msg.dim { opacity: .4; }
 .msg.flash { animation: flash 1.4s var(--ease); }
 @keyframes flash { 0%, 40% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--info) 45%, transparent); } 100% { box-shadow: none; } }

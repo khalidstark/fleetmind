@@ -41,7 +41,9 @@ export function addTimeline(list) {
     const solved = e.agent === "planner" && /^Plan solved with (.+) in ([\d.]+) ms/.exec(e.title);
     if (solved) setPlanNote(`${solved[1]} answered in ${Math.round(solved[2])} ms`);
     // the badge counts new runs (and stray alerts), not every row
-    if (!visible() && e.level !== "routine" && (e.level === "alert" || (e.run != null && !seenRuns.has(e.run)))) { unread++; if (e.level === "alert") unreadAlert = true; }
+    // the badge counts what a supervisor would look for: their own orders and alerts, not every re-plan
+    const newRun = e.run != null && !seenRuns.has(e.run);
+    if (!visible() && (e.level === "alert" || (newRun && e.agent === "command"))) { unread++; if (e.level === "alert") unreadAlert = true; }
     if (e.run != null) seenRuns.add(e.run);
   }
   if (steps.length) lightSteps(steps);

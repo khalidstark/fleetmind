@@ -63,7 +63,13 @@ function msgNode(m) {
   let html = card
     ? `<div class="card-label">${esc(card)} · ${esc(m.time)}</div>${esc(m.text)}`
     : `<time>${m.role === "supervisor" ? "You" : "FleetMind"}, ${esc(m.time)}${m.role !== "supervisor" && meta.run != null ? `<button class="trace-link" data-run="${esc(meta.run)}">How it decided</button>` : ""}</time>${esc(m.text)}`;
-  if (Array.isArray(meta.items) && meta.items.length) html += `<ul>${meta.items.map((i) => `<li>${esc(typeof i === "string" ? i : i.text)}</li>`).join("")}</ul>`;
+  if (Array.isArray(meta.items) && meta.items.length) {
+    // the newest five, with their times; the rest are in the chat above and in How it decided
+    const shown = meta.items.slice(-5), more = meta.items.length - shown.length;
+    html += `<ul>${shown.map((i) => typeof i === "string" ? `<li>${esc(i)}</li>`
+      : `<li>${i.time ? `<span class="t">${esc(i.time)}</span> ` : ""}${esc(i.text)}</li>`).join("")}</ul>`
+      + (more > 0 ? `<div class="more">and ${more} earlier ${more === 1 ? "update" : "updates"} in the chat above</div>` : "");
+  }
   const buttons = [];
   for (const a of meta.actions || []) buttons.push(`<button data-action='${esc(JSON.stringify(a))}'>${esc(a.label)}</button>`);
   for (const c of meta.choices || []) buttons.push(`<button class="choice" data-say="${esc(c.text)}">${esc(c.label)}</button>`);
@@ -73,9 +79,14 @@ function msgNode(m) {
   return div;
 }
 
+// The log follows new messages until the supervisor scrolls up; it follows again once they are back at the end.
+// Tracked from scroll events (not measured at append time), so the tray or chips changing height cannot unstick it.
+let stuck = true;
+log.addEventListener("scroll", () => { stuck = log.scrollTop + log.clientHeight >= log.scrollHeight - 40; }, { passive: true });
+new ResizeObserver(() => { if (stuck) log.scrollTop = log.scrollHeight; }).observe(log);
 export function addChat(list) {
   if (!list.length) return;
-  const stick = log.scrollTop + log.clientHeight >= log.scrollHeight - 40;
+  const stick = stuck;
   const frag = document.createDocumentFragment();
   for (const m of list) {
     if (m.role !== "supervisor") {
@@ -93,7 +104,7 @@ export function addChat(list) {
   }
   log.appendChild(frag);
   while (log.children.length > MAX_MSGS) log.firstChild.remove();
-  if (stick || list.some((m) => m.role === "supervisor")) log.scrollTop = log.scrollHeight;
+  if (stick || list.some((m) => m.role === "supervisor")) { log.scrollTop = log.scrollHeight; stuck = true; }
   badge();
   schedule("stage", "chips");
 }
@@ -105,7 +116,7 @@ log.addEventListener("click", (e) => {
   if (s) { if (say(s.dataset.say)) s.closest(".msg-actions")?.querySelectorAll("button.choice").forEach((b) => b.classList.add("used")); return; }
   if (!a) return;
   let act; try { act = JSON.parse(a.dataset.action); } catch { return; }
-  const run = a.closest(".msg")?.dataset.run;
+  const run = act.run ?? a.closest(".msg")?.dataset.run;
   if (act.kind === "suggestion" && act.suggestion) { import("./suggest.js").then((m) => m.answerSuggestion(act.suggestion, true)); a.classList.add("used"); }
   else if (act.kind === "why") { if (run != null) app.emit("show-run", run); else say(act.text || "Why?"); }
   else say(act.text || act.label);

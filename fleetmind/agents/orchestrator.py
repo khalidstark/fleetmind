@@ -121,6 +121,7 @@ class Orchestrator:
             for cell in stood_on:
                 self._incidents.append({"type": "cleared", "cell": cell})
         self._incidents += self.monitor.on_tick()
+        self._repeat_stop()
         self.s.refresh_standing()                # broken or silent forklifts block their square
         if self._incidents:
             self._queue.append({"kind": "incident", "incidents": self._incidents})
@@ -129,6 +130,16 @@ class Orchestrator:
             self._queue.append({"kind": "refresh"})
         else:
             self._routine_dispatch()
+
+    def _repeat_stop(self) -> None:
+        """A stop or a resume sent while a forklift's radio was down never arrived: if a forklift that
+        reports again does not match the fleet (running during a stop, paused after it), say it again."""
+        s = self.s
+        for r in s.robots.values():
+            if r.online and not r.broken and r.status != "charging" and s.tick - r.last_seen <= 1 \
+                    and (r.status == "paused") != s.frozen:
+                self.bus.publish(self.topics.instant(r.id),
+                                 {"actions": [{"type": "pause" if s.frozen else "resume"}]})
 
     def _on_map(self, topic: str, msg: dict) -> None:
         cell = tuple(msg["cell"])

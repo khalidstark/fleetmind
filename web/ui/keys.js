@@ -71,6 +71,7 @@ document.addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === "k" || e.key === "K")) { e.preventDefault(); $("palette").open ? $("palette").close() : openPalette(); return; }
   if (e.defaultPrevented || document.querySelector("dialog[open]")) return;
   if (e.key === "Escape") {
+    if (!$("shiftDone").hidden) { $("shiftDone").hidden = true; return; }
     if (anyMenuOpen()) { closeMenus(null, { restore: true }); return; }
     if (restoreMax()) return;
     if (app.view?.selected) { app.select(null); return; }

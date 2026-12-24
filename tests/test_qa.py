@@ -1,0 +1,250 @@
+"""Regression tests for the faults found when the merged build was tested as a whole."""
+import asyncio
+import json
+
+import pytest
+
+from fleetmind.simulation import Simulation
+
+
+def run(coro):
+    return asyncio.run(coro)
+
+
+def make(layout="crossdock", **kw):
+    return Simulation(layout, use_llm=False, delays=False, time_limit_ms=30, **kw)
+
+
+def test_auto_resolved_never_exceeds_incidents_when_an_alert_comes_back():
+    async def go():
+        s = make()
+        rid = next(iter(s.world.robots))
+        for _ in range(4):                        # inside the cool-down the same alert is reopened
+            s.event("breakdown", robot=rid)
+            await s.step(2)
+            s.event("repair", robot=rid)
+            await s.step(2)
+            k = s.fleet.s.kpi
+            assert k["auto_resolved"] <= k["incidents"]
+        assert (k["incidents"], k["auto_resolved"]) == (4, 4)
+    run(go())
+
+
+@pytest.mark.parametrize("how", ["cancel", "undo"])
+def test_a_truck_never_shows_more_loaded_than_ordered_after_a_cancel(how):
+    async def go():
+        s = make()
+        st = s.fleet.s
+        await s.say("Move 4 pallets from shelf A to Truck 1")
+        for _ in range(200):
+            await s.step()
+            carrying = [r.id for r in st.robots.values() if r.load]
+            if carrying:
+                break
+        s.event("breakdown", robot=carrying[0])   # its pallet goes back to the pool, but stays on its fork
+        await s.step(3)
+        if how == "cancel":
+            await s.say("cancel Truck 1")
+            await s.say("yes")
+        else:
+            await s.say("undo")
+        s.event("repair", robot=carrying[0])
+        for _ in range(200):
+            await s.step()
+            assert st.trucks["Truck 1"].loaded <= st.trucks["Truck 1"].needed
+        assert not st.open_tasks()
+        assert st.trucks["Truck 1"].remaining == 0
+    run(go())
+
+
+def test_a_forklift_that_missed_the_resume_while_offline_drives_again():
+    async def go():
+        s = make()
+        rid = list(s.world.robots)[1]
+        await s.say("Move 6 pallets from shelf A to Truck 1")
+        await s.step(4)
+        await s.say("stop all")
+        await s.step(2)
+        s.event("disconnect", robot=rid)
+        await s.step(5)
+        await s.say("resume all")
+        await s.step(2)
+        s.event("reconnect", robot=rid)
+        await s.step(3)
+        assert not s.world.robots[rid].paused
+        assert s.fleet.s.robots[rid].usable
+    run(go())
+
+
+def test_a_forklift_that_missed_the_stop_while_offline_stops_when_it_is_back():
+    async def go():
+        s = make()
+        rid = list(s.world.robots)[1]
+        await s.say("Move 6 pallets from shelf A to Truck 1")
+        await s.step(4)
+        s.event("disconnect", robot=rid)
+        await s.step(5)
+        await s.say("stop all")
+        await s.step(2)
+        s.event("reconnect", robot=rid)
+        await s.step(1)
+        at = s.world.robots[rid].pos
+        await s.step(20)
+        assert s.world.robots[rid].paused
+        assert s.world.robots[rid].pos == at
+    run(go())
+
+
+class Page:
+    """A page's socket. A stalled one never finishes taking a message."""
+
+    def __init__(self, stalled=False):
+        self.stalled, self.got, self.closed = stalled, [], False
+
+    async def send_text(self, text):
+        if self.stalled:
+            await asyncio.Event().wait()
+        self.got.append(json.loads(text))
+
+    async def close(self, code=1000):
+        self.closed = True
+
+
+def test_a_page_that_stops_reading_does_not_freeze_the_others(monkeypatch):
+    from fleetmind.server import app as server
+    monkeypatch.setenv("FLEETMIND_BUS", "memory")
+    monkeypatch.setenv("FLEETMIND_LLM", "off")
+    monkeypatch.setattr(server, "STALL_S", 0.6)
+
+    async def go():
+        rt = server.Runtime()
+        good, stuck = Page(), Page(stalled=True)
+        for p in (stuck, good):
+            rt.clients[p] = {"timeline": 0, "chat": 0, "msg": 0, "init": False}
+        rt.act({"type": "control", "action": "speed", "value": 8})
+        loop = asyncio.create_task(rt.loop())
+        await asyncio.sleep(1.8)
+        loop.cancel()
+        assert good.got[-1]["fleet"]["tick"] > 10
+        ids = [r["id"] for m in good.got for r in m["timeline"]]
+        assert ids == sorted(set(ids))            # nothing lost or sent twice
+        assert stuck.closed and stuck not in rt.clients and good in rt.clients
+    run(go())
+
+
+@pytest.fixture
+def client(monkeypatch):
+    pytest.importorskip("httpx")
+    from fastapi.testclient import TestClient
+    from fleetmind.server.app import app
+    monkeypatch.setenv("FLEETMIND_BUS", "memory")
+    monkeypatch.setenv("FLEETMIND_LLM", "off")
+    with TestClient(app) as c:
+        yield c
+
+
+def ack(ws):
+    while True:
+        m = ws.receive_json()
+        if m["type"] == "ack":
+            return m
+
+
+def test_malformed_frames_get_an_error_and_keep_the_socket(client):
+    with client.websocket_connect("/ws") as ws:
+        for frame in ("{not json", "", "[]", "5", "null", '"text"'):
+            ws.send_text(frame)
+            m = ack(ws)
+            assert m["ok"] is False and m["error"]
+        ws.send_bytes(b"\xff\xfe")
+        assert ack(ws)["ok"] is False
+        ws.send_json({"type": "alert", "action": "ack", "id": "AL-404", "req": "r1"})
+        m = ack(ws)
+        assert (m["ok"], m["id"], m["req"]) == (False, "AL-404", "r1")   # the page can tell which one failed
+
+
+@pytest.mark.parametrize("msg", [
+    {"type": "edit"}, {"type": "edit", "cell": None}, {"type": "event", "kind": "toggle_obstacle"},
+    {"type": "event", "kind": "toggle_obstacle", "cell": "ab"}, {"type": "event", "kind": "toggle_obstacle", "cell": [3]},
+    {"type": "event", "kind": "toggle_obstacle", "cell": [1.5, 2]}, {"type": "event", "kind": "breakdown", "robot": ["x"]},
+    {"type": "event", "kind": "drain", "robot": "forkliftA", "level": "nan"},
+    {"type": "event", "kind": "drain", "robot": "forkliftA", "level": -400},
+    {"type": "control", "action": "speed", "value": "fast"}, {"type": "control", "action": "speed", "value": "nan"},
+    {"type": "control", "action": "layout"}, {"type": "control", "action": "layout", "value": ["crossdock"]},
+    {"type": "digest", "since_tick": "inf"}, {"type": "command"}, {"type": "command", "text": None},
+    {"type": "command", "text": {"a": 1}}])
+def test_bad_actions_are_refused_not_a_server_error(client, msg):
+    r = client.post("/api/action", json=msg)
+    assert r.status_code == 200
+    assert r.json()["ok"] is False and r.json()["error"]
+
+
+def test_digest_since_a_tick_from_before_a_restart(client):
+    d = client.post("/api/action", json={"type": "digest", "since_tick": 10 ** 9}).json()
+    assert d["minutes"] == 0 and "-" not in d["text"]
+
+
+def test_undo_never_reaches_past_a_change_it_cannot_take_back():
+    async def go():
+        s = make()
+        st = s.fleet.s
+        await s.say("Aisle 1 is blocked")
+        assert st.known_obstacles
+        await s.say("stop all")
+        said = await s.say("undo")
+        assert "resume all" in said and st.frozen
+        assert st.known_obstacles                 # it used to reopen Aisle 1 here
+        await s.say("resume all")
+        await s.say("Move 4 pallets from shelf A to Truck 1")
+        assert "Undone" in await s.say("undo")    # a later change is still undone
+        assert st.trucks["Truck 1"].needed == 0
+        assert "Undone" not in await s.say("undo")
+    run(go())
+
+
+def test_an_absurd_order_is_refused_and_an_unknown_truck_is_named():
+    async def go():
+        s = make()
+        assert "2,000" in await s.say("Move 999999 pallets from shelf A to Truck 1")
+        await s.say("yes")
+        assert not s.fleet.s.tasks
+        await s.say("Move 4 pallets from shelf A to Truck 1")
+        assert "no Truck 77" in await s.say("why is Truck 77 late")
+    run(go())
+
+
+def test_a_pallet_fetched_twice_is_loaded_once():
+    """Forklift A breaks down with a pallet on its fork, B is sent for a replacement, A is repaired
+    and delivers after all: B's pallet must not count the same order line again."""
+    async def go():
+        s = make()
+        st, o = s.fleet.s, s.fleet
+        await s.say("Move 1 pallet from shelf A to Truck 1")
+        tid = next(iter(st.tasks))
+        a, b = list(st.robots)[:2]
+        o._progress({"type": "picked", "robot": a, "task": tid})
+        st.tasks[tid].status, st.tasks[tid].robot = "assigned", b      # A broke down, B is sent instead
+        st.robots[b].queue = [tid]
+        o._progress({"type": "dropped", "robot": a, "task": tid})
+        assert tid not in st.robots[b].queue                           # B need not fetch it any more
+        o._progress({"type": "picked", "robot": b, "task": tid})       # but it was already lifting it
+        o._progress({"type": "dropped", "robot": b, "task": tid})
+        t = st.trucks["Truck 1"]
+        assert (t.loaded, t.needed, st.kpi["delivered"]) == (1, 1, 1)
+    run(go())
+
+
+def test_one_breakdown_is_not_shown_as_two():
+    async def go():
+        s = make()
+        rid = next(iter(s.world.robots))
+        await s.say("Move 8 pallets from shelf A to Truck 2")
+        await s.step(12)
+        for times in (1, 2):                      # the sweep and the forklift's own report are one breakdown
+            s.event("breakdown", robot=rid)
+            await s.step(6)
+            a = [x for x in s.fleet.s.alerts.alerts.values() if x.rule == "breakdown"]
+            assert [x.count for x in a] == [times]
+            s.event("repair", robot=rid)
+            await s.step(3)
+    run(go())

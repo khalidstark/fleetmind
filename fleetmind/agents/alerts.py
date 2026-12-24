@@ -165,7 +165,7 @@ class AlertManager:
     def _row(self, a: Alert, title: str, detail: str = "", level: str = "info") -> None:
         self.s.log("monitor" if a.source in ("monitor", "bus") else a.source if a.source in
                    ("advisor", "planner", "command") else "monitor",
-                   title, detail or a.title, level, None, {"alert": a.id, "rule": a.rule, "state": a.state,
+                   title, detail or a.title, level, self.s.current_run, {"alert": a.id, "rule": a.rule, "state": a.state,
                                                            "severity": a.severity}, {"alert": a.id})
 
     def key(self, rule: str, entity: dict) -> tuple:
@@ -191,9 +191,9 @@ class AlertManager:
         if aid:
             a = self.alerts[aid]
             a.last_tick, a.title, a.detail = s.tick, title, detail or a.detail
-            a.incidents += incidents
-            if incidents:
+            if incidents and a.incidents:                  # else: the first report of what is already shown
                 a.count += 1
+            a.incidents += incidents
             if SEVERITY[severity] > SEVERITY[a.severity]:
                 a.severity = severity
                 if a.state == "acked":                 # it got worse: it needs looking at again
@@ -208,7 +208,8 @@ class AlertManager:
             a = last
             a.state, a.resolved_tick, a.resolved_by, a.acked_by = "raised", None, None, None
             a.count += 1
-            a.incidents += incidents
+            a.incidents = incidents                            # the earlier ones were counted when it resolved
+            a.escalated = False
             a.last_tick, a.raised_tick, a.title, a.detail, a.severity = s.tick, s.tick, title, detail, severity
             a.suggestion_done = False
             self.open[k] = a.id

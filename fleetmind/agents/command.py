@@ -11,6 +11,7 @@ for clarification instead of guessing when something essential is missing.
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import re
 import time
@@ -113,6 +114,7 @@ def _strict_schema() -> dict:
 class CommandAgent:
     def __init__(self, model: str | None = None, use_llm: bool | None = None):
         self.client = None
+        self._reply: tuple[str, dict] | None = None
         self.mode = "rules"
         self.last_error: str | None = None
         want = use_llm if use_llm is not None else os.environ.get("FLEETMIND_LLM", "auto") != "off"
@@ -140,18 +142,29 @@ class CommandAgent:
     async def parse(self, text: str, ctx: dict) -> dict:
         """ctx: shelves, trucks, robots, aisles, pending (dict | None), history (recent chat)."""
         t0 = time.perf_counter()
-        source, intents = "rules", None
+        source, intents, model = "rules", None, None
         if self.mode != "rules":
+            limit = 13 if self.mode == "muse" else 25
+            self._reply = None
             try:
                 call = self._parse_muse if self.mode == "muse" else self._parse_llm
-                intents = await asyncio.wait_for(call(text, ctx), timeout=13 if self.mode == "muse" else 25)
+                intents = await asyncio.wait_for(call(text, ctx), timeout=limit)
                 source = self.mode
+                if self._reply is not None:
+                    # the exact structured reply received (never the key, headers or system prompt)
+                    model = {"name": self._reply[0], "ms": round((time.perf_counter() - t0) * 1000),
+                             "reply": self._reply[1]}
+            except asyncio.TimeoutError:
+                self.last_error = f"TimeoutError: no answer within {limit} s"
             except Exception as e:
                 self.last_error = f"{type(e).__name__}: {e}"[:200]
         if intents is None:
             intents = parse_rules(text, ctx)
-        return {"intents": intents, "source": source, "ms": round((time.perf_counter() - t0) * 1000),
-                "error": self.last_error if source == "rules" and self.mode != "rules" else None}
+        out = {"intents": intents, "source": source, "ms": round((time.perf_counter() - t0) * 1000),
+               "error": self.last_error if source == "rules" and self.mode != "rules" else None}
+        if model:
+            out["model"] = model
+        return out
 
     @staticmethod
     def _user_message(text: str, ctx: dict) -> str:
@@ -189,6 +202,7 @@ class CommandAgent:
         if choice.get("finish_reason") == "length" or not content:
             raise RuntimeError("Muse returned no usable answer")
         parsed = Parsed.model_validate_json(content)
+        self._reply = (str(r.json().get("model") or self.model), json.loads(content))
         return [i.model_dump(exclude_none=True) for i in parsed.intents]
 
     async def _parse_llm(self, text: str, ctx: dict) -> list[dict]:
@@ -211,6 +225,7 @@ class CommandAgent:
         )
         if response.stop_reason == "refusal" or response.parsed_output is None:
             raise RuntimeError(f"no structured output (stop_reason={response.stop_reason})")
+        self._reply = (str(getattr(response, "model", None) or self.model), response.parsed_output.model_dump(mode="json"))
         return [i.model_dump(exclude_none=True) for i in response.parsed_output.intents]
 
 

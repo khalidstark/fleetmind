@@ -223,7 +223,7 @@ function flashHint(text) {
 app.flashHint = flashHint;
 function errorToast(text) {
   const el = document.createElement("div"); el.className = "err"; el.setAttribute("role", "alert");
-  el.innerHTML = `<span>${esc(text)}</span><button aria-label="Close this message">Close</button>`;
+  el.innerHTML = `<span>${esc(text.charAt(0).toUpperCase() + text.slice(1))}</span><button aria-label="Close this message">Close</button>`;
   const close = () => el.remove(); el.querySelector("button").addEventListener("click", close);
   $("errs").replaceChildren(el); setTimeout(close, 7000);
 }
@@ -313,7 +313,8 @@ renderer("shift", () => {
     </div>
     <div class="row"><a class="btn" href="/api/log" download>Download the decision log</a><button class="go" id="shiftClose">Back to the floor</button></div>`;
   card.hidden = false;
-  $("shiftClose").focus({ preventScroll: true });
+  // take the focus only when nobody is using it: the card must not interrupt a half-typed order
+  if (!document.activeElement || document.activeElement === document.body) $("shiftClose").focus({ preventScroll: true });
 });
 $("shiftDone").addEventListener("click", (e) => { if (e.target.id === "shiftClose") $("shiftDone").hidden = true; });
 $("shiftDone").addEventListener("keydown", (e) => { if (e.key === "Escape") $("shiftDone").hidden = true; });

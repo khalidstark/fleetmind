@@ -77,10 +77,13 @@ export function subjectOf(text) {
 
 // ------------------------------------------------------------------ drawing
 // The options that were compared: the chosen one is a solid bar, the others are set aside with the reason.
+// A tie is shown as a tie: two equal boxes, and in words which one was kept.
+const costOf = (o) => /cost ([\d,.]+)/.exec(o.result || "")?.[1];
 export function optionsHtml(list) {
   if (!list?.length) return "";
+  const won = list.find((o) => o.chosen), tie = !!won && list.length > 1 && list.every((o) => o.chosen || (costOf(won) ? costOf(o) === costOf(won) : /^same\b/i.test(o.why_not || "")));
   const sorted = [...list].sort((a, b) => !!b.chosen - !!a.chosen);
-  return `<ul class="opts">${sorted.map((o) => `<li class="${o.chosen ? "won" : "lost"}"><span class="ol"><span class="sr">${o.chosen ? "Chosen: " : "Not chosen: "}</span><b>${esc(o.label)}</b>${o.result ? `<span class="or">${esc(o.result)}</span>` : ""}</span>${!o.chosen && o.why_not ? `<span class="on">${esc(o.why_not)}</span>` : ""}</li>`).join("")}</ul>`;
+  return `${tie ? `<div class="tieline">A tie: ${esc(list.find((o) => !o.chosen).why_not || "both came out equal")}.</div>` : ""}<ul class="opts${tie ? " tie" : ""}">${sorted.map((o) => `<li class="${o.chosen ? "won" : "lost"}"><span class="ol"><span class="sr">${o.chosen ? "Chosen: " : tie ? "Equal: " : "Not chosen: "}</span><b>${esc(o.label)}</b>${o.result ? `<span class="or">${esc(o.result)}</span>` : ""}</span>${!o.chosen && !tie && o.why_not ? `<span class="on">${esc(o.why_not)}</span>` : ""}</li>`).join("")}</ul>`;
 }
 // Steps read as a relay: each hand-off is a rule that leaves one agent's name and arrives at the next one's,
 // one indent further in. An agent that keeps the work keeps its place.

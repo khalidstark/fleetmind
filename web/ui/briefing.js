@@ -92,6 +92,8 @@ function leave(now = false) {
   if (!front || leaving) return; const f = front, target = homeOf(f.kind === "problem" ? "alerts" : "decided");
   const end = () => { front = null; leaving = false; box.hidden = true; svg.innerHTML = ""; lastTie = ""; (app.emit("brief-set"), app.emit("brief", null)); if (!now) choose(); };
   svg.innerHTML = ""; lastTie = "";
+  // answered with the keyboard: go on from the tab it went into
+  if (box.contains(document.activeElement)) { const next = target?.closest("button") || target; next?.focus({ preventScroll: true }); }
   if (now) return end();
   leaving = true; (app.emit("brief-set"), app.emit("brief", null)); fold(box, target).then(end);
 }

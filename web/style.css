@@ -569,14 +569,14 @@ body.is-offline .mapwrap > canvas { filter: grayscale(.7) brightness(.92); }
 .bus-rows { position: absolute; left: 0; right: 0; top: 0; }
 .busrow {
   position: absolute; left: 0; right: 0; height: 42px; padding: 4px 6px 4px 2px; border-bottom: 1px solid var(--line); cursor: pointer;
-  display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 8px; align-content: center; font-size: 12.5px;
+  display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 8px; align-content: center; font-size: 12.5px; line-height: 16px;
 }
 .busrow:hover, .busrow.sel { background: color-mix(in srgb, var(--ink) 6%, var(--panel)); }
-.busrow .dir { font-weight: 700; line-height: 1.5; min-width: 46px; }
+.busrow .dir { font-weight: 700; min-width: 46px; }
 .busrow.down .dir { color: var(--info-ink); }
 .busrow.up .dir { color: var(--caution-ink); }
 .busrow.site .dir { color: var(--ink-2); }
-.busrow .topic { font: 500 11px/1.6 var(--mono); color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.busrow .topic { font: 500 11px/16px var(--mono); color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .busrow .sum { grid-column: 1 / -1; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .businspect, .buspins { border: 1px solid var(--line-2); border-radius: var(--r-ctl); margin-top: 8px; background: var(--panel); flex: none; }
 .buspins { margin: 0 0 8px; max-height: 30%; overflow: auto; }

@@ -18,7 +18,7 @@ let size = { w: 392, h: 0 }; try { size = { ...size, ...JSON.parse(store.get("fl
 
 let front = null;             // { kind: "problem", alert, run } or { kind: "run", run }
 let shownSteps = 0, nextAt = 0, holdUntil = Infinity, lastRowAt = 0, pinned = false, hover = false, leaving = false;
-let live = false, typedAt = 0, corner = "tr";
+let live = false, typedAt = 0, corner = null, home = null;
 const queue = [], hidden = new Map(), done = new Set();     // hidden: alert id -> severity when the user put it away
 
 export const setMode = (m) => { mode = MODES[m] ? m : "all"; store.set("fleetmind.brief.mode", mode); if (front?.kind === "run" && (mode === "off" || (mode === "problems" && kindOf(runOf(front.run)) !== "problem"))) leave(); queue.length = 0; app.emit("brief-mode", mode); };
@@ -88,7 +88,7 @@ function present(f, keep = false) {
   if (!keep) { shownSteps = 0; nextAt = performance.now(); }
   holdUntil = Infinity; lastRowAt = performance.now(); pinned = keep && pinned;
   if (f.run != null) done.add(f.run);
-  said = null; if (!keep) corner = null;
+  said = null; if (!keep) corner = home = null;
   const r = f.run != null && runOf(f.run); if (r && calmMotion()) shownSteps = r.steps.length;
   box.hidden = false; draw(); put();
   if (!was && !calmMotion()) { box.classList.remove("in"); void box.offsetWidth; box.classList.add("in"); }
@@ -204,24 +204,33 @@ function put() {
     const top = main ? main[1].y + main[1].h : H * 0.35, h = Math.max(H - top, H * 0.42);
     box.style.cssText = `left:0;right:0;bottom:0;width:auto;max-height:${Math.round(h)}px`; return;
   }
-  const area = main && main[1].w > 430 && main[1].h > 230 ? main[1] : { x: 0, y: 72, w: W, h: H - 72 };       // no floor in sight: below the heads, so every panel can still be closed
-  const maxH = Math.min(size.h || 1e4, area.h - 2 * M);      // it stays on the floor: the steps scroll, the buttons do not
-  const s = main && spotIn(main[0], subject()), sx = s && main[1].x + s.x, sy = s && main[1].y + s.y;
-  box.classList.toggle("tight", area.h < 480);
-  // a narrow floor: beside the spot there may be room for a slimmer one
-  let w = Math.min(size.w, area.w - 2 * M);
-  if (s) { const beside = Math.max(area.x + area.w - M - (sx + s.r + 9), sx - s.r - 9 - area.x - M); if (beside < w && beside >= 300) w = beside; }
-  box.style.cssText = `width:${Math.round(w)}px;max-height:${Math.round(maxH)}px;${size.h ? `height:${Math.round(maxH)}px` : ""}`;
-  // a height chosen by hand never cuts off the buttons or the way into the run
-  if (size.h) { const need = 78 + [...$("briefIn").children].reduce((n, e) => n + (e.classList.contains("bmid") ? 0 : e.offsetHeight), 0); if (need > maxH) box.style.height = box.style.maxHeight = `${Math.round(Math.min(need, area.h - 2 * M))}px`; }
-  const h = box.offsetHeight, low = Math.max(area.y + M, area.y + area.h - h - M);      // never above the floor it stands on
-  const at = { tr: [area.x + area.w - w - M, area.y + M], tl: [area.x + M, area.y + M], br: [area.x + area.w - w - M, low], bl: [area.x + M, low] };
-  const covers = ([x, y]) => s && sx > x - s.r - 8 && sx < x + w + s.r + 8 && sy > y - s.r - 8 && sy < y + h + s.r + 8;
-  if (!corner || (covers(at[corner]) && Object.values(at).some((p) => !covers(p)))) {
-    // the top right unless it hides what the briefing is about; then the free corner nearest to that spot
-    const free = Object.keys(at).filter((k) => !covers(at[k])); corner = free.includes("tr") ? "tr" : free[0] || (sx > area.x + area.w / 2 ? "tl" : "tr");
+  // Where it can stand: a corner of any floor in view that is big enough, else the page below the panel heads.
+  const areas = fl.filter(([, r]) => r.w > 324 && r.h > 230).map(([v, r]) => ({ ...r, v })).sort((a, b) => b.w * b.h - a.w * a.h);
+  if (!areas.length) areas.push({ x: 0, y: 72, w: W, h: H - 72, v: "page" });
+  const spots = fl.map(([v, r]) => { const s = spotIn(v, subject()); return s && s.x > 0 && s.y > 0 && s.x < r.w && s.y < r.h ? { x: r.x + s.x, y: r.y + s.y, r: s.r + 8, v } : null; }).filter(Boolean);
+  const size1 = (a, want) => {      // give it this width and see how tall it gets there
+    const w = Math.min(want, a.w - 2 * M), maxH = Math.min(size.h || 1e4, a.h - 2 * M);
+    box.classList.toggle("tight", a.h < 480);
+    box.style.width = `${Math.round(w)}px`; box.style.maxHeight = `${Math.round(maxH)}px`; box.style.height = size.h ? `${Math.round(maxH)}px` : "";
+    // a height chosen by hand never cuts off the buttons or the way into the run
+    if (size.h) { const need = 78 + [...$("briefIn").children].reduce((n, e) => n + (e.classList.contains("bmid") ? 0 : e.offsetHeight), 0); if (need > maxH) box.style.height = box.style.maxHeight = `${Math.round(Math.min(need, a.h - 2 * M))}px`; }
+    return [w, box.offsetHeight];
+  };
+  const places = (a, w, h) => { const r = a.x + a.w - w - M, l = a.x + M, t = a.y + M, b = Math.max(t, a.y + a.h - h - M); return { tr: [r, t], tl: [l, t], br: [r, b], bl: [l, b] }; };
+  const free = ([x, y], w, h) => !spots.some((s) => s.x > x - s.r && s.x < x + w + s.r && s.y > y - s.r && s.y < y + h + s.r);
+  let pick = null;
+  const attempt = (a, want) => {
+    const [w, h] = size1(a, want), at = places(a, w, h), order = corner && home === a.v ? [corner, "tr", "tl", "br", "bl"] : ["tr", "tl", "br", "bl"];
+    const c = order.find((k) => free(at[k], w, h)); if (c) pick = { a, c, xy: at[c] }; return !!c;
+  };
+  const first = areas.find((a) => a.v === home); if (first) areas.splice(areas.indexOf(first), 1), areas.unshift(first);      // it does not hop between floors without need
+  if (!areas.some((a) => attempt(a, size.w))) {
+    // no corner is free at full width: a slimmer one beside the spot
+    areas.some((a) => { const s = spots.find((q) => q.v === a.v); if (!s) return false; const w = Math.max(a.x + a.w - M - s.x - s.r - 1, s.x - s.r - 1 - a.x - M); return w >= 300 && w < size.w && attempt(a, w); });
+    if (!pick) { const a = areas[0], [w, h] = size1(a, size.w), c = spots[0] && spots[0].x > a.x + a.w / 2 ? "tl" : "tr"; pick = { a, c, xy: places(a, w, h)[c] }; }
   }
-  box.style.left = `${Math.round(at[corner][0])}px`; box.style.top = `${Math.round(at[corner][1])}px`; box.dataset.corner = corner;
+  corner = pick.c; home = pick.a.v;
+  box.style.cssText += `;left:${Math.round(pick.xy[0])}px;top:${Math.round(pick.xy[1])}px;right:auto;bottom:auto`; box.dataset.corner = corner;
 }
 // The line from the briefing to its spot, a ring round the spot, and, for a problem, the rest of the floor darkened.
 let lastTie = "";

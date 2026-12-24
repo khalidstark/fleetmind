@@ -57,6 +57,7 @@ function placeLayer() {
   const r = rectOf("floor3d") || rectOf("floor2d"), l = $("floorLayer");
   l.style.cssText = r ? `left:${r.x}px;top:${r.y}px;width:${r.w}px;height:${r.h}px` : "inset:0";
   l.classList.toggle("tight", !r || r.w < 560 || r.h < 260);
+  $("floorLayer").classList.toggle("no3d", !shown("floor3d"));      // the bars are drawn in 3D only
   if (!shown("floor3d")) $("viewHint").classList.add("gone");
 }
 app.on("ws", syncViews);
@@ -127,7 +128,7 @@ function applyInit(init) {
     const [bw, bh] = init.scale.building_m;
     note.innerHTML = `Real site, ${bw} m × ${bh} m: racks, aisles and pick rates from <a href="${esc(src.url)}" target="_blank" rel="noopener">`
       + `${esc(src.title)}</a> (${esc(src.licence)}). Doors, chargers and forklifts are added.`
-      + `<br>Bar on each rack: never picked <i></i> picked most in 2023`;
+      + `<span class="racklegend"><br>Bar on each rack: never picked <i></i> picked most in 2023</span>`;
   }
 }
 app.say = (text) => say(text);
@@ -264,6 +265,8 @@ window.addEventListener("pointerup", () => { painting = false; });
 $("map3d").addEventListener("fm:pick", (e) => { const { kind, id } = e.detail || {}; if (kind === "robot") pick(id); else if (kind === "truck") focusTruck(app.st.focusTruck === id ? null : id); });
 setTimeout(() => $("viewHint").classList.add("gone"), 9000);
 $("map3d").addEventListener("wheel", () => $("viewHint").classList.add("gone"), { passive: true });
+
+$("autonomyMenuBtn").addEventListener("click", () => setTimeout(() => document.querySelector("#autonomyMenu > [data-menu]").click()));      // phone: the bar has no room for it
 
 // ------------------------------------------------------------------ voice
 const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;

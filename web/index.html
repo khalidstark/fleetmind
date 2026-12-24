@@ -22,7 +22,7 @@
 <a class="skip" href="#chatInput">Skip to chat</a>
 
 <header class="bar">
-  <div class="brand" translate="no">fleetmind</div>
+  <h1 class="brand" translate="no">fleetmind</h1>
   <select id="layoutSel" aria-label="Warehouse" data-needs-conn></select>
   <div class="clock" title="Warehouse time"><span id="clock" class="loading">--:--</span></div>
   <div class="run" role="group" aria-label="Simulation">
@@ -94,6 +94,7 @@
   <div class="menu">
     <button data-menu aria-haspopup="true" aria-expanded="false">More</button>
     <div class="menu-list right" hidden role="menu">
+      <button role="menuitem" id="autonomyMenuBtn">Autonomy</button>
       <button role="menuitem" id="demoMenuBtn">Play guided demo</button>
       <button role="menuitem" id="paletteBtn">Command palette<kbd>Ctrl K</kbd></button>
       <button role="menuitem" id="keysBtn">Keyboard shortcuts<kbd>?</kbd></button>
@@ -145,7 +146,7 @@
       <div id="suggestTray" class="suggesttray" aria-label="Suggestions"></div>
       <div id="chips" class="chips" aria-label="Suggested messages"></div>
       <form id="chatForm" class="chatform" autocomplete="off">
-<input id="chatInput" type="text" placeholder="Tell the fleet what to do, in plain words" aria-label="Message to FleetMind" aria-describedby="sendNote">
+<input id="chatInput" type="text" placeholder="Type an order" aria-label="Message to FleetMind" aria-describedby="sendNote">
 <button type="button" id="micBtn" class="ghost" hidden title="Speak your instruction">Speak</button>
 <button class="primary" type="submit" id="sendBtn" data-needs-conn>Send</button>
       </form>

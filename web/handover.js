@@ -96,7 +96,7 @@ function trucks(f, live) {
       td("team", t.team.length ? esc(join(t.team)) : t.left ? "None" : "", t.left ? "Forklifts on it" : "")}${p.cell}</tr>${
       work ? `<tr class="sub"><td colspan="${cols.length + (live ? 1 : 0)}">${work}</td></tr>` : ""}${p.row}`);
   }).join("");
-  const none = quiet.length ? `<p class="plain">Nothing ordered for ${esc(join(quiet.map((t) => t.id)))}.</p>` : "";
+  const none = quiet.length ? `<p class="plain">Nothing ordered for ${esc(join(quiet.map((t) => t.id).sort((a, b) => a.localeCompare(b, "en", { numeric: true }))))}.</p>` : "";
   return section("trucks", "Trucks and work still open", (rows ? `<table>${head(cols, live)}${rows}</table>` : "") + none);
 }
 function places(f, live) {
@@ -153,7 +153,7 @@ function settings(f) {
 function shift(f) {
   const s = f.shift, by = Object.fromEntries(s.figures.map((x) => [x.key, x])), fig = (v, l) => `<div><b>${v}</b> ${l}</div>`;
   const figures = [fig(by.loaded.value, by.loaded.value === 1 ? "pallet loaded" : "pallets loaded"),
-    fig(`${by.trucks.value} of ${by.trucks.of}`, "trucks fully loaded"),
+    by.trucks.of ? fig(`${by.trucks.value} of ${by.trucks.of}`, "trucks fully loaded") : "",
     fig(by.problems.value, by.problems.value ? `warning${by.problems.value === 1 ? "" : "s"}, ${by.problems.cleared} cleared` : "warnings"),
     by.busy ? fig(`${by.busy.value}%`, "of forklift time in use") : ""].join("");
   const more = s.decisions_total - s.decisions.length;

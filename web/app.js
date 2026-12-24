@@ -321,7 +321,8 @@ renderer("shift", () => {
     </div>
     <div class="row"><a href="/api/log" download><button class="ghost" tabindex="-1">Download the decision log</button></a><button class="primary" id="shiftClose">Back to the floor</button></div>`;
   card.hidden = false;
-  $("shiftClose").focus({ preventScroll: true });
+  // take the focus only when nobody is using it: the card must not interrupt a half-typed order
+  if (!document.activeElement || document.activeElement === document.body) $("shiftClose").focus({ preventScroll: true });
 });
 $("shiftDone").addEventListener("click", (e) => { if (e.target.id === "shiftClose") $("shiftDone").hidden = true; });
 $("shiftDone").addEventListener("keydown", (e) => { if (e.key === "Escape") $("shiftDone").hidden = true; });

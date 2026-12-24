@@ -65,6 +65,7 @@ class Orchestrator:
         self.reporter = ReporterAgent(self.s)
         self.pending: dict | None = None      # clarification / confirmation in progress
         self.closed_aisles: dict[str, set] = {}
+        self.closed_since: dict[str, int] = {}             # aisle a person closed -> when (asked again later)
         self._incidents: list[dict] = []
         self._queue: deque[dict] = deque()
         self._runs = 0
@@ -1167,6 +1168,12 @@ class Orchestrator:
             out["headline"].append(f"I don't know that aisle. Aisles here: {names}.")
             return
         name = i["aisle"]
+        self.closed_since[name] = s.tick
+        if self.closed_aisles.get(name) == set(cells):     # a person confirms it is still closed
+            out["headline"].append(f"Understood: {name} stays closed. I will keep every forklift out of it.")
+            s.log("orchestrator", "Aisle kept closed", name, "info", run,
+                  thought=th("orchestrator", "decide", f"{name} stays closed.", "You confirmed it."))
+            return
         self._push_undo(run, f"closing {name}", lambda name=name: self._reopen(cells=self.closed_aisles.get(name, set()),
                                                                                 aisle=name))
         self.closed_aisles[name] = set(cells)
@@ -1213,6 +1220,7 @@ class Orchestrator:
         s.known_obstacles.difference_update({tuple(c) for c in cells})
         if aisle:
             self.closed_aisles.pop(aisle, None)
+            self.closed_since.pop(aisle, None)
         s.nav.invalidate()
         for r in s.robots.values():
             r.reroute = r.reroute or bool(r.order_cells)
@@ -1533,9 +1541,11 @@ class Orchestrator:
                 n += held.status != "pending"              # it was no longer in the queue, so not counted yet
                 held.status, held.robot = "pending", None
             r.clear_order()
+            # n is the one count of pallets handed back (the one it carried included, once): every
+            # message below uses it, so the thought step and the chat always agree
             s.log("monitor", f"{r.name} broke down", f"{inc.get('error')} at {s.place(r.pos)}", "alert", run,
                   thought=th("monitor", "notice", f"{r.name} broke down at {s.place(r.pos)}.",
-                             f"It reported: {inc.get('error')}.", facts=[("Pallets it had", n + (1 if carried else 0))]))
+                             f"It reported: {inc.get('error')}.", facts=[("Pallets it had", n)]))
             a, _ = s.alerts.raise_("breakdown", robot_entity(r), f"{r.name} broke down",
                                    f"{inc.get('error')} at {s.place(r.pos)}. "
                                    f"{plural(n, 'pallet')} went to the other forklifts.", "critical", "monitor", incidents=1)
@@ -1543,13 +1553,13 @@ class Orchestrator:
                 out["alerts"].append(a.id)
             s.log("orchestrator", "Monitor asks the Planner to re-plan", f"{plural(n, 'pallet')} released for reassignment", "action", run,
                   thought=th("orchestrator", "decide",
-                             f"Give its {plural(n + (1 if carried else 0), 'pallet')} to the others and route round it."
-                             if n or carried else "Route the others round it.",
+                             f"Give its {plural(n, 'pallet')} to the others and route round it."
+                             if n else "Route the others round it.",
                              "Its square counts as blocked until it is repaired."))
             out.setdefault("lead", []).append(f"{r.name} is out of action.")
             out["level"] = "warn"
             out["headline"].append(f"{r.name} has broken down ({inc.get('error')}) at {s.place(r.pos)}. "
-                                   + (f"I gave its {n} pallet{'s' if n != 1 else ''} to the other forklifts and "
+                                   + (f"I gave its {plural(n, 'pallet')} to the other forklifts and "
                                       "they route around it." if n else
                                       "It had no pallets queued; the others route around it."))
             out["post"].append(("eta", None))

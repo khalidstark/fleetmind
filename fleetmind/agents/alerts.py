@@ -32,6 +32,7 @@ DEFAULT_RULES: dict = {
     "near_miss_window_min": 5.0,
     # an obstacle still there after this many minutes: offer to reopen the aisle
     "aisle_blocked_min": 3.0,
+    "aisle_closed_ask_min": 30.0,       # an aisle a person closed: ask once after this long if it is still closed
     # deadline risk, minutes of spare time (state.truck_risk)
     "deadline_margins": {"tight": 5.0, "at_risk": 1.0, "late": 0.0},
     # a pallet nobody has taken for this long while a forklift is free

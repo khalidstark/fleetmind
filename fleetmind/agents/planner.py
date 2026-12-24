@@ -15,7 +15,9 @@ from ..bus.base import MessageBus
 from ..bus.topics import Topics, make_order
 from ..planning import assignment
 from ..planning.nav import heading_after
+from ..planning.record import Recording
 from ..planning.spacetime import Reservations, route
+from .solves import SolveLog
 from .state import FleetState, RobotView, Task
 
 Cell = tuple[int, int]
@@ -30,6 +32,7 @@ class PlannerAgent:
     def __init__(self, state: FleetState, bus: MessageBus, topics: Topics, time_limit_ms: int | None = None):
         self.s, self.bus, self.topics = state, bus, topics
         self.time_limit_ms = time_limit_ms or assignment.TUNING["time_limit_ms"]
+        self.solves = SolveLog()
 
     # ================================================================ assignment
     def assign(self, commit: bool = True) -> dict:
@@ -38,9 +41,12 @@ class PlannerAgent:
         t_start = time.perf_counter()
         vehicles, work, committed, d = self._problem(commit)
         limit = self.time_limit_ms
-        result = assignment.solve(vehicles, work, d, s.phys.handle_ticks, limit)
+        rec = Recording()
+        result = assignment.solve(vehicles, work, d, s.phys.handle_ticks, limit, rec=rec)
         self._keep_current_targets(result)
-        return self._write_back(result, work, vehicles, committed, limit, t_start)
+        plan = self._write_back(result, work, vehicles, committed, limit, t_start)
+        self.solves.add(s, rec, result, committed, plan)
+        return plan
 
     def _problem(self, commit: bool):
         """The assignment problem as the fleet stands: forklifts, open pallets, and the pallets

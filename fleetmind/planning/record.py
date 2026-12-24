@@ -15,10 +15,7 @@ from __future__ import annotations
 import json
 import zlib
 from array import array
-from collections import deque
-from itertools import count
 
-KEEP = 30             # solves remembered
 MAX_ROUNDS = 40_000   # rounds written down in one solve; a normal solve does a few thousand
 SEND_DROPPED = 400    # dropped plans sent to the page; every kept plan is always sent
 KINDS = ("random", "costliest", "stretch", "focus")      # which pallets a round takes out
@@ -40,6 +37,7 @@ class Recording:
         self.ort_seen = 0
         self.input: dict | None = None
         self.answers: dict[str, dict] = {}      # solver -> its plan, cost, start and end
+        self.fleet: list[list[int]] | None = None   # the plan the fleet got, as pallet numbers per forklift
         self.meta: dict = {}
         self._packed: bytes | None = None
 
@@ -154,7 +152,8 @@ class Recording:
                 "rounds": self.rounds(), "unwritten": self.unwritten, "counts": {**counts, "dropped": counts["dropped"] + self.unwritten},
                 "same_cost": same, "lost": {"shown": len(sent) - len(kept), "of": len(lost) + self.unwritten},
                 "settings": {k: v for k, v in info.items() if k not in ("first_plan", "first_cost", "at")},
-                "ortools": ort, "answers": {k: {**a, **terms(self.input, a["routes"])} for k, a in self.answers.items()}}
+                "ortools": ort, "answers": {k: {**a, **terms(self.input, a["routes"])} for k, a in self.answers.items()},
+                "fleet": {"routes": self.fleet, **terms(self.input, self.fleet)} if self.fleet else None}
 
 
 def places(plan: list[list[int]]) -> dict[int, tuple[int, int]]:
@@ -204,25 +203,3 @@ def terms(p: dict, routes: list[list[int]]) -> dict:
     left = [j for j in range(len(p["pallets"])) if j not in finish]
     parts = {"weighted": weighted, "work": sum(ends), "last": max(ends, default=0), "left_out": p["penalty"] * len(left)}
     return {"finish": finish, "ends": ends, "left": left, "terms": parts, "sum": sum(parts.values())}
-
-
-class SolveLog:
-    """The last solves, newest last. Only what the fleet really planned is here: what-if forecasts and
-    the warm-up are never recorded."""
-
-    def __init__(self, keep: int = KEEP):
-        self.items: deque[Recording] = deque(maxlen=keep)
-        self._ids = count(1)
-
-    def add(self, rec: Recording, **meta) -> None:
-        if rec.input is None:                  # there was nothing to solve
-            return
-        rec.meta = {"id": next(self._ids), **meta}
-        self.items.append(rec)
-
-    def list(self) -> list[dict]:
-        return [{**r.meta, "pallets": len(r.input["pallets"]), "forklifts": len(r.input["forklifts"]),
-                 "rounds": r.rounds()} for r in self.items]
-
-    def get(self, sid: int) -> Recording | None:
-        return next((r for r in self.items if r.meta["id"] == sid), None)

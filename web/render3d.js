@@ -7,7 +7,7 @@ import { OrbitControls } from "./vendor/OrbitControls.js";
 import { RoomEnvironment } from "./vendor/jsm/environments/RoomEnvironment.js";
 import { ROBOT_COLOURS, dimSides } from "./render.js";
 import { THEMES, pageTheme } from "./3d/themes.js";
-import { TIERS, gpuName, initialTier, remember, lower } from "./3d/quality.js";
+import { TIERS, gpuName, initialTier, remember, rememberAuto, forget, lower } from "./3d/quality.js";
 import { Pipeline } from "./3d/post.js";
 import { Labels } from "./3d/labels.js";
 import { World } from "./3d/world.js";
@@ -110,7 +110,12 @@ export class MapView3D {
 
   // ------------------------------------------------------------ quality
   get quality() { return this.tierName; }
+  // tier: "high" | "medium" | "low" (kept as the user's choice) or "auto" (forget it and measure again)
   setQuality(tier, { store = true } = {}) {
+    if (tier === "auto") {
+      forget(); this.tierInfo = { tier: "high", forced: false, source: "gpu" }; this.probeDone = false;
+      this.setQuality("high", { store: false }); this.startProbe(); return;
+    }
     if (!TIERS[tier]) return;
     if (store) remember(tier);
     this.probe = null; this.tierInfo.forced = this.tierInfo.forced || store;
@@ -555,9 +560,10 @@ export class MapView3D {
   runProbe(now, dt) {
     const P = this.probe;
     if (!P || now < P.t0 || document.hidden || this.kitWaiting || !this.snap) return false;
-    if (dt * 1000 < 250) P.frames.push(dt * 1000);
     if (now - P.t0 < 2000) return true;
-    const f = P.frames.slice().sort((a, b) => a - b), med = f[Math.floor(f.length * 0.5)] || 16, fps = 1000 / med;
+    // frame cost measured with a 1-pixel read-back after each render (see frame()), so it includes the
+    // GPU time that rAF intervals hide while the driver queues frames
+    const f = P.frames.slice().sort((a, b) => a - b), med = f[Math.floor(f.length * 0.5)] || 16, fps = 1000 / (med + 2);
     const need = this.tierName === "high" ? 45 : 30;
     this.probeLog = (this.probeLog || []).concat([{ tier: this.tierName, fps: Math.round(fps) }]);
     if (fps < need && this.tierName !== "low") {
@@ -565,7 +571,7 @@ export class MapView3D {
       this.probe = { t0: performance.now() + 1200, frames: [] };
       return true;
     }
-    this.probe = null; this.probeDone = true; remember(this.tierName);
+    this.probe = null; this.probeDone = true; rememberAuto(this.tierName, this.gpu);
     return false;
   }
 
@@ -635,13 +641,18 @@ export class MapView3D {
     this.dirty = false; this.lastRender = now;
     if (this.ov) this.sunAt(this.controls.target, dist);
     // moving forklifts redraw the shadow map at most shadowHz times a second: it is the costliest pass
-    const robotShadow = move && T.robotShadows && now - (this.lastShadow || 0) > 1000 / (T.shadowHz || 30) - 4;
-    if (robotShadow || stat || probing || this.shadowDirty) { this.renderer.shadowMap.needsUpdate = true; this.shadowDirty = false; this.lastShadow = now; }
+    // (the probe counts as busy forklifts, so it pays the same shadow cost as a working floor)
+    const robotShadow = (move || probing) && T.robotShadows && now - (this.lastShadow || 0) > 1000 / (T.shadowHz || 30) - 4;
+    if (robotShadow || stat || this.shadowDirty) { this.renderer.shadowMap.needsUpdate = true; this.shadowDirty = false; this.lastShadow = now; }
     const sel = this._selected && this.robots.get(this._selected);
     const t0 = performance.now();
     this.renderer.info.reset();
     this.pipeline.render({ moving: camMoving, aoK, outline: sel && T.outline ? { color: sel.colour, strength: 1 } : null });
     this.labels.render(this.scene, this.camera, dist);
+    if (probing && this.probe) {
+      const gl = this.renderer.getContext(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, this._px || (this._px = new Uint8Array(4)));
+      this.probe.frames.push(performance.now() - t0);
+    }
     this.stats.ms = performance.now() - t0;
     this.stats.renders++;
     const info = this.renderer.info.render; this.stats.calls = info.calls; this.stats.tris = info.triangles;

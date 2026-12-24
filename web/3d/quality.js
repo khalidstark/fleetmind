@@ -29,6 +29,11 @@ export function initialTier(gpu) {
   if (q.has("mq")) return { tier: "medium", forced: true, source: "url" };
   let saved = null; try { saved = localStorage.getItem(KEY); } catch {}
   if (saved && TIERS[saved]) return { tier: saved, forced: false, source: "stored" };
+  // a probe result is kept for three days on the same GPU, then measured again
+  try {
+    const auto = JSON.parse(localStorage.getItem(AUTO_KEY) || "null");
+    if (auto && TIERS[auto.tier] && auto.gpu === gpu && Date.now() - auto.t < 3 * 864e5) return { tier: auto.tier, forced: false, source: "stored" };
+  } catch {}
   const g = gpu.toLowerCase();
   if (/swiftshader|llvmpipe|softpipe|basic render|software|mesa offscreen/.test(g)) return { tier: "low", forced: false, source: "gpu" };
   // Integrated graphics usually manage medium; the probe can still promote nothing, only step down.
@@ -36,5 +41,9 @@ export function initialTier(gpu) {
   return { tier: "high", forced: false, source: "gpu" };
 }
 
+const AUTO_KEY = "fleetmind.quality.auto";
+// remember(tier): the user's own choice. rememberAuto: what the frame-time probe settled on.
 export function remember(tier) { try { localStorage.setItem(KEY, tier); } catch {} }
+export function forget() { try { localStorage.removeItem(KEY); localStorage.removeItem(AUTO_KEY); } catch {} }
+export function rememberAuto(tier, gpu) { try { localStorage.setItem(AUTO_KEY, JSON.stringify({ tier, gpu, t: Date.now() })); } catch {} }
 export function lower(tier) { const i = ORDER.indexOf(tier); return ORDER[Math.min(ORDER.length - 1, i + 1)]; }

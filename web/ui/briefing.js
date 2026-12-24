@@ -9,15 +9,15 @@ import { $, cap, esc, setHtml, store, sevIcon, ICONS } from "./util.js";
 import { problems, whereWhen } from "./alerts.js";
 import { suggestionState } from "./suggest.js";
 import { runOf, chainHtml, outcomeOf, causeOf, kindOf, stepCount, subjectOf } from "./chain.js";
-import { fold, homeOf, rectOf, floorMode, wsClass, calmMotion, openPanel } from "./workspace.js";
+import { homeOf, rectOf, floorMode, wsClass, calmMotion, openPanel } from "./workspace.js";
 
 const box = $("brief"), over = $("over"), svg = $("tie");
 export const MODES = { all: "Every decision", problems: "Only when something goes wrong", off: "Never" };
 let mode = store.get("fleetmind.brief.mode", "all"); if (!MODES[mode]) mode = "all";
-let size = { w: 392, h: 0 }; try { size = { ...size, ...JSON.parse(store.get("fleetmind.brief.size", "{}")) }; } catch {}
+let size = { w: 364, h: 0 }; try { size = { ...size, ...JSON.parse(store.get("fleetmind.brief.size", "{}")) }; } catch {}
 
 let front = null;             // { kind: "problem", alert, run } or { kind: "run", run }
-let shownSteps = 0, nextAt = 0, holdUntil = Infinity, lastRowAt = 0, pinned = false, hover = false, leaving = false;
+let shownSteps = 0, nextAt = 0, holdUntil = Infinity, lastRowAt = 0, pinned = false, hover = false;
 let live = false, typedAt = 0, corner = null, home = null;
 const queue = [], hidden = new Map(), done = new Set();     // hidden: alert id -> severity when the user put it away
 
@@ -46,7 +46,7 @@ app.on("problems", choose);
 
 const waiting = () => problems().filter((a) => hidden.get(a.id) !== a.severity && !hidden.get(a.id + "!"));
 function choose() {
-  if (leaving || !app.st.snap) return;
+  if (!app.st.snap) return;
   const list = waiting(), top = list[0];
   if (front?.kind === "problem") {
     const cur = list.find((a) => a.id === front.alert.id);
@@ -81,10 +81,10 @@ function runFor(a) {
   for (let i = app.st.timeline.length - 1; i >= 0; i--) { const t = app.st.timeline[i]; if (t.tick < a.first_tick - 1) break; if (t.run != null && t.agent === "monitor" && t.tick <= a.first_tick + 4 && t.title.includes(name)) return t.run; }
   return null;
 }
-export const frontAlert = () => (front?.kind === "problem" && !leaving ? front.alert : null);
+export const frontAlert = () => (front?.kind === "problem" ? front.alert : null);
 
 function present(f, keep = false) {
-  const was = !!front; front = f; leaving = false;
+  const was = !!front; front = f;
   if (!keep) { shownSteps = 0; nextAt = performance.now(); }
   holdUntil = Infinity; lastRowAt = performance.now(); pinned = keep && pinned;
   if (f.run != null) done.add(f.run);
@@ -96,13 +96,10 @@ function present(f, keep = false) {
   app.emit("brief-set"); app.emit("brief", front);
 }
 function leave(now = false) {
-  if (!front || leaving) return; const f = front, target = homeOf(f.kind === "problem" ? "alerts" : "decided");
-  const end = () => { front = null; leaving = false; box.hidden = true; svg.innerHTML = ""; lastTie = ""; (app.emit("brief-set"), app.emit("brief", null)); if (!now) choose(); };
-  svg.innerHTML = ""; lastTie = "";
-  // answered with the keyboard: go on from the tab it went into
-  if (box.contains(document.activeElement)) { const next = target?.closest("button") || target; next?.focus({ preventScroll: true }); }
-  if (now) return end();
-  leaving = true; (app.emit("brief-set"), app.emit("brief", null)); fold(box, target).then(end);
+  if (!front) return; const target = homeOf(front.kind === "problem" ? "alerts" : "decided"), held = box.contains(document.activeElement);
+  front = null; box.hidden = true; svg.innerHTML = ""; lastTie = "";
+  if (held) (target?.closest("button") || target)?.focus({ preventScroll: true });      // answered with the keyboard: go on from its tab
+  app.emit("brief-set"); app.emit("brief", null); if (!now) choose();
 }
 
 // ------------------------------------------------------------------ time: steps appear one after another
@@ -110,7 +107,6 @@ let tick = null, said = null;
 const words = (t) => String(t || "").split(/\s+/).length;
 function frame(now) {
   if (!front) { tick = null; return false; }
-  if (leaving) return true;
   const r = front.run != null ? runOf(front.run) : null, urgent = front.kind === "problem" && front.alert.severity === "critical";
   if (r && shownSteps < r.steps.length && now >= nextAt) {
     const s = r.steps[shownSteps++];
@@ -131,13 +127,13 @@ const needsYou = () => front.kind === "problem" && (front.alert.severity === "cr
 
 // ------------------------------------------------------------------ drawing
 function draw() {
-  if (!front || leaving) return;
+  if (!front) return;
   const a = front.kind === "problem" ? front.alert : null, r = front.run != null ? runOf(front.run) : null;
   const all = r && shownSteps >= r.steps.length, o = r && outcomeOf(r), urgent = a?.severity === "critical";
-  box.className = `brief ${a ? a.severity : "think"}${["in", "tight", "sheet"].filter((c) => box.classList.contains(c)).map((c) => " " + c).join("")}${pinned ? " pinned" : ""}`;
+  box.className = `brief ${a ? a.severity : "think"}${["in", "tight", "sheet", "sized"].filter((c) => box.classList.contains(c)).map((c) => " " + c).join("")}${pinned ? " pinned" : ""}`;
   box.setAttribute("aria-label", a ? `Problem: ${a.title}` : "What FleetMind is deciding");
   const others = a ? waiting().filter((x) => x.id !== a.id) : [], s = a?.suggestion && { ...a.suggestion, state: suggestionState(a.suggestion) };
-  const outcome = o && (all || urgent) ? `<p class="outcome ${esc(o.level)}">${esc(o.text)}</p>` : "";
+  const outcome = o && (all || a) ? `<p class="outcome ${esc(o.level)}">${esc(o.text)}</p>` : "";
   const chain = r ? chainHtml(a && r.steps[0]?.why ? [{ ...r.steps[0], say: r.steps[0].why, why: null }, ...r.steps.slice(1)] : r.steps, { upto: shownSteps, active: all ? -1 : shownSteps - 1, link: true, full: false }) : "";
   let act = "";
   if (a) {
@@ -152,11 +148,11 @@ function draw() {
       <div class="bt">${a ? `<h2>${sevIcon(a.severity)}<span>${a.escalated && !/for \d+ min/.test(a.title) ? "Still open: " : ""}${esc(cap(a.title))}</span></h2>`
       : `<h2><span>${kindOf(r) === "order" && !/^You /.test(causeOf(r)) ? `“${esc(causeOf(r))}”` : esc(causeOf(r))}</span></h2>`}</div>
       <div class="bctl"><button class="pbtn" data-brief="pin" aria-pressed="${pinned}" title="${pinned ? "Let it close by itself" : "Keep it open"}">${pinned ? "Unpin" : "Pin"}</button><button class="pbtn" data-brief="close" aria-label="Put away" title="Put away">${ICONS.x}</button></div>${a ? `<p>${esc(a.detail || whereWhen(a))}</p>` : ""}</header>
-    ${chain || (outcome && !a) ? `<div class="bmid">${urgent ? outcome : ""}${chain}${urgent ? "" : outcome}</div>` : a && outcome ? `<div class="bmid">${outcome}</div>` : ""}
+    ${chain || (outcome && !a) ? `<div class="bmid">${a ? outcome : ""}${chain}${a ? "" : outcome}</div>` : a && outcome ? `<div class="bmid">${outcome}</div>` : ""}
     ${act}
     ${others.length ? `<ul class="bmore">${others.slice(0, 3).map((x) => `<li><button data-front="${esc(x.id)}">${sevIcon(x.severity)}<span>${esc(cap(x.title))}</span></button></li>`).join("")}${others.length > 3 ? `<li><button data-brief="alerts">${others.length - 3} more in Alerts</button></li>` : ""}</ul>` : ""}
-    ${r ? `<footer class="bf"><button class="linkish" data-brief="run">${all ? stepCount(r) : "How it decided"}</button>${all ? `<button class="linkish" data-brief="logs">Exact lines in Logs</button>` : ""}${queue.length ? `<span>${queue.length} more waiting</span>` : ""}</footer>` : ""}`);
-  if (changed) { const m = box.querySelector(".bmid"); if (m) m.scrollTop = atEnd && !urgent ? m.scrollHeight : top; put(); }
+    ${r ? `<footer class="bf"><button class="linkish" data-brief="run">${all ? stepCount(r) : "How it decided"}</button>${all ? `<button class="linkish" data-brief="logs">Exact lines in Logs</button>` : ""}${queue.length ? `<span>${queue.length} waiting</span>` : ""}</footer>` : ""}`);
+  if (changed) { const m = box.querySelector(".bmid"); if (m) m.scrollTop = atEnd && !a ? m.scrollHeight : top; put(); }      // a problem reads from its outcome down
   // read out once: a problem as it is raised, ordinary reasoning only by its outcome
   const text = a ? `${a.title}. ${a.detail || ""}` : all && o ? o.text : null, key = a ? a.id + a.severity : r?.run;
   if (text && said !== key) { said = key; const t = $(urgent ? "sayNow" : "sayCalm"); t.textContent = ""; setTimeout(() => (t.textContent = text), 30); }
@@ -190,19 +186,26 @@ function spotAt(view, e) {
 }
 // The square of page the ring takes on the 3D floor, for the labels there to step aside.
 export function ringOn3d() {
-  const f = front?.kind === "problem" && !leaving && floors().find(([v]) => v === "3d"), s = f && spotIn("3d", subject()); if (!s) return null;
+  const f = front?.kind === "problem" && floors().find(([v]) => v === "3d"), s = f && spotIn("3d", subject()); if (!s) return null;
   const o = over.getBoundingClientRect(), x = o.x + f[1].x + s.x, y = o.y + f[1].y + s.y, r = s.r;
   return { left: x - r, right: x + r, top: y - r, bottom: y + r };
 }
 function floors() { return [["3d", rectOf("floor3d")], ["2d", rectOf("floor2d")]].filter(([, r]) => r && r.w > 40 && r.h > 40); }
+// A problem's steps end at a whole step, never through a line of text. The rest is a scroll, or one press, away.
+function whole(on) {
+  const m = box.querySelector(".bmid"); if (!m) return; m.style.maxHeight = "";
+  if (!on || front.kind !== "problem" || m.scrollHeight <= m.clientHeight + 1) return;
+  const top = m.getBoundingClientRect().top - m.scrollTop, ends = [...m.querySelectorAll(".st")].map((e) => e.getBoundingClientRect().bottom - top).filter((y) => y <= m.clientHeight);
+  if (ends.length) m.style.maxHeight = `${Math.ceil(ends.at(-1))}px`;
+}
 function put() {
-  if (!front || box.hidden || leaving) return;
+  if (!front || box.hidden) return;
   const W = over.clientWidth, H = over.clientHeight, fl = floors(), M = 12;
   const main = fl.slice().sort((a, b) => b[1].w * b[1].h - a[1].w * a[1].h)[0], small = wsClass() === "phone" || W < 700;
   box.classList.toggle("sheet", small);
   if (small) {      // no room beside the spot: it stands under the floor instead, across the whole width
-    const top = main ? main[1].y + main[1].h : H * 0.35, h = Math.max(H - top, H * 0.42);
-    box.style.cssText = `left:0;right:0;bottom:0;width:auto;max-height:${Math.round(h)}px`; return;
+    const top = main ? main[1].y + main[1].h + 7 : H * 0.35, h = Math.max(H - top, H * 0.42) - 6;
+    box.style.cssText = `left:6px;right:6px;bottom:6px;width:auto;max-height:${Math.round(h)}px`; whole(true); return;
   }
   // Where it can stand: a corner of any floor in view that is big enough, else the page below the panel heads.
   const areas = fl.filter(([, r]) => r.w > 324 && r.h > 230).map(([v, r]) => ({ ...r, v })).sort((a, b) => b.w * b.h - a.w * a.h);
@@ -210,37 +213,50 @@ function put() {
   const spots = fl.map(([v, r]) => { const s = spotIn(v, subject()); return s && s.x > 0 && s.y > 0 && s.x < r.w && s.y < r.h ? { x: r.x + s.x, y: r.y + s.y, r: s.r + 8, v } : null; }).filter(Boolean);
   const size1 = (a, want) => {      // give it this width and see how tall it gets there
     const w = Math.min(want, a.w - 2 * M), maxH = Math.min(size.h || 1e4, a.h - 2 * M);
-    box.classList.toggle("tight", a.h < 480);
+    box.classList.toggle("tight", a.h < 480); box.classList.toggle("sized", !!size.h);
     box.style.width = `${Math.round(w)}px`; box.style.maxHeight = `${Math.round(maxH)}px`; box.style.height = size.h ? `${Math.round(maxH)}px` : "";
     // a height chosen by hand never cuts off the buttons or the way into the run
     if (size.h) { const need = 78 + [...$("briefIn").children].reduce((n, e) => n + (e.classList.contains("bmid") ? 0 : e.offsetHeight), 0); if (need > maxH) box.style.height = box.style.maxHeight = `${Math.round(Math.min(need, a.h - 2 * M))}px`; }
+    whole(!size.h);
     return [w, box.offsetHeight];
   };
   const places = (a, w, h) => { const r = a.x + a.w - w - M, l = a.x + M, t = a.y + M, b = Math.max(t, a.y + a.h - h - M); return { tr: [r, t], tl: [l, t], br: [r, b], bl: [l, b] }; };
   const free = ([x, y], w, h) => !spots.some((s) => s.x > x - s.r && s.x < x + w + s.r && s.y > y - s.r && s.y < y + h + s.r);
+  // of the free corners, the one that hides the fewest trucks and forklifts
+  const others = fl.flatMap(([v, r]) => [...app.st.snap.fleet.trucks.map((t) => [{ kind: "truck", id: t.id }, t.needed > t.loaded ? 3 : 1.5]), ...app.st.snap.fleet.robots.map((q) => [{ kind: "robot", id: q.id }, 1])]
+    .map(([e, k]) => { const s = spotIn(v, e); return s && { x: r.x + s.x, y: r.y + s.y, k }; }).filter(Boolean));
+  const hides = ([x, y], w, h) => others.reduce((n, s) => n + (s.x > x - 20 && s.x < x + w + 20 && s.y > y - 20 && s.y < y + h + 20 ? s.k : 0), 0);
   let pick = null;
   const attempt = (a, want) => {
-    const [w, h] = size1(a, want), at = places(a, w, h), order = corner && home === a.v ? [corner, "tr", "tl", "br", "bl"] : ["tr", "tl", "br", "bl"];
+    const [w, h] = size1(a, want), at = places(a, w, h), rest = ["tr", "tl", "br", "bl"].map((k) => [k, hides(at[k], w, h)]).sort((p, q) => p[1] - q[1]).map(([k]) => k), order = corner && home === a.v ? [corner, ...rest] : rest;
     const c = order.find((k) => free(at[k], w, h)); if (c) pick = { a, c, xy: at[c] }; return !!c;
   };
   const first = areas.find((a) => a.v === home); if (first) areas.splice(areas.indexOf(first), 1), areas.unshift(first);      // it does not hop between floors without need
   if (!areas.some((a) => attempt(a, size.w))) {
     // no corner is free at full width: a slimmer one beside the spot
-    areas.some((a) => { const s = spots.find((q) => q.v === a.v); if (!s) return false; const w = Math.max(a.x + a.w - M - s.x - s.r - 1, s.x - s.r - 1 - a.x - M); return w >= 300 && w < size.w && attempt(a, w); });
-    if (!pick) { const a = areas[0], [w, h] = size1(a, size.w), c = spots[0] && spots[0].x > a.x + a.w / 2 ? "tl" : "tr"; pick = { a, c, xy: places(a, w, h)[c] }; }
+    areas.some((a) => { const s = spots.find((q) => q.v === a.v); if (!s) return false; const w = Math.max(a.x + a.w - M - s.x - s.r - 1, s.x - s.r - 1 - a.x - M); return w >= 268 && w < size.w && attempt(a, w); });
+    if (!pick) { const a = areas[0], [w, h] = size1(a, size.w), at = places(a, w, h), s = spots.find((q) => q.v === a.v) || spots[0];      // none at all: the corner that leaves most of the spot in sight
+      const far = ([x, y]) => (s ? Math.hypot(s.x - Math.max(x, Math.min(x + w, s.x)), s.y - Math.max(y, Math.min(y + h, s.y))) : 0), c = ["tr", "tl", "br", "bl"].sort((p, q) => far(at[q]) - far(at[p]))[0]; pick = { a, c, xy: at[c] }; }
   }
   corner = pick.c; home = pick.a.v;
   box.style.cssText += `;left:${Math.round(pick.xy[0])}px;top:${Math.round(pick.xy[1])}px;right:auto;bottom:auto`; box.dataset.corner = corner;
 }
 // The line from the briefing to its spot, a ring round the spot, and, for a problem, the rest of the floor darkened.
 let lastTie = "";
+// A floor's own outline, with its two lower corners rounded as its window's are, so the dark never pokes out.
+const N = CSS.supports("corner-shape", "squircle") ? 4 : 2, R = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--r-window")) - 1;
+const bend = Array.from({ length: 17 }, (_, i) => { const t = i / 16 * Math.PI / 2; return [1 - Math.cos(t) ** (2 / N), 1 - Math.sin(t) ** (2 / N)].map((k) => k * R); });      // from the side round to the foot
+function floorShape({ x, y, w, h }) {
+  const pt = (a, b) => `${a.toFixed(1)} ${b.toFixed(1)}`, right = bend.map(([a, b]) => pt(x + w - a, y + h - b)), left = bend.map(([a, b]) => pt(x + a, y + h - b)).reverse();
+  return `M${pt(x, y)}H${x + w}L${right.join("L")}L${left.join("L")}Z`;
+}
 function tie() {
   const e = subject(), problem = front?.kind === "problem", col = problem ? (front.alert.severity === "critical" ? "var(--red-line)" : "var(--orange)") : "var(--ink)";
   let html = "", drawn = false;
   const b = { x: box.offsetLeft, y: box.offsetTop, w: box.offsetWidth, h: box.offsetHeight };
   for (const [view, r] of floors()) {
     const s = spotIn(view, e), x = s ? r.x + s.x : 0, y = s ? r.y + s.y : 0, inside = s && x > r.x && x < r.x + r.w && y > r.y && y < r.y + r.h, id = `clip-${view}`;
-    html += `<clipPath id="${id}"><rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}"/></clipPath>`;
+    html += `<clipPath id="${id}"><path d="${floorShape(r)}"/></clipPath>`;
     const ring = inside ? `M${(x - s.r).toFixed(1)} ${y.toFixed(1)}a${s.r.toFixed(1)} ${s.r.toFixed(1)} 0 1 0 ${(2 * s.r).toFixed(1)} 0a${s.r.toFixed(1)} ${s.r.toFixed(1)} 0 1 0 ${(-2 * s.r).toFixed(1)} 0z` : "";
     if (problem) html += `<path class="veil" clip-path="url(#${id})" fill-rule="evenodd" d="M${r.x} ${r.y}h${r.w}v${r.h}h${-r.w}z${ring}"/>`;
     if (!inside) continue;
@@ -252,7 +268,7 @@ function tie() {
   }
   if (html !== lastTie) { lastTie = html; svg.innerHTML = html; }
 }
-app.on("ws-moved", () => { put(); if (front && !leaving) tie(); }); app.on("ws", put);
+app.on("ws-moved", () => { put(); if (front) tie(); }); app.on("ws", put);
 
 // ------------------------------------------------------------------ hands on it
 box.addEventListener("pointerenter", () => { hover = true; }); box.addEventListener("pointerleave", () => { hover = box.contains(document.activeElement); });

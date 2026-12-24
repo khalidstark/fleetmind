@@ -488,11 +488,13 @@ export class MapView {
 
   // Open problems pulse slowly at their spot until someone acknowledges them; after that the ring stays, still.
   drawMarks(c, cs, now) {
+    this.rings = [];
     const alerts = this.snap.fleet.alerts; if (!Array.isArray(alerts)) return;
     for (const al of alerts) {
       if (al.state === "resolved" || al.severity === "info" || !al.entity || al.entity.kind === "truck" || al.id === this.announcedAlert) continue;
       const s = this.spotOf(al.entity); if (!s) continue;
-      const live = al.state === "raised", x = s.x - this.ox, y = s.y - this.oy, k = this.still.matches ? 0 : (now % 1800) / 1800;
+      const live = al.state === "raised", x = s.x - this.ox, y = s.y - this.oy; this.rings.push({ x, y, r: s.r * 0.86 + 2 });
+      const k = this.still.matches ? 0 : (now % 1800) / 1800;
       c.strokeStyle = al.severity === "critical" ? this.P.redLine : this.P.orange; c.lineWidth = live ? 3 : 2;
       c.beginPath(); c.arc(x, y, s.r * 0.86, 0, 7); c.stroke();
       if (live && !this.still.matches) { c.globalAlpha = 1 - k; c.beginPath(); c.arc(x, y, s.r * (0.86 + k * 0.5), 0, 7); c.stroke(); c.globalAlpha = 1; }
@@ -516,6 +518,8 @@ export class MapView {
     for (const t of this.tags.sort((a, b) => b.rank - a.rank)) {
       const w = c.measureText(t.text).width + 14, h = 21; let x = t.x - w / 2, y = t.y - h - 5;
       x = Math.max(-this.ox + 4, Math.min(this.W - this.ox - w - 4, x)); if (y < -this.oy + 4) y = t.y + this.cs + 5;
+      const ring = this.rings?.find((q) => Math.hypot(q.x - Math.max(x, Math.min(x + w, q.x)), q.y - Math.max(y, Math.min(y + h, q.y))) < q.r);      // clear of a ring, not across it
+      if (ring) { y = ring.y - ring.r - h - 2; if (y < -this.oy + 4) y = ring.y + ring.r + 2; }
       for (let i = 0; i < 6; i++) { const hit = placed.find((q) => x < q.x + q.w && x + w > q.x && y < q.y + h + 2 && y + h + 2 > q.y); if (!hit) break; y = hit.y - h - 3; }
       placed.push({ x, y, w });
       this.rr(c, x, y, w, h, 5); c.strokeStyle = t.edge && t.bg === this.P.paper ? t.edge : this.P.casing; c.lineWidth = 2; c.stroke(); c.fillStyle = t.bg; c.fill();

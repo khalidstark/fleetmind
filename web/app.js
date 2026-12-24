@@ -28,8 +28,8 @@ app.views["2d"] = new MapView($("map"));
 try {
   const { MapView3D } = await import("./render3d.js");
   const v = app.views["3d"] = new MapView3D($("map3d"));
-  // while its window folds, the canvas is transformed: measuring it then would give the wrong size
-  const resize = v.resize.bind(v); v.resize = (f) => { if (!$("p-floor3d").dataset.folding && !$("p-floor3d").hidden) resize(f); };
+  // a hidden window has no size to measure
+  const resize = v.resize.bind(v); v.resize = (f) => { if (!$("p-floor3d").hidden) resize(f); };
 } catch (err) { console.warn("3D view unavailable, using 2D:", err); $("floorSeg").querySelector('[data-floor="3d"]').disabled = $("floorSeg").querySelector('[data-floor="both"]').disabled = true; }
 app.view = app.views["3d"] || app.views["2d"];
 window.fleetmindViews = app.views; window.fleetmindState = () => app.st; window.fleetmindApp = app;   // handy from the browser console
@@ -61,7 +61,7 @@ function placeLayer() {
   if (!shown("floor3d")) $("viewHint").classList.add("gone");
 }
 app.on("ws", syncViews);
-app.on("ws-moved", () => { placeLayer(); const v = app.views["3d"]; if (v && shown("floor3d") && !document.querySelector(".ws.moving, .resizing-x, .resizing-y")) v.resize(); });
+app.on("ws-moved", () => { placeLayer(); const v = app.views["3d"]; if (v && shown("floor3d") && !document.querySelector(".resizing-x, .resizing-y")) v.resize(); });
 app.toggleView = () => { if (app.views["3d"]) setFloor(floorMode() === "3d" ? "2d" : "3d"); };
 app.showBoth = () => setFloor(floorMode() === "both" ? "3d" : "both");
 $("floorSeg").addEventListener("click", (e) => { const b = e.target.closest("[data-floor]"); if (b) setFloor(b.dataset.floor); });

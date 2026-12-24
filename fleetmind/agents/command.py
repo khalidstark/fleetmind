@@ -20,13 +20,11 @@ from pydantic import BaseModel
 
 ACTIONS = ("move", "prioritize", "delay", "depart", "hold", "resume", "cancel", "eta", "status",
            "report_obstacle", "clear_obstacle", "charge", "pause_all", "resume_all",
-           "confirm", "deny", "help", "unknown")
+           "confirm", "deny", "help", "thanks", "why", "set_autonomy", "widen", "release", "undo", "unknown")
 
 
 class Intent(BaseModel):
-    action: Literal["move", "prioritize", "delay", "depart", "hold", "resume", "cancel", "eta", "status",
-                    "report_obstacle", "clear_obstacle", "charge", "pause_all", "resume_all",
-                    "confirm", "deny", "help", "thanks", "unknown"]
+    action: Literal[ACTIONS]            # one list for the Claude model and the Muse JSON schema
     truck: Optional[str] = None         # e.g. "Truck 3"
     late_truck: Optional[str] = None    # for prioritize: the truck that can wait
     shelf: Optional[str] = None         # single letter
@@ -40,6 +38,9 @@ class Intent(BaseModel):
     departs: Optional[str] = None       # when the truck leaves, 24-hour "HH:MM"
     departs_in_minutes: Optional[int] = None   # when it is said as a duration: "leaves in 1.5 hours" = 90
     question: Optional[str] = None      # for unknown: what to ask the supervisor
+    rule: Optional[str] = None          # for set_autonomy: deadline | charging | all
+    level: Optional[str] = None         # for set_autonomy: suggest | notify | auto
+    run: Optional[int] = None           # for why: the decision asked about, if a number is given
 
 
 class Parsed(BaseModel):
@@ -71,6 +72,14 @@ truck leaves carries departs or departs_in_minutes too.
 - charge: send a named forklift to charge. pause_all / resume_all: stop or restart the whole fleet.
 - confirm / deny: the supervisor answers a pending yes/no question.
 - help: asks what you can do. thanks: a thank-you or acknowledgement that needs no action.
+- why: asks why FleetMind did something ("why?", "why did you do that", "why is Truck 2 late", "why is \
+Forklift B waiting"). Set truck or robot when one is named.
+- set_autonomy: how much FleetMind may do on its own. rule is deadline (priorities, team sizes), charging, \
+or all. level is suggest ("only suggest from now on", "ask me first"), notify ("handle charging yourself", \
+"do it and tell me") or auto ("handle it quietly", "don't tell me").
+- widen: put more forklifts on a truck ("add a forklift to Truck 3"). forklifts = how many to add (default 1).
+- release: give a forklift's queued pallets to the others ("reassign Forklift B's pallets"). Set robot.
+- undo: take back the last change FleetMind made.
 - unknown: you cannot tell what is wanted, or a required field is missing and cannot be inferred. \
 Put one short clarifying question in `question`.
 
@@ -95,7 +104,7 @@ def _strict_schema() -> dict:
              "pallets": opt("integer"), "forklifts": opt("integer"), "urgent": opt("boolean"),
              "robot": opt("string"), "aisle": opt("string"), "delay_minutes": opt("integer"), "departs": opt("string"),
              "shelves": {"type": ["array", "null"], "items": {"type": "string"}}, "departs_in_minutes": opt("integer"),
-             "question": opt("string")}
+             "question": opt("string"), "rule": opt("string"), "level": opt("string"), "run": opt("integer")}
     intent = {"type": "object", "properties": props, "required": list(props), "additionalProperties": False}
     return {"type": "object", "properties": {"intents": {"type": "array", "items": intent}},
             "required": ["intents"], "additionalProperties": False}
@@ -338,6 +347,32 @@ def _clause(t: str, ctx: dict) -> dict | None:
         if re.fullmatch(r"(no|n|nope|don'?t|stop|never ?mind|abort|keep it|cancel that)", stripped):
             return {"action": "deny"}
 
+    if re.fullmatch(r"(undo( that| it| the last( change| one)?)?|revert( that| it)?|take (that|it) back|"
+                    r"put it back|change it back)", stripped):
+        return {"action": "undo"}
+    if re.match(r"\s*(why|how come|explain)\b", t) and pallets is None:
+        out = {"action": "why"}
+        if truck:
+            out["truck"] = truck
+        elif robot:
+            out["robot"] = robot
+        m = re.search(r"\b(?:run|decision)\s*#?\s*(\d+)", t)
+        if m:
+            out["run"] = int(m.group(1))
+        return out
+    autonomy = _autonomy(t)
+    if autonomy:
+        return autonomy
+    if robot and pallets is None and _has(t, "reassign", "give (?:its|their|\\w+'s) pallets", "take (?:its|the) pallets",
+                                          "release", "share out"):
+        return {"action": "release", "robot": robot}
+    if truck and pallets is None and re.search(r"\b(add|more|extra|another|put|assign|use|bring in)\b[^.;]*\b(forklifts?|robots?|"
+                                               r"everyone|everybody|all of them)\b", t) \
+            and not _has(t, "charg", "send forklift", "cancel"):
+        m = re.search(r"\b(\d+)\s*(?:more\s+|extra\s+)?(?:forklifts?|robots?)", t)
+        everyone = _has(t, "everyone", "everybody", "all forklifts", "all the forklifts", "all of them", "every forklift")
+        return {"action": "widen", "truck": truck, "forklifts": 99 if everyone else int(m.group(1)) if m else 1}
+
     if aisle:
         t2 = re.sub(r"\b(keep|stay|steer)\s+clear\b", "avoid", t)
         explicit_clear = _has(t2, "unblock", "not block", "no longer", "reopen", "is clear", "is open", "is free",
@@ -347,7 +382,9 @@ def _clause(t: str, ctx: dict) -> dict | None:
         soft_clear = _has(t2, "clear", "open", "free", "fixed")
         if hazard and (explicit_clear or soft_clear):
             return {"action": "unknown", "question": f"I want to be sure about {aisle}: is it blocked, or is it clear "
-                                                     f"again? Say \"{aisle} is blocked\" or \"{aisle} is clear\"."}
+                                                     f"again? Say \"{aisle} is blocked\" or \"{aisle} is clear\".",
+                    "choices": [{"label": f"{aisle} is blocked", "text": f"{aisle} is blocked"},
+                                {"label": f"{aisle} is clear", "text": f"{aisle} is clear"}]}
         if hazard:
             return {"action": "report_obstacle", "aisle": aisle}
         if explicit_clear or soft_clear:
@@ -442,6 +479,26 @@ def _clause(t: str, ctx: dict) -> dict | None:
         if got:
             return {"action": pending["intent"]["action"], **got}
     return None
+
+
+def _autonomy(t: str) -> dict | None:
+    """'only suggest from now on', 'handle charging yourself', 'do deadlines quietly'."""
+    suggest = _has(t, "only suggest", "just suggest", "ask me first", "ask first", "ask before", "don'?t act",
+                   "do not act", "check with me", "suggest only", "wait for me", "suggestions only")
+    quiet = _has(t, "quietly", "silently", "without telling", "don'?t tell me", "do not tell me", "no need to tell",
+                 "fully automatic", "on autopilot", "autopilot")
+    notify = _has(t, "yourself", "on your own", "handle (?:the )?\\w+ for me", "tell me what you did",
+                  "and tell me", "notify me", "act and tell")
+    if not (suggest or quiet or notify) or _pallets(t) is not None:
+        return None
+    if not (suggest or _has(t, "charg", "batter", "deadline", "late", "priorit", "truck", "everything", "all",
+                            "autonom", "decision", "move", "it", "that")):
+        return None
+    rule = ("charging" if _has(t, "charg", "batter") and not _has(t, "deadline", "late", "priorit")
+            else "deadline" if _has(t, "deadline", "late", "priorit", "team", "trucks?") and not _has(t, "charg", "batter")
+            else "all")
+    level = "suggest" if suggest else "auto" if quiet else "notify"
+    return {"action": "set_autonomy", "rule": rule, "level": level}
 
 
 def parse_rules(text: str, ctx: dict) -> list[dict]:

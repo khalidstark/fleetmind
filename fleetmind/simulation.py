@@ -50,6 +50,7 @@ class Simulation:
         for _ in range(6):
             n = self.pump()
             n += await self.fleet.drain()
+            n += self.fleet.advise()          # the Advisor looks ahead after the drain, once per step
             if not n:
                 break
 
@@ -59,10 +60,10 @@ class Simulation:
             await self.settle()
 
     async def say(self, text: str) -> str:
-        before = len(self.fleet.s.chat)
+        before = self.fleet.s.chat.last_id
         await self.fleet.handle_command(text)
         await self.settle()
-        replies = [m["text"] for m in self.fleet.s.chat[before:] if m["role"] == "fleetmind"]
+        replies = [m["text"] for m in self.fleet.s.chat.since(before) if m["role"] == "fleetmind"]
         return "\n".join(replies)
 
     def close(self) -> None:

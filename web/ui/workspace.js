@@ -404,6 +404,7 @@ function drawCounts() {
     const v = counts[c.dataset.count], t = v?.n ? (v.n > 99 ? "99+" : String(v.n)) : ""; if (c.textContent !== t) { c.textContent = t; c.title = t ? `${t} ${v.words}` : ""; }
     c.classList.toggle("urgent", !!v?.urgent);
   }
+  heads.forEach(moveLine);                          // a count that came or went moved the tab beside it
 }
 
 export function initWorkspace() {

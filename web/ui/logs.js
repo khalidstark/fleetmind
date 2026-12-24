@@ -29,11 +29,11 @@ export function textOf(e) {
 }
 function lineHtml(l, k) {
   const e = l.e, top = `top:${k * ROW}px`;
-  if (l.j >= 0) return `<div class="ln js" style="${top}">${" ".repeat(hasWall ? 21 : 7)}${esc(l.text)}</div>`;
+  if (l.j >= 0) return `<div class="ln js" style="${top}">${" ".repeat(hasWall ? 21 : 7)}${l.text.length < 90 ? `<span class="short">${esc(l.text)}</span>` : esc(l.text)}</div>`;
   const c = cols(e), q = find.value.trim().toLowerCase(), hot = q && hits[hitAt] === k;
   const m = (s) => { s = String(s).replace(/\r?\n/g, " "); if (!q) return esc(s); const low = s.toLowerCase(); let out = "", i = 0; for (;;) { const j = low.indexOf(q, i); if (j < 0) return out + esc(s.slice(i)); out += esc(s.slice(i, j)) + `<mark>${esc(s.slice(j, j + q.length))}</mark>`; i = j + q.length; } };
   const gap = (s, n) => " ".repeat(Math.max(0, n - String(s).length));
-  return `<div class="ln ${esc(e.level || "")}${isBus(e) ? " busln" : ""}${hot ? " hot" : ""}${sel === keyOf(e) ? " sel" : ""}${openSet.has(keyOf(e)) ? " open" : ""}" style="${top}" data-k="${keyOf(e)}">${hasWall ? `<i>${esc(c.at.padEnd(12))}</i>  ` : ""}<i>${esc(c.clock.padEnd(5))}</i>  ${c.run !== "" ? `<button data-run="${c.run}" title="Open run ${c.run} in How it decided">run ${m(c.run)}</button>${gap(`run ${c.run}`, 8)}` : " ".repeat(8)}  <span class="a a-${esc(c.agent)}">${m(c.agent)}</span>${gap(c.agent, 12)}  <span class="l">${m(c.level)}</span>${gap(c.level, 8)}  <b>${m(c.title)}</b>${c.detail ? `  ${m(c.detail)}` : ""}${c.to ? `  <u>to ${m(c.to)}</u>` : ""}</div>`;
+  return `<div class="ln ${esc(e.level || "")}${isBus(e) ? " busln" : ""}${hot ? " hot" : ""}${sel === keyOf(e) ? " sel" : ""}${openSet.has(keyOf(e)) ? " open" : ""}" style="${top}" data-k="${keyOf(e)}"><span class="pre">${hasWall ? `<i>${esc(c.at.padEnd(12))}</i>  ` : ""}<i>${esc(c.clock.padEnd(5))}</i>  ${c.run !== "" ? `<button data-run="${c.run}" title="Open run ${c.run} in How it decided">run ${m(c.run)}</button>${gap(`run ${c.run}`, 8)}` : " ".repeat(8)}  <span class="a a-${esc(c.agent)}">${m(c.agent)}</span>${gap(c.agent, 12)}  </span><span class="l">${m(c.level)}</span>${gap(c.level, 8)}  <b>${m(c.title)}</b>${c.detail ? `  ${m(c.detail)}` : ""}${c.to ? `  <u>to ${m(c.to)}</u>` : ""}</div>`;
 }
 
 // ------------------------------------------------------------------ which lines
@@ -104,29 +104,32 @@ app.on("ws", () => { if (shown("logs")) { load(); schedule("logs"); } });
 renderer("logs", () => {
   if (!shown("logs")) return;
   if (stale && !paused) rebuild();
-  pad.style.height = `${lines.length * ROW + 8}px`; pad.style.width = `${widest + 4}ch`;
+  pad.style.height = `${lines.length * ROW + 8}px`; pad.style.width = $("logWin").style.width = `${widest + 4}ch`;
   if (follow) { box.scrollTop = box.scrollHeight; unseen = 0; }
   paint();
   const back = $("logBack"); back.hidden = follow; setText(back, unseen ? `Back to live, ${unseen} new` : "Back to live");
   setText($("logPause"), paused ? (held ? `Resume, ${held} new` : "Resume") : "Pause"); $("logPause").setAttribute("aria-pressed", String(paused)); $("logPause").classList.toggle("on", paused);
   setText($("logCount"), `${entries.length.toLocaleString()} ${entries.length === 1 ? "line" : "lines"}`);
 });
+// The rows stand in a window that stays put while the box scrolls, and are moved by hand: whatever the speed, there is
+// never an empty stretch between a scroll and the drawing of its lines.
 function paint() {
+  rowsEl.style.transform = `translateY(${-box.scrollTop}px)`;
+  if (holding()) return;
   if (!lines.length) { setHtml(rowsEl, `<div class="ln none">${clearedAt ? "Cleared on this screen only. New lines appear here." : app.st.timeline.length ? "No line matches." : "Waiting for the first line."}</div>`); return; }
   const a = Math.max(0, Math.floor(box.scrollTop / ROW) - OVER), b = Math.min(lines.length, Math.ceil((box.scrollTop + box.clientHeight) / ROW) + OVER);
   let html = ""; for (let k = a; k < b; k++) html += lineHtml(lines[k], k);
   setHtml(rowsEl, html);
 }
-let raf = 0;
 box.addEventListener("scroll", () => {
   const at = box.scrollTop + box.clientHeight >= box.scrollHeight - ROW; if (at !== follow) { follow = at; if (at) unseen = 0; schedule("logs"); }
-  if (!raf) raf = requestAnimationFrame(() => { raf = 0; if (!holding()) paint(); });
+  paint();
 }, { passive: true });
 const holding = () => { const s = getSelection(); return s && !s.isCollapsed && rowsEl.contains(s.anchorNode); };    // do not redraw under a selection
 new ResizeObserver(() => { if (shown("logs")) schedule("logs"); }).observe(box);
 
 // ------------------------------------------------------------------ hands on it
-const toggleLine = (k) => { openSet.has(k) ? openSet.delete(k) : openSet.add(k); const top = box.scrollTop, f = follow; follow = false; relines(); schedule("logs"); requestAnimationFrame(() => { box.scrollTop = top; follow = f && !openSet.has(k); }); };
+const toggleLine = (k) => { openSet.has(k) ? openSet.delete(k) : openSet.add(k); const top = box.scrollTop, f = follow; follow = false; relines(); schedule("logs"); requestAnimationFrame(() => { box.scrollTop = top; paint(); follow = f && !openSet.has(k); }); };
 rowsEl.addEventListener("click", (e) => {
   const r = e.target.closest("[data-run]"); if (r) { app.emit("show-run", Number(r.dataset.run)); return; }
   if (holding()) return;

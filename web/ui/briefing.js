@@ -134,11 +134,11 @@ function draw() {
   if (!front || leaving) return;
   const a = front.kind === "problem" ? front.alert : null, r = front.run != null ? runOf(front.run) : null;
   const all = r && shownSteps >= r.steps.length, o = r && outcomeOf(r), urgent = a?.severity === "critical";
-  box.className = `brief ${a ? a.severity : "think"}${box.classList.contains("in") ? " in" : ""}${pinned ? " pinned" : ""}`;
+  box.className = `brief ${a ? a.severity : "think"}${["in", "tight", "sheet"].filter((c) => box.classList.contains(c)).map((c) => " " + c).join("")}${pinned ? " pinned" : ""}`;
   box.setAttribute("aria-label", a ? `Problem: ${a.title}` : "What FleetMind is deciding");
   const others = a ? waiting().filter((x) => x.id !== a.id) : [], s = a?.suggestion && { ...a.suggestion, state: suggestionState(a.suggestion) };
   const outcome = o && (all || urgent) ? `<p class="outcome ${esc(o.level)}">${esc(o.text)}</p>` : "";
-  const chain = r ? chainHtml(r.steps, { upto: shownSteps, active: all ? -1 : shownSteps - 1, link: true, full: false }) : "";
+  const chain = r ? chainHtml(a && r.steps[0]?.why ? [{ ...r.steps[0], say: r.steps[0].why, why: null }, ...r.steps.slice(1)] : r.steps, { upto: shownSteps, active: all ? -1 : shownSteps - 1, link: true, full: false }) : "";
   let act = "";
   if (a) {
     const ask = s && (s.state === "open" || /ing$/.test(s.state)), busy = s && /ing$/.test(s.state);
@@ -186,6 +186,12 @@ function spotIn(view, e) {
     const x = (p.x + 1) / 2 * v.W, y = (1 - p.y) / 2 * v.H; return { x, y: e.kind === "robot" ? y - 20 : y, r: Math.max(e.kind === "robot" ? 62 : 34, Math.hypot((side.x - p.x) / 2 * v.W, (side.y - p.y) / 2 * v.H)) };
   } catch { return null; }
 }
+// The square of page the ring takes on the 3D floor, for the labels there to step aside.
+export function ringOn3d() {
+  const f = front?.kind === "problem" && !leaving && floors().find(([v]) => v === "3d"), s = f && spotIn("3d", subject()); if (!s) return null;
+  const o = over.getBoundingClientRect(), x = o.x + f[1].x + s.x, y = o.y + f[1].y + s.y, r = s.r * 0.72;
+  return { left: x - r, right: x + r, top: y - r, bottom: y + r };
+}
 function floors() { return [["3d", rectOf("floor3d")], ["2d", rectOf("floor2d")]].filter(([, r]) => r && r.w > 40 && r.h > 40); }
 function put() {
   if (!front || box.hidden || leaving) return;
@@ -196,13 +202,16 @@ function put() {
     const top = main ? main[1].y + main[1].h : H * 0.35, h = Math.max(H - top, H * 0.42);
     box.style.cssText = `left:0;right:0;bottom:0;width:auto;max-height:${Math.round(h)}px`; return;
   }
-  const area = main && main[1].w > 430 && main[1].h > 230 ? main[1] : { x: 0, y: 0, w: W, h: H };
-  const maxH = Math.min(size.h || 1e4, front.kind === "problem" ? H - area.y - 2 * M : area.h - 2 * M);   // a problem may use the room under the floor
+  const area = main && main[1].w > 430 && main[1].h > 230 ? main[1] : { x: 0, y: 72, w: W, h: H - 72 };       // no floor in sight: below the heads, so every panel can still be closed
+  const maxH = Math.min(size.h || 1e4, area.h - 2 * M);      // it stays on the floor: the steps scroll, the buttons do not
   const s = main && spotIn(main[0], subject()), sx = s && main[1].x + s.x, sy = s && main[1].y + s.y;
+  box.classList.toggle("tight", area.h < 430);
   // a narrow floor: beside the spot there may be room for a slimmer one
   let w = Math.min(size.w, area.w - 2 * M);
   if (s) { const beside = Math.max(area.x + area.w - M - (sx + s.r + 9), sx - s.r - 9 - area.x - M); if (beside < w && beside >= 300) w = beside; }
   box.style.cssText = `width:${Math.round(w)}px;max-height:${Math.round(maxH)}px;${size.h ? `height:${Math.round(maxH)}px` : ""}`;
+  // a height chosen by hand never cuts off the buttons or the way into the run
+  if (size.h) { const need = 78 + [...$("briefIn").children].reduce((n, e) => n + (e.classList.contains("bmid") ? 0 : e.offsetHeight), 0); if (need > maxH) box.style.height = box.style.maxHeight = `${Math.round(Math.min(need, area.h - 2 * M))}px`; }
   const h = box.offsetHeight, low = Math.max(area.y + M, area.y + area.h - h - M);      // never above the floor it stands on
   const at = { tr: [area.x + area.w - w - M, area.y + M], tl: [area.x + M, area.y + M], br: [area.x + area.w - w - M, low], bl: [area.x + M, low] };
   const covers = ([x, y]) => s && sx > x - s.r - 8 && sx < x + w + s.r + 8 && sy > y - s.r - 8 && sy < y + h + s.r + 8;
@@ -215,7 +224,7 @@ function put() {
 // The line from the briefing to its spot, a ring round the spot, and, for a problem, the rest of the floor darkened.
 let lastTie = "";
 function tie() {
-  const e = subject(), problem = front?.kind === "problem", col = problem ? (front.alert.severity === "critical" ? "var(--red)" : "var(--orange)") : "var(--ink)";
+  const e = subject(), problem = front?.kind === "problem", col = problem ? (front.alert.severity === "critical" ? "var(--red-line)" : "var(--orange)") : "var(--ink)";
   let html = "", drawn = false;
   const b = { x: box.offsetLeft, y: box.offsetTop, w: box.offsetWidth, h: box.offsetHeight };
   for (const [view, r] of floors()) {

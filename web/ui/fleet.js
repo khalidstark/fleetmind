@@ -76,7 +76,7 @@ export function focusTruck(id) {
 
 // ------------------------------------------------------------------ forklifts
 export function robotJob(f, w, tasks) {
-  if (f.job && f.online && !f.broken) return f.job;
+  if (f.job && f.online && !f.broken) return /^\d+ of \d+ for /.test(f.job) ? `Pallet ${f.job}` : f.job;
   const t = tasks[f.task];
   const status = !f.online ? "offline" : w.status || f.status;
   if (!f.online) return "Not reporting. Its tasks are paused.";
@@ -96,7 +96,7 @@ renderer("fleet", () => {
   const truth = Object.fromEntries(m.world.robots.map((r) => [r.id, r])), tasks = Object.fromEntries(m.fleet.tasks.map((t) => [t.id, t])), view = app.view;
   setHtml("fleet", m.fleet.robots.map((f) => {
     const w = truth[f.id] || {}, status = !f.online ? "offline" : w.status || f.status, sel = view.selected === f.id, b = Math.round(w.battery ?? f.battery);
-    const bad = BAD.has(status) || f.stalled, word = f.stalled ? "Stalled" : STATUS[status] || status, job = robotJob(f, w, tasks);
+    const bad = BAD.has(status) || f.stalled, word = f.stalled ? "Stalled" : status === "idle" && f.job && !f.broken ? "Waiting for its route" : STATUS[status] || status, job = robotJob(f, w, tasks);
     return `<button class="fork${sel ? " sel" : ""}${bad ? " bad" : ""}${bad && frontAlert()?.entity?.id === f.id ? " said" : ""}" data-id="${f.id}" aria-pressed="${sel}" aria-label="${esc(`${f.name}: ${word}, battery ${b}%. ${job}`)}">
       <span class="dot" style="background:${view.colours?.[f.id] || "#ccc"}" aria-hidden="true">${esc(f.name.split(" ").pop())}</span>
       <span class="fs">${word}</span><span class="fj">${esc(job)}</span><span class="fb ${battClass(b)}">${b}%</span></button>`;

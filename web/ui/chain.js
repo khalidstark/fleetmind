@@ -41,7 +41,8 @@ export function addToRuns(list) {
   for (const r of changed) {
     // once a run tells its thoughts, its other rows are the raw record: they stay in Logs
     const rows = r.told ? r.rows.filter((x) => x.thought) : r.rows.filter((x) => x.level !== "routine" && x.title !== "Reported to supervisor");      // the report is the outcome
-    r.steps = rows.map(stepOf);
+    // "Told you: ..." is the outcome said a second time: the outcome stands for it, and Logs keeps the line
+    r.steps = rows.filter((x) => !(r.outcome?.text && x.thought?.kind === "report")).map(stepOf);
     r.steps.forEach((s, i) => { const n = r.steps[i + 1]; if (s.raw && n && n.from !== s.from) s.to = n.from; });
   }
   return [...changed];

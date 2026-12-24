@@ -145,7 +145,7 @@ renderer("alerts", () => {
   const rows = list.filter((a) => (filterSev === "all" || a.severity === filterSev) && (showResolved || a.state !== "resolved"))
     .sort((a, b) => (a.state === "resolved") - (b.state === "resolved") || (a.state === "acked") - (b.state === "acked")
       || (SEV_RANK[a.severity] ?? 3) - (SEV_RANK[b.severity] ?? 3) || String(b.last_seen).localeCompare(String(a.last_seen)));
-  const open = list.filter((a) => a.state === "raised").length, acked = list.filter((a) => a.state === "acked").length;
+  const open = list.filter((a) => a.state === "raised" && sevOK(a)).length, acked = list.filter((a) => a.state === "acked").length;
   setText($("acCount"), !raw ? "" : !open && !acked ? "" : acked ? `${open} new and ${acked} acknowledged` : `${open} new`);
   $("acAckAll").disabled = !open;
   let html;

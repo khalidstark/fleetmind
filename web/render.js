@@ -8,10 +8,10 @@ export const ROBOT_COLOURS = ["#F2B705", "#1FA3A3", "#E0589A", "#8B6CF6", "#F276
 
 const THEMES = {
   light: { ground: "#e7e7e4", floor: "#ffffff", aisle: "#f5f5f3", wall: "#a9a9a5", wallLine: "#1b1b1b", rack: "#dcdcd8", rackLine: "#b9b9b4", rackText: "#4a4a48",
-    ink: "#000000", ink2: "#4a4a4a", paper: "#ffffff", line: "rgba(0,0,0,.09)", red: "#a81810", onRed: "#ffffff", orange: "#f08019", onOrange: "#000000",
+    ink: "#000000", ink2: "#4a4a4a", paper: "#ffffff", line: "rgba(0,0,0,.09)", red: "#a81810", onRed: "#ffffff", redLine: "#a81810", orange: "#f08019", onOrange: "#000000",
     ok: "#0f8a8a", okText: "#0a6f6f", trailer: "#ffffff", trailerLine: "#8d8d89", fill: "#3a3a3a", casing: "#ffffff", fork: "#3f4652", off: "#9b9b98", wood: "#c9a26b" },
   dark: { ground: "#0c0d0e", floor: "#1f2123", aisle: "#1a1b1d", wall: "#3a3c3f", wallLine: "#8b8d91", rack: "#34373a", rackLine: "#4a4d51", rackText: "#c4c6c9",
-    ink: "#f1f1f1", ink2: "#b4b6ba", paper: "#111213", line: "rgba(255,255,255,.06)", red: "#ff6a5c", onRed: "#000000", orange: "#ff962e", onOrange: "#000000",
+    ink: "#f1f1f1", ink2: "#b4b6ba", paper: "#111213", line: "rgba(255,255,255,.06)", red: "#a81810", onRed: "#ffffff", redLine: "#ff4b3a", orange: "#ff962e", onOrange: "#000000",
     ok: "#26b3b3", okText: "#4fd1d1", trailer: "#1a1b1d", trailerLine: "#6a6d71", fill: "#d5d6d8", casing: "#111213", fork: "#a9aeb6", off: "#6b6e72", wood: "#b48e5a" },
 };
 const FONT = '"Helvetica Neue", Helvetica, Arial, "Liberation Sans", sans-serif';
@@ -364,7 +364,7 @@ export class MapView {
       // the door
       const door = d.side === "b" || d.side === "t" ? [d.x0 * cs, d.y0 * cs, (d.x1 - d.x0) * cs, cs] : [d.x0 * cs, d.y0 * cs, cs, (d.y1 - d.y0) * cs];
       c.fillStyle = late ? P.red : risk ? P.orange : P.floor; c.fillRect(...door);
-      c.fillStyle = bg; c.strokeStyle = late ? P.red : risk ? P.orange : this._focusTruck === d.id ? P.ink : P.trailerLine; c.lineWidth = this._focusTruck === d.id ? 3 : 1.25;
+      c.fillStyle = bg; c.strokeStyle = late ? P.redLine : risk ? P.orange : this._focusTruck === d.id ? P.ink : P.trailerLine; c.lineWidth = this._focusTruck === d.id ? 3 : 1.25;
       this.rr(c, x, y, w, h, Math.min(7, cs * 0.2)); c.fill(); c.stroke();
       if (w < 40 || h < 26) continue;
       // words: name and count on the first line, the time below in larger type
@@ -489,10 +489,10 @@ export class MapView {
   drawMarks(c, cs, now) {
     const alerts = this.snap.fleet.alerts; if (!Array.isArray(alerts)) return;
     for (const al of alerts) {
-      if (al.state === "resolved" || al.severity === "info" || !al.entity || al.entity.kind === "truck") continue;
+      if (al.state === "resolved" || al.severity === "info" || !al.entity || al.entity.kind === "truck" || al.id === this.announcedAlert) continue;
       const s = this.spotOf(al.entity); if (!s) continue;
       const live = al.state === "raised", x = s.x - this.ox, y = s.y - this.oy, k = this.still.matches ? 0 : (now % 1800) / 1800;
-      c.strokeStyle = al.severity === "critical" ? this.P.red : this.P.orange; c.lineWidth = live ? 3 : 2;
+      c.strokeStyle = al.severity === "critical" ? this.P.redLine : this.P.orange; c.lineWidth = live ? 3 : 2;
       c.beginPath(); c.arc(x, y, s.r * 0.86, 0, 7); c.stroke();
       if (live && !this.still.matches) { c.globalAlpha = 1 - k; c.beginPath(); c.arc(x, y, s.r * (0.86 + k * 0.5), 0, 7); c.stroke(); c.globalAlpha = 1; }
     }

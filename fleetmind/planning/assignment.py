@@ -55,6 +55,7 @@ class Assignment:
     note: str = ""
     cost: int = 0
     tried: dict[str, int] = field(default_factory=dict)   # solver -> cost of its plan, when more than one ran
+    times: dict[str, float] = field(default_factory=dict)  # solver -> measured ms it ran
 
 
 def default_solver() -> str:
@@ -95,11 +96,14 @@ def solve(vehicles: list[Vehicle], work: list[Work], dist: Callable[[Cell, Cell]
         share = time_limit_ms * (0.45 if solver == "portfolio" else 1.0)
         routes = _solve_lns(first, link, weights, allowed, share, limits=limits)
         plans.append((plan_cost(first, link, weights, routes)[0], "fleetmind", routes))
+        out.times["fleetmind"] = round((time.perf_counter() - t0) * 1000, 1)
     if solver in ("ortools", "portfolio"):
         left = time_limit_ms - (time.perf_counter() - t0) * 1000
+        t1 = time.perf_counter()
         try:
             routes = _solve_ortools(first, link, weights, allowed, max(10, left), limits)
             plans.append((plan_cost(first, link, weights, routes)[0], "ortools", routes))
+            out.times["ortools"] = round((time.perf_counter() - t1) * 1000, 1)
         except Exception as e:
             out.note = f"OR-Tools unavailable ({type(e).__name__}: {e})"
     if not plans:

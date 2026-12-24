@@ -165,7 +165,7 @@ class AlertManager:
     def _row(self, a: Alert, title: str, detail: str = "", level: str = "info") -> None:
         self.s.log("monitor" if a.source in ("monitor", "bus") else a.source if a.source in
                    ("advisor", "planner", "command") else "monitor",
-                   title, detail or a.title, level, None, {"alert": a.id, "rule": a.rule, "state": a.state,
+                   title, detail or a.title, level, self.s.current_run, {"alert": a.id, "rule": a.rule, "state": a.state,
                                                            "severity": a.severity}, {"alert": a.id})
 
     def key(self, rule: str, entity: dict) -> tuple:

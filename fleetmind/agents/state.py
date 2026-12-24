@@ -5,7 +5,11 @@ Nothing here reads the World. Robot positions come from state messages, obstacle
 """
 from __future__ import annotations
 
+import json
 import math
+import os
+import re
+from datetime import datetime
 
 from dataclasses import dataclass, field
 
@@ -18,6 +22,16 @@ Cell = tuple[int, int]
 TIMELINE_KEEP = 800      # rows of the decision timeline kept for the page; /api/log has them all
 CHAT_KEEP = 300          # chat items kept for the page
 
+
+
+_SECRET_NAME = re.compile(r"KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|AUTH", re.I)
+
+
+def secret_values(env=None) -> list[str]:
+    """Values of environment variables that look like credentials (never shown in any log)."""
+    env = os.environ if env is None else env
+    return sorted({v.strip() for k, v in env.items() if _SECRET_NAME.search(k) and v and len(v.strip()) >= 6},
+                  key=len, reverse=True)
 
 
 def plural(n: int, word: str) -> str:
@@ -206,6 +220,9 @@ class FleetState:
         self.chat: Ring = Ring(CHAT_KEEP)
         self.history: dict[str, list[dict]] = {"timeline": [], "chat": []}   # everything, for /api/log
         self._row_seq = self._chat_seq = 0
+        self.current_run: int | None = None   # the decision being made now: rows written during it join it
+        self.run_rows: list[dict] = []        # rows of the current run, for its thought chain
+        self.secrets = secret_values()
         self.kpi = {"delivered": 0, "replans": 0, "incidents": 0, "auto_resolved": 0, "commands": 0,
                     "plan_ms": [], "orders_sent": 0}
         self._seq = 0
@@ -229,18 +246,46 @@ class FleetState:
         return self.clock.at(self.tick)
 
     def log(self, agent: str, title: str, detail: str = "", level: str = "info", run: int | None = None,
-            data: dict | None = None, meta: dict | None = None) -> dict:
+            data: dict | None = None, meta: dict | None = None, thought: dict | None = None) -> dict:
+        """One timeline row. `at` is the wall-clock time it was written (for the Logs window);
+        `thought` makes it a step of a decision's chain (agents/trace.py)."""
         self._row_seq += 1
-        row = {"id": self._row_seq, "tick": self.tick, "time": self.now(), "agent": agent, "title": title,
-               "detail": detail, "level": level, "run": run, "data": data}
+        if self.secrets:
+            title, detail = self.redact(title), self.redact(detail)
+            if data is not None:
+                data = self.redact_obj(data)
+        row = {"id": self._row_seq, "tick": self.tick, "time": self.now(),
+               "at": datetime.now().astimezone().isoformat(timespec="milliseconds"),
+               "agent": agent, "title": title, "detail": detail, "level": level, "run": run, "data": data}
         if meta:
             row["meta"] = meta
+        if thought:
+            row["thought"] = self.redact_obj(thought) if self.secrets else thought
+        if run is not None and run == self.current_run:
+            self.run_rows.append(row)
         self.timeline.append(row)
         self.history["timeline"].append(row)
         return row
 
+    def redact(self, text):
+        if not isinstance(text, str):
+            return text
+        for v in self.secrets:
+            if v in text:
+                text = text.replace(v, "[hidden]")
+        return text
+
+    def redact_obj(self, obj):
+        raw = json.dumps(obj, default=str)
+        if not any(v in raw for v in self.secrets):
+            return obj
+        return json.loads(self.redact(raw)) if all('"' not in v and "\\" not in v for v in self.secrets) else \
+            {"hidden": "this entry held a secret value and was withheld"}
+
     def say(self, role: str, text: str, kind: str = "reply", meta: dict | None = None) -> dict:
         self._chat_seq += 1
+        if self.secrets:
+            text = self.redact(text)
         item = {"id": self._chat_seq, "tick": self.tick, "time": self.now(),
                 "role": role, "text": text, "kind": kind, "meta": meta}
         self.chat.append(item)

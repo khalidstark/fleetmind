@@ -35,6 +35,7 @@ class Runtime:
         self._next = time.monotonic()
         self._tasks: set[asyncio.Task] = set()
         self._advised = -1
+        self._errors: dict[str, float] = {}      # error text -> last time it was written to the timeline
         self.start(os.environ.get("FLEETMIND_LAYOUT", "crossdock"))
 
     def start(self, layout_id: str) -> None:
@@ -85,6 +86,7 @@ class Runtime:
                     self._dirty, last_send = False, now
             except Exception as e:  # keep the demo alive whatever happens
                 print("runtime error:", repr(e))
+                self.log_error("Runtime error in the main loop", e)
             await asyncio.sleep(0.012)
 
     def payload_for(self, cur: dict) -> dict:
@@ -133,6 +135,20 @@ class Runtime:
         e = task.exception()
         if e is not None:
             print("background task failed:", repr(e))
+            self.log_error("A background task failed", e)
+
+    def log_error(self, title: str, e: BaseException) -> None:
+        """Put a failure on the timeline (the Logs window), at most once every 5 s per error."""
+        text = f"{type(e).__name__}: {e}"[:300]
+        now = time.monotonic()
+        if now - self._errors.get(text, -1e9) < 5.0:
+            return
+        self._errors[text] = now
+        try:
+            self.sim.fleet.s.log("orchestrator", title, text, "warn")
+            self._dirty = True
+        except Exception:
+            pass
 
     def act(self, msg: dict) -> dict:
         """One entry point for everything the page (or curl) can ask for."""

@@ -109,7 +109,8 @@ class PlannerAgent:
 
         ms = (time.perf_counter() - t_start) * 1000
         s.kpi["plan_ms"].append(ms)
-        return {"solver": result.solver, "tried": result.tried, "tasks": len(work), "vehicles": len(vehicles),
+        return {"solver": result.solver, "tried": result.tried, "times": result.times, "cost": result.cost,
+                "limit_ms": limit, "tasks": len(work), "vehicles": len(vehicles),
                 "ms": round(ms, 1),
                 "options": _plan_count(len(work), len(vehicles)),
                 "unassigned": result.unassigned, "note": result.note,

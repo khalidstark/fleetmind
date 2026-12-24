@@ -24,8 +24,10 @@ from .monitor import MonitorAgent
 from .planner import PlannerAgent
 from .reporter import ReporterAgent
 from .state import FleetState, Job, Task, plural
+from .trace import link, th, truck_effect, trucks_view
 
 QUIET_INCIDENTS = {"traffic", "reroute", "order_rejected", "charged"}
+FOLLOW_TICKS = 8      # reroutes this soon after an incident, for the forklifts it touched, join its run
 
 
 class Run(TypedDict, total=False):
@@ -44,6 +46,9 @@ class Run(TypedDict, total=False):
     choices: list[dict]
     actions: list[dict]
     alerts: list[str]
+    lead: list[str]          # first sentence of the run's outcome (trace)
+    focus: list[str]         # trucks the outcome talks about first
+    level: str               # outcome level when the run itself sets it
 
 
 class Orchestrator:
@@ -70,6 +75,9 @@ class Orchestrator:
         self.last_reply_run: int | None = None
         self._stage_until = 0.0
         self._llm_fallback = False
+        self._follow: dict | None = None      # the last incident run, which reroutes soon after may join
+        self._joined = False                  # the run being made is a follow-up of an earlier one
+        self._bus_ok = True
         self.advisor = AdvisorAgent(self)
         self.graph = self._build_graph()
 
@@ -119,7 +127,7 @@ class Orchestrator:
             self.s.known_obstacles.difference_update(stood_on)
             self.s.nav.invalidate()
             for cell in stood_on:
-                self._incidents.append({"type": "cleared", "cell": cell})
+                self._incidents.append({"type": "cleared", "cell": cell, "by": "forklift"})
         self._incidents += self.monitor.on_tick()
         self.s.refresh_standing()                # broken or silent forklifts block their square
         if self._incidents:
@@ -159,10 +167,24 @@ class Orchestrator:
         return False
 
     def _routine_dispatch(self) -> None:
-        for o in self.planner.dispatch():
+        s = self.s
+        sent = self.planner.dispatch()
+        f = self._follow
+        if sent and f and s.tick <= f["until"] and any(o["robot"] in f["robots"] for o in sent):
+            # a forklift touched by the last incident gets its new route a step later: same chain
+            t0 = time.perf_counter()
+            s.current_run, s.run_rows = f["run"], []
+            try:
+                for o in sent:
+                    self._log_order(o, f["run"] if o["robot"] in f["robots"] else None, think=o["robot"] in f["robots"])
+                self._finish_run(f["run"], {"kind": "dispatch"}, {"sent": sent}, f["before"], t0, f)
+            finally:
+                s.current_run = None
+            return
+        for o in sent:
             self._log_order(o, None)
 
-    def _log_order(self, o: dict, run: int | None) -> None:
+    def _log_order(self, o: dict, run: int | None, think: bool = False) -> None:
         s = self.s
         r = s.robots[o["robot"]]
         key = o["key"]
@@ -174,10 +196,13 @@ class Orchestrator:
         else:
             what = {"home": "return to parking", "charge": "go to charger"}[key]
         if o["was"] is not None:
+            t = th("planner", "act", f"{r.name} takes a new route of {o['steps']} squares.",
+                   f"Its old route had {o['was'] - 1} squares to go.") if think else None
             s.log("planner", f"{r.name} rerouted", f"{what}: new route of {o['steps']} squares "
-                  f"(was {o['was'] - 1})", "action", run)
+                  f"(was {o['was'] - 1})", "action", run, thought=t)
         else:
-            s.log("planner", f"Route to {r.name}", f"{what}, {o['steps']} squares", "routine", run)
+            t = th("planner", "act", f"{r.name} gets a route of {o['steps']} squares to {what}.") if think else None
+            s.log("planner", f"Route to {r.name}", f"{what}, {o['steps']} squares", "routine", run, thought=t)
 
     # ================================================================ progress
     def _progress(self, p: dict) -> None:
@@ -265,6 +290,14 @@ class Orchestrator:
             del self._traffic[rid]                # the jam cleared by itself
             s.kpi["auto_resolved"] += 1
         self.advisor.run()
+        ok = bool(getattr(self.bus, "ok", True))
+        if ok != self._bus_ok:
+            # the Logs window shows bus trouble where it happened, not only in the server console
+            self._bus_ok = ok
+            err = getattr(self.bus, "last_error", None)
+            s.log("orchestrator", "Message bus disconnected" if not ok else "Message bus connected again",
+                  (err or "") if not ok else f"{getattr(self.bus, 'disconnects', 0)} disconnects so far",
+                  "warn" if not ok else "good")
         if s.stage and self._stage_until and time.monotonic() > self._stage_until:
             s.stage = None
         mode = self.command.mode
@@ -287,23 +320,129 @@ class Orchestrator:
 
     async def drain(self) -> int:
         n = 0
+        s = self.s
         while self._queue:
             trigger = self._queue.popleft()
             done = trigger.pop("_done", None)
-            self._runs += 1
+            run_id, follow = self._run_for(trigger)
+            t0 = time.perf_counter()
+            before = follow["before"] if follow else trucks_view(s)
+            s.current_run, s.run_rows, self._joined = run_id, [], follow is not None
+            result: dict = {}
             try:
-                await self.graph.ainvoke({"run": self._runs, "trigger": trigger})
+                result = await self.graph.ainvoke({"run": run_id, "trigger": trigger}) or {}
             except Exception as e:
-                self.s.log("orchestrator", "Run failed", f"{type(e).__name__}: {e}"[:200], "warn", self._runs)
+                s.log("orchestrator", "Run failed", f"{type(e).__name__}: {e}"[:200], "warn", run_id,
+                      thought=th("orchestrator", "report", "This decision failed, so nothing more was changed.",
+                                 f"{type(e).__name__}: {e}"[:150]))
                 if trigger["kind"] == "command":
-                    self.s.say("fleetmind", "Sorry, that did not work. Nothing was changed on the floor.", "error",
-                               {"req": trigger.get("req"), "error": True, "run": self._runs})
+                    s.say("fleetmind", "Sorry, that did not work. Nothing was changed on the floor.", "error",
+                          {"req": trigger.get("req"), "error": True, "run": run_id})
+                result = {"level": "warn", "lead": ["The decision failed and nothing more was changed."]}
                 raise
             finally:
+                try:
+                    self._finish_run(run_id, trigger, result, before, t0, follow)
+                except Exception as e:  # the chain is a view: never let it break a decision
+                    s.log("orchestrator", "Could not write the decision steps", f"{type(e).__name__}: {e}"[:200], "warn")
+                s.current_run, self._joined = None, False
                 if done is not None:
                     done.set()
             n += 1
         return n
+
+    # ================================================================ thought chains (agents/trace.py)
+    def _plan_thought(self, plan: dict, owner: dict[str, str]) -> dict:
+        """The planner's real comparison: the solvers that ran, their cost and time, and what moved."""
+        from ..planning.assignment import PORTFOLIO_MAX
+        tried, times = plan.get("tried") or {}, plan.get("times") or {}
+        moved = sum(1 for rid, q in plan["routes"].items() for tid in q if owner.get(tid) not in (None, rid))
+        new = sum(1 for q in plan["routes"].values() for tid in q if tid not in owner)
+        facts = [("Possible plans", f"about {plan['options']}"), ("Pallets moved to another forklift", moved)]
+        if new:
+            facts.append(("Pallets given out for the first time", new))
+        n, k = plan["tasks"], plan["vehicles"]
+        if not k:
+            return th("planner", "decide", f"No forklift is free, so {plural(n, 'pallet')} wait for one.", ms=plan["ms"])
+        if len(tried) >= 2:
+            best = min(tried.values())
+            chosen = next(name for name, c in tried.items() if c == best)     # the solver kept (first of equals)
+            opts = []
+            for name, c in tried.items():
+                pick = name == chosen
+                opts.append({"label": _SOLVER_NAMES.get(name, name),
+                             "result": f"cost {c:,}" + (f" in {times[name]} ms" if name in times else ""),
+                             "chosen": pick,
+                             "why_not": None if pick else (f"cost {c - best:,} more" if c > best else
+                                                           "same cost, the first plan found was kept")})
+            why = (f"{_SOLVER_NAMES.get(chosen, chosen)} found the cheaper plan. " if len(set(tried.values())) > 1 else
+                   "Both found plans of the same cost. ") + \
+                "Cost adds the steps until each pallet is loaded, urgent trucks counting more."
+            return th("planner", "compare", f"Two solvers planned {plural(n, 'pallet')} over {plural(k, 'forklift')}.",
+                      why, opts, facts, plan["ms"])
+        name = next(iter(tried), "")
+        why = (plan["note"] or None) if plan.get("note") else (
+            f"Only FleetMind LNS runs above {PORTFOLIO_MAX} pallets, to stay inside the time limit."
+            if name == "fleetmind" and n > PORTFOLIO_MAX else None)
+        return th("planner", "compare", f"{plan['solver']} planned {plural(n, 'pallet')} over {plural(k, 'forklift')}.",
+                  why, None, facts, plan["ms"])
+
+    def _decide(self, out: Run, say: str, why: str | None = None, options: list[dict] | None = None,
+                facts: list | None = None) -> dict:
+        """A decide step by the orchestrator (the hand-over is filled in when the run ends)."""
+        return th("orchestrator", "decide", say, why, options, facts)
+    def _run_for(self, trigger: dict) -> tuple[int, dict | None]:
+        """Which run a trigger belongs to. A reroute or a traffic hold-up a few steps after an
+        incident, for a forklift that incident touched, has the same cause: it joins that run."""
+        f = self._follow
+        if f and self.s.tick <= f["until"] and trigger["kind"] == "incident" and trigger["incidents"] and \
+                all(i["type"] in ("reroute", "traffic") and i.get("robot") in f["robots"] for i in trigger["incidents"]):
+            f["until"] = self.s.tick + FOLLOW_TICKS
+            return f["run"], f
+        self._runs += 1
+        return self._runs, None
+
+    def _finish_run(self, run_id: int, trigger: dict, result: dict, before: dict, t0: float,
+                    follow: dict | None) -> None:
+        """Link the run's steps agent to agent and put the outcome on its last row."""
+        s = self.s
+        rows = [r for r in s.run_rows if r["run"] == run_id]
+        steps = [r for r in rows if r.get("thought")]
+        if not steps:
+            return
+        link(rows, follow["last"] if follow else None)
+        ms = (time.perf_counter() - t0) * 1000
+        if trigger["kind"] == "command":
+            ms += trigger["parsed"]["ms"]
+        total = ms + (follow["total_ms"] if follow else 0.0)
+        sent = result.get("sent") or []
+        asked = self.pending is not None and self.pending.get("run") == run_id
+        if asked:
+            text, level = "Waiting for your answer. Nothing changed on the floor yet.", "info"
+        else:
+            lead = list(result.get("lead") or (follow or {}).get("lead") or [])
+            if not lead:
+                moved = [s.robots[o["robot"]].name for o in sent if o["was"] is not None]
+                if moved:
+                    lead = [f"{self.reporter.join(moved)} {'takes' if len(moved) == 1 else 'take'} a new route."]
+                elif not sent and not result.get("plan") and trigger["kind"] in ("command", "suggestion", "advice"):
+                    lead = ["Nothing changed on the floor."]
+            if lead == ["Nothing changed on the floor."]:
+                lines, level = [], "info"
+            else:
+                lines, level = truck_effect(s, before, result.get("focus") or (follow or {}).get("focus"))
+            text = " ".join(lead + lines)
+            level = result.get("level") or level
+        last = rows[-1]
+        last["meta"] = {**(last.get("meta") or {}), "outcome": {"text": text, "level": level, "total_ms": round(total, 1)}}
+        if follow:
+            follow["last"], follow["total_ms"] = steps[-1], total
+        elif trigger["kind"] == "incident" and (result.get("replan") or result.get("act")):
+            robots = {o["robot"] for o in sent} | {i["robot"] for i in trigger["incidents"] if i.get("robot")}
+            robots |= {r.id for r in s.robots.values() if r.reroute}
+            self._follow = {"run": run_id, "until": s.tick + FOLLOW_TICKS, "robots": robots, "before": before,
+                            "last": steps[-1], "total_ms": total, "focus": result.get("focus"),
+                            "lead": result.get("lead")}
 
     # ================================================================ nodes
     async def _n_understand(self, run: Run) -> dict:
@@ -318,8 +457,16 @@ class Orchestrator:
         elif parsed["source"] != "rules":
             self._llm_fallback = False
             s.alerts.resolve_key("llm_fallback", {"kind": "system", "id": "llm"}, "language model answering again")
+        data = {"intents": parsed["intents"]}
+        if parsed.get("model"):
+            data["model"] = parsed["model"]           # the exact structured reply, for the Logs window
+        why = (f"The language model did not answer, so the built-in rules read it." if parsed.get("error") else
+               f"Read by {'the ' if parsed['source'] == 'rules' else ''}{src}"
+               + (f" ({parsed['model']['name']})." if parsed.get("model") else "."))
         s.log("command", "Understood instruction", f"\"{run['trigger']['text']}\" ({src}, {parsed['ms']} ms)",
-              "info", run["run"], {"intents": parsed["intents"]})
+              "info", run["run"], data,
+              thought=th("command", "understand", _asked_text(parsed["intents"], run["trigger"]["text"]), why,
+                         ms=parsed["ms"]))
         return {}
 
     async def _n_decide(self, run: Run) -> dict:
@@ -336,13 +483,23 @@ class Orchestrator:
             s = self.s
             sg = s.alerts.suggestions.get(trig.get("suggestion") or "")
             what = sg.label if sg else "suggestion"
+            a = s.alerts.alerts.get(trig.get("alert") or "")
             if trig["kind"] == "suggestion":
                 s.log("command", "Supervisor accepted a suggestion", what, "info", run["run"],
-                      {"intents": _clean(trig["intents"])}, {"suggestion": trig.get("suggestion"), "alert": trig.get("alert")})
+                      {"intents": _clean(trig["intents"])}, {"suggestion": trig.get("suggestion"), "alert": trig.get("alert")},
+                      thought=th("command", "understand", f"You accepted my suggestion: {what}.",
+                                 sg.text if sg else None))
             else:
-                s.log("advisor", "Acted without asking" if trig["level"] == "auto" else "Acted and told the supervisor",
+                if a is not None:
+                    s.log("advisor", f"Noticed: {a.title}", a.detail, "info", run["run"], None, {"alert": a.id},
+                          thought=th("advisor", "notice", a.title, a.detail))
+                auto = trig["level"] == "auto"
+                s.log("advisor", "Acted without asking" if auto else "Acted and told the supervisor",
                       f"{what}: {trig.get('text', '')}", "action", run["run"], {"intents": _clean(trig["intents"])},
-                      {"suggestion": trig.get("suggestion"), "alert": trig.get("alert")})
+                      {"suggestion": trig.get("suggestion"), "alert": trig.get("alert")},
+                      thought=th("advisor", "decide", f"I did it myself: {what}.",
+                                 f"You set {sg.family if sg and sg.family else 'these'} moves to "
+                                 + ("act without a message." if auto else "act and tell you.")))
             for intent in trig["intents"]:
                 self._apply_intent(intent, out, run["run"])
             if trig["kind"] == "advice":
@@ -366,6 +523,7 @@ class Orchestrator:
         s = self.s
         if run["trigger"]["kind"] == "command" and not run.get("quiet"):
             self.set_stage("planning", run["trigger"].get("req"))
+        owner = {tid: r.id for r in s.robots.values() for tid in r.queue}
         plan = self.planner.assign(commit=run.get("commit", True))
         self._last_plan_tick = s.tick
         self.advisor.dirty = True
@@ -379,10 +537,13 @@ class Orchestrator:
                       f"{plan['tasks']} pallets over {plan['vehicles']} forklifts: about {plan['options']} possible "
                       f"plans. Searched until the time limit and kept the best found. {_tried(plan)}"
                       f"Queue sizes: {routes}",
-                      "action", run["run"], {"plan": {k: plan[k] for k in ("solver", "ms", "tasks", "vehicles")}})
+                      "action", run["run"], {"plan": {k: plan[k] for k in ("solver", "ms", "tasks", "vehicles")}},
+                      thought=self._plan_thought(plan, owner))
             else:
                 s.log("planner", "Plan checked", "No unassigned pallets; forklifts keep their current jobs",
-                      "action", run["run"])
+                      "action", run["run"],
+                      thought=th("planner", "decide", "No pallet needs a new forklift, so everyone keeps their job.",
+                                 ms=plan["ms"]))
         return {"plan": plan}
 
     async def _n_act(self, run: Run) -> dict:
@@ -392,7 +553,7 @@ class Orchestrator:
         if sent and run["trigger"]["kind"] == "command":
             self.set_stage("sending", run["trigger"].get("req"), hold_s=0.6)
         for o in sent:
-            self._log_order(o, run["run"])
+            self._log_order(o, run["run"], think=bool(run.get("quiet")))
         if sent and not run.get("quiet"):
             # Stopwatch for this decision, in real milliseconds: what the supervisor waited for, and for how long.
             trig, plan = run["trigger"], run.get("plan") or {}
@@ -407,9 +568,15 @@ class Orchestrator:
             if trace["assign_ms"] is not None:
                 parts.append(f"assignment {trace['assign_ms']} ms")
             parts.append(f"routes {trace['routes_ms']} ms")
+            names = self.reporter.join([self.s.robots[o["robot"]].name for o in sent])
+            facts = [(self.s.robots[o["robot"]].name, f"{o['steps']} squares" + (f", was {o['was'] - 1}" if o["was"] is not None else ""))
+                     for o in sent[:3]]
             self.s.log("orchestrator", f"{plural(len(sent), 'order')} sent over the bus",
                        ", ".join(self.s.robots[o["robot"]].name for o in sent) + ". Time spent: " + ", ".join(parts)
-                       + ". Forklifts start on the next clock step.", "action", run["run"], {"trace": trace})
+                       + ". Forklifts start on the next clock step.", "action", run["run"], {"trace": trace},
+                       thought=th("orchestrator", "act", f"Sent new routes to {names}." if len(sent) <= 3 else
+                                  f"Sent new routes to {len(sent)} forklifts.",
+                                  "They start on the next step.", facts=facts, ms=route_ms))
         self.s.kpi["plan_ms"].append(route_ms)
         return {"sent": sent}
 
@@ -453,7 +620,9 @@ class Orchestrator:
             elif kind == "reply" and self.pending and self.pending.get("run") == run["run"] \
                     and self.pending["kind"] == "confirm":
                 kind = "confirm"
-            s.log("reporter", "Reported to supervisor", text.split("\n")[0][:140], "info", run["run"])
+            s.log("reporter", "Reported to supervisor", text.split("\n")[0][:140], "info", run["run"],
+                  thought=th("reporter", "report", "Told you: " + _first_sentence(text),
+                             "It needs your answer." if kind in ("question", "confirm") else None))
             meta = {"run": run["run"]}
             if trig.get("req"):
                 meta["req"] = trig["req"]
@@ -516,6 +685,9 @@ class Orchestrator:
                 out["headline"].append("There is nothing waiting for confirmation.")
                 return
         elif action == "deny":
+            if self.pending:
+                s.log("orchestrator", "Dropped the waiting order", "the supervisor said no", "info", run,
+                      thought=th("orchestrator", "decide", "You said no, so I dropped the waiting change."))
             self.pending = None
             out["headline"].append("Okay, nothing changed.")
             return
@@ -531,8 +703,11 @@ class Orchestrator:
             self.pending["more"].append(intent)
         else:
             self.pending = {"kind": kind, "intent": intent, "question": question, "run": run, "more": []}
-        self.s.log("command", "Asked the supervisor" if kind == "clarify" else "Asked for confirmation",
-                   question, "warn", run)
+        self.s.log("orchestrator", "Asked the supervisor" if kind == "clarify" else "Asked for confirmation",
+                   question, "warn", run,
+                   thought=th("orchestrator", "decide", _first_sentence(question),
+                              "I cannot plan this without it." if kind == "clarify" else
+                              "I wait for your yes before changing the plan."))
         out["headline"].append(question)
 
     def _truck(self, i: dict, out: Run, key: str = "truck"):
@@ -579,7 +754,8 @@ class Orchestrator:
         where = ("shelf " + names[0]) if len(names) == 1 else "shelves " + self.reporter.join(names)
         self._resolve_departure(i)
         if i.get("departs") and not i.get("_confirmed"):
-            self._set_departure(truck, i["departs"])
+            self._set_departure(truck, i["departs"], run)
+        self._widen_cmp = None
         widened = None if i.get("_confirmed") else self._widen_team(truck, names, n, i.get("forklifts"))
         if widened:
             # a team size is a wish, a departure is a deadline: free forklifts join when they help
@@ -615,12 +791,26 @@ class Orchestrator:
         out["headline"].append(f"Understood: {n} pallet{'s' if n != 1 else ''} from {where} to "
                                f"{truck.id}{using}{urgent}.")
         if i.get("departs"):
-            said = self._set_departure(truck, i["departs"])
+            said = self._set_departure(truck, i["departs"], run)
             if said:
                 out["headline"].append(said)
         if i.get("_team_note"):
             out["headline"].append(i["_team_note"])
-        s.log("orchestrator", "New loading job", f"{plural(n, 'pallet')} from {where} to {truck.id}{using}", "action", run)
+        cmp_ = self._widen_cmp
+        opts = None
+        if cmp_:
+            team, best, late_team, late_best = cmp_
+            opts = [{"label": f"{plural(team, 'forklift')}, as asked", "result": f"{late_team} min late",
+                     "chosen": False, "why_not": f"{truck.id} would leave late"},
+                    {"label": plural(best, "forklift") if best < len(s.robots) else "Every free forklift",
+                     "result": "on time" if late_best <= 0 else f"{late_best} min late", "chosen": True, "why_not": None}]
+        why = ("The forecast for each team size was compared with its departure." if opts else
+               "You confirmed it even though it may be late." if i.get("_confirmed") else
+               f"The forecast loads it before {truck.departs}.")
+        s.log("orchestrator", "New loading job", f"{plural(n, 'pallet')} from {where} to {truck.id}{using}", "action", run,
+              thought=th("orchestrator", "decide", f"New job: {plural(n, 'pallet')} from {where} for {truck.id}.", why, opts,
+                         [("Leaves at", truck.departs), ("Forklifts", k if job.forklifts else "any free one")]))
+        out["focus"] = [truck.id]
         self._push_undo(run, f"the order of {n} pallet{'s' if n != 1 else ''} from {where} for {truck.id}",
                         lambda job=job, truck=truck: self._drop_job(job, truck))
         out["post"] += [("team", truck.id), ("eta", truck.id)]
@@ -680,6 +870,8 @@ class Orchestrator:
         if need(best) >= need(team):
             return None                                    # more forklifts would not help: the aisle is the limit
         on_time = need(best) <= truck.departs_tick
+        self._widen_cmp = (team, best, s.clock.minutes(need(team) - truck.departs_tick),
+                           s.clock.minutes(need(best) - truck.departs_tick))
         note = (f"With {team} forklift{'s' if team != 1 else ''} {truck.id} would leave about "
                 f"{s.clock.minutes(need(team) - truck.departs_tick)} min late, so I am using {best}"
                 + (" and it leaves on time." if on_time else " to cut the delay."))
@@ -715,13 +907,16 @@ class Orchestrator:
             head = f"Understood: {truck.id} is now first; {late.id} is late and can wait."
         out["headline"].append(head)
         s.log("orchestrator", "Priority changed", f"{truck.id} first" + (f", {late.id} last" if late else ""),
-              "action", run)
+              "action", run, thought=th("orchestrator", "decide", f"{truck.id} goes first" +
+                                        (f" and {late.id} last." if late else "."),
+                                        "Its pallets now come before every other truck's."))
+        out["focus"] = [truck.id] + ([late.id] if late else [])
         if truck.remaining == 0:
             out["post"].append(("text", f"{truck.id} has nothing left to load, so nothing changes on the floor."))
         out["post"] += [("switch", truck.id), ("eta", None)]
         out.update(replan=True, commit=False)
 
-    def _set_departure(self, truck, text) -> str | None:
+    def _set_departure(self, truck, text, run: int | None = None) -> str | None:
         """Set when a truck leaves. Returns a sentence about it, or None if the time was not usable."""
         s = self.s
         when = clock_time(str(text))
@@ -731,9 +926,13 @@ class Orchestrator:
         if tick <= s.tick:
             return f"{when} has already passed (it is {s.clock.at(s.tick)}), so {truck.id} keeps its {truck.departs} departure."
         truck.departs, truck.departs_tick, truck.risk_warned = when, tick, False
-        if not truck.pinned and not truck.late:
+        reorder = not truck.pinned and not truck.late
+        if reorder:
             truck.rank = float(tick)                 # trucks are loaded in order of departure
-        s.log("orchestrator", "Departure set", f"{truck.id} leaves at {when}", "action", None)
+        s.log("orchestrator", "Departure set", f"{truck.id} leaves at {when}", "action", run,
+              thought=th("orchestrator", "decide", f"{truck.id} now leaves at {when}.",
+                         "Trucks load in order of departure, so its place in the queue follows." if reorder else
+                         "Its place in the queue stays, because you set it by hand."))
         return f"{truck.id} now leaves at {when}."
 
     def _do_depart(self, i: dict, out: Run, run: int) -> None:
@@ -744,7 +943,8 @@ class Orchestrator:
             return
         self._resolve_departure(i)
         restore = self._truck_restorer()
-        said = self._set_departure(truck, i.get("departs")) if i.get("departs") else None
+        said = self._set_departure(truck, i.get("departs"), run) if i.get("departs") else None
+        out["focus"] = [truck.id]
         if said and "already passed" not in said:
             self._push_undo(run, f"the new departure of {truck.id}", restore)
         if said is None:
@@ -769,7 +969,10 @@ class Orchestrator:
             truck.departs = s.clock.at(truck.departs_tick)
         out["headline"].append(f"Understood: {truck.id} is late" + (f" by {mins} min" if mins else "")
                                + ". The other trucks go first; it resumes after.")
-        s.log("orchestrator", "Truck delayed", f"{truck.id} moved to the back of the queue", "action", run)
+        s.log("orchestrator", "Truck delayed", f"{truck.id} moved to the back of the queue", "action", run,
+              thought=th("orchestrator", "decide", f"{truck.id} goes to the back of the queue.",
+                         "It is late, so the other trucks load first."))
+        out["focus"] = [truck.id]
         out["post"].append(("eta", None))
         out.update(replan=True, commit=False)
 
@@ -782,7 +985,10 @@ class Orchestrator:
         truck.hold = True
         out["headline"].append(f"Understood: loading of {truck.id} is on hold. Forklifts already carrying a "
                                "pallet for it finish their drop.")
-        self.s.log("orchestrator", "Truck on hold", truck.id, "action", run)
+        self.s.log("orchestrator", "Truck on hold", truck.id, "action", run,
+                   thought=th("orchestrator", "decide", f"Loading for {truck.id} is on hold.",
+                              "Forklifts already carrying a pallet for it finish their drop."))
+        out["focus"] = [truck.id]
         out["post"].append(("eta", None))
         out.update(replan=True, commit=False)
 
@@ -796,6 +1002,9 @@ class Orchestrator:
         if truck.hold:
             self._push_undo(run, f"resuming {truck.id}", lambda t=truck: setattr(t, "hold", True))
         truck.hold = False
+        self.s.log("orchestrator", "Truck resumed", truck.id, "action", run,
+                   thought=th("orchestrator", "decide", f"{truck.id} loads again."))
+        out["focus"] = [truck.id]
         out["headline"].append(f"Understood: {truck.id} resumes loading.")
         out["post"] += [("team", truck.id), ("eta", truck.id)]
         out["replan"] = True
@@ -818,7 +1027,10 @@ class Orchestrator:
             r.queue = [q for q in r.queue if s.tasks[q].status != "cancelled"]
         truck.needed = truck.loaded + len([t for t in s.open_tasks(truck.id)])
         out["headline"].append(f"Done: cancelled {len(open_)} pallets for {truck.id}.")
-        s.log("orchestrator", "Order cancelled", f"{len(open_)} pallets for {truck.id}", "action", run)
+        s.log("orchestrator", "Order cancelled", f"{len(open_)} pallets for {truck.id}", "action", run,
+              thought=th("orchestrator", "decide", f"Cancelled {plural(len(open_), 'pallet')} for {truck.id}.",
+                         "You confirmed it. Pallets already on a fork are still delivered."))
+        out["focus"] = [truck.id]
         out["post"].append(("eta", None))
         out.update(replan=True, commit=False)
 
@@ -847,7 +1059,8 @@ class Orchestrator:
 
     def _do_unknown(self, i: dict, out: Run, run: int) -> None:
         q = i.get("question") or "I did not understand that. Could you rephrase it?"
-        self.s.log("command", "Needs clarification", q, "warn", run)
+        self.s.log("command", "Needs clarification", q, "warn", run,
+                   thought=th("command", "decide", "I could not tell what you meant, so I asked.", q))
         out["headline"].append(q)
         if i.get("choices"):
             out["choices"] = list(i["choices"])
@@ -886,7 +1099,10 @@ class Orchestrator:
             if any(c in s.known_obstacles for c in r.remaining_cells()[1:]):
                 r.reroute = True
         out["headline"].append(f"Understood: {name} is closed. I will keep every forklift out of it.")
-        s.log("orchestrator", "Aisle closed by supervisor", name, "action", run)
+        moved = [r.name for r in s.robots.values() if r.reroute]
+        s.log("orchestrator", "Aisle closed by supervisor", name, "action", run,
+              thought=th("orchestrator", "decide", f"{name} is closed to every forklift.", "You reported it blocked.",
+                         facts=[("Routes through it", self.reporter.join(moved) if moved else "none")]))
         out["post"] += [("rerouted",), ("eta", None)]
         out["replan"] = True
 
@@ -898,7 +1114,8 @@ class Orchestrator:
             self._reopen(cells)
             out["headline"].append(f"Understood: {where} is open again. If it is still blocked, a forklift will "
                                    "sense it and I route around it again.")
-            s.log("orchestrator", "Square reopened", where, "action", run)
+            s.log("orchestrator", "Square reopened", where, "action", run,
+                  thought=th("orchestrator", "decide", f"{where} is open to routes again."))
             out["post"].append(("eta", None))
             out["replan"] = True
             return
@@ -908,7 +1125,8 @@ class Orchestrator:
             return
         self._reopen(cells, i["aisle"])
         out["headline"].append(f"Understood: {i['aisle']} is open again. Routes may use it from now on.")
-        s.log("orchestrator", "Aisle reopened", i["aisle"], "action", run)
+        s.log("orchestrator", "Aisle reopened", i["aisle"], "action", run,
+              thought=th("orchestrator", "decide", f"{i['aisle']} is open to routes again."))
         out["post"].append(("eta", None))
         out["replan"] = True
 
@@ -937,7 +1155,8 @@ class Orchestrator:
                "has broken down and cannot drive to a charger. It needs a technician first" if r.broken else None)
         if why:
             out["headline"].append(f"{r.name} {why}.")
-            self.s.log("orchestrator", "Charge not sent", f"{r.name} {why}", "warn", run)
+            self.s.log("orchestrator", "Charge not sent", f"{r.name} {why}", "warn", run,
+                       thought=th("orchestrator", "decide", f"{r.name} cannot go to charge.", f"It {why}"))
             return
         if r.status == "charging":
             out["headline"].append(f"{r.name} is already charging ({round(r.battery)}%).")
@@ -951,7 +1170,9 @@ class Orchestrator:
         tail = " after it drops its pallet" if r.load else ""
         out["headline"].append(f"Understood: {r.name} goes to charge{tail} ({round(r.battery)}% now). "
                                "Its tasks are shared out to the others.")
-        self.s.log("orchestrator", "Charge requested", r.name, "action", run)
+        self.s.log("orchestrator", "Charge requested", r.name, "action", run,
+                   thought=th("orchestrator", "decide", f"{r.name} goes to charge" + (" after its drop." if r.load else "."),
+                              f"Its battery is at {round(r.battery)}%. Its pallets go to the others."))
         out["post"].append(("eta", None))
         out.update(replan=True, commit=True)
 
@@ -990,7 +1211,8 @@ class Orchestrator:
         for fn in reversed(fns):
             fn()
         self.pending = None
-        self.s.log("orchestrator", "Undone", what, "action", run, None, {"undo_run": r0})
+        self.s.log("orchestrator", "Undone", what, "action", run, None, {"undo_run": r0},
+                   thought=th("orchestrator", "decide", f"Undid {what}.", f"It was decision {r0}."))
         out["headline"].append(f"Undone: {what}. Pallets already on a fork are still delivered.")
         out["post"].append(("eta", None))
         out.update(replan=True, commit=False)
@@ -1027,7 +1249,10 @@ class Orchestrator:
             j.forklifts = None if j.forklifts + add >= usable else j.forklifts + add
         k = limited[0].forklifts
         out["headline"].append(f"Understood: {truck.id} now uses " + (f"{k} forklifts." if k else "every free forklift."))
-        s.log("orchestrator", "Team widened", f"{truck.id}: " + (f"{k} forklifts" if k else "all forklifts"), "action", run)
+        s.log("orchestrator", "Team widened", f"{truck.id}: " + (f"{k} forklifts" if k else "all forklifts"), "action", run,
+              thought=th("orchestrator", "decide", f"{truck.id} now uses " + (f"{k} forklifts." if k else "every free forklift."),
+                         f"It was held to {plural(list(before.values())[0], 'forklift')}."))
+        out["focus"] = [truck.id]
         out["post"] += [("team", truck.id), ("eta", truck.id)]
         out.update(replan=True, commit=False)
 
@@ -1043,7 +1268,8 @@ class Orchestrator:
         r.reroute = True
         out["headline"].append(f"Done: {r.name}'s {n} pallet{'s' if n != 1 else ''} go to the other forklifts."
                                if n else f"{r.name} had no pallets waiting to give away.")
-        s.log("orchestrator", "Pallets reassigned", f"{n} from {r.name}", "action", run)
+        s.log("orchestrator", "Pallets reassigned", f"{n} from {r.name}", "action", run,
+              thought=th("orchestrator", "decide", f"{r.name}'s {plural(n, 'pallet')} go to the others."))
         out["post"].append(("eta", None))
         out.update(replan=True, commit=True)
 
@@ -1056,7 +1282,11 @@ class Orchestrator:
             raise ValueError(f"rule must be one of {', '.join(FAMILIES)} or all")
         for r in rules:
             self.s.autonomy[r] = level
-        self.s.log("orchestrator", "Autonomy changed", ", ".join(f"{r}: {level}" for r in rules), "action", run)
+        verb = {"suggest": "suggest and wait for your yes", "notify": "act and tell you",
+                "auto": "act without a message"}[level]
+        self.s.log("orchestrator", "Autonomy changed", ", ".join(f"{r}: {level}" for r in rules), "action", run,
+                   thought=th("orchestrator", "decide", f"For {' and '.join(rules)} moves I now {verb}.")
+                   if run is not None else None)
         return rules
 
     def _do_set_autonomy(self, i: dict, out: Run, run: int) -> None:
@@ -1098,7 +1328,8 @@ class Orchestrator:
         for r in s.robots.values():
             self.bus.publish(self.topics.instant(r.id), {"actions": [{"type": "pause"}]})
         out["headline"].append("All forklifts are stopping now. Say \"resume all\" to continue.")
-        s.log("orchestrator", "Fleet stop", "pause sent to every forklift", "warn", run)
+        s.log("orchestrator", "Fleet stop", "pause sent to every forklift", "warn", run,
+              thought=th("orchestrator", "act", "Every forklift stops now.", "A pause went to each one over the bus."))
 
     def _do_resume_all(self, i: dict, out: Run, run: int) -> None:
         s = self.s
@@ -1108,7 +1339,8 @@ class Orchestrator:
             r.paused = False
             r.reroute = True
         out["headline"].append("Fleet resumed.")
-        s.log("orchestrator", "Fleet resumed", "", "action", run)
+        s.log("orchestrator", "Fleet resumed", "", "action", run,
+              thought=th("orchestrator", "decide", "Every forklift drives again."))
         out["post"].append(("eta", None))
         out["replan"] = True
 
@@ -1142,10 +1374,19 @@ class Orchestrator:
             hit = [q for q in s.robots.values() if cell in q.remaining_cells()[1:]]
             for q in hit:
                 q.reroute = True
+            names = self.reporter.join([q.name for q in hit]) if hit else "none"
             s.log("monitor", f"Obstacle detected at {s.place(cell)}",
                   f"{r.name} reported its next square blocked. Routes invalid: "
-                  f"{', '.join(q.name for q in hit) or 'none'}", "alert", run)
-            s.log("orchestrator", "Monitor asks the Planner to re-plan", "obstacle added to the master map, re-planning", "action", run)
+                  f"{', '.join(q.name for q in hit) or 'none'}", "alert", run,
+                  thought=th("monitor", "notice", f"{r.name}'s sensor found {s.place(cell)} blocked.",
+                             f"It saw the square ahead blocked for {r.blocked_ticks} steps in a row.",
+                             facts=[("Routes through it", names)]))
+            s.log("orchestrator", "Monitor asks the Planner to re-plan", "obstacle added to the master map, re-planning", "action", run,
+                  thought=th("orchestrator", "decide", "Mark it blocked and plan round it, without stopping the fleet.",
+                             f"{plural(len(hit), 'route')} went through it." if hit else "No route went through it."))
+            out.setdefault("lead", []).append(f"{names} {'goes' if len(hit) == 1 else 'go'} round." if hit else
+                                              "No forklift needed a new route.")
+            out["focus"] = list(dict.fromkeys(s.tasks[q.queue[0]].truck for q in hit if q.queue and q.queue[0] in s.tasks))
             ent = place_entity(s, cell)
             a, _ = s.alerts.raise_("aisle_blocked", ent, f"{ent['id'] if ent['kind'] == 'aisle' else s.place(cell)} blocked",
                                    f"{r.name} sensed an obstacle at {s.place(cell)}. Routes go around it.",
@@ -1162,7 +1403,14 @@ class Orchestrator:
                 if self._traffic.get(r.id) != other.id:
                     # one standing conflict is one incident, however often it is re-planned
                     s.log("monitor", "Traffic conflict" + (" (head-on)" if inc.get("mutual") else ""),
-                          f"{r.name} has been waiting for {other.name} at {s.place(inc['cell'])}", "warn", run)
+                          f"{r.name} has been waiting for {other.name} at {s.place(inc['cell'])}", "warn", run,
+                          thought=th("monitor", "notice", f"{r.name} is waiting for {other.name} at {s.place(inc['cell'])}.",
+                                     f"It has been held up for {r.blocked_ticks} steps"
+                                     + (", and they face each other." if inc.get("mutual") else
+                                        f", and {other.name} cannot move." if not other.usable else ".")))
+                    s.log("orchestrator", "Monitor asks the Planner for a new route", r.name, "action", run,
+                          thought=th("orchestrator", "decide", f"Find {r.name} another way round.",
+                                     "Head-on, the empty one or the later one gives way." if inc.get("mutual") else None))
                     if r.id not in self._traffic:
                         s.kpi["incidents"] += 1
                         out["counted"] += 1
@@ -1171,10 +1419,17 @@ class Orchestrator:
                         self.advisor.note_head_on(inc["cell"], [r.id, other.id])
                 if not other.usable:
                     s.refresh_standing()
+            elif not self._joined:
+                s.log("monitor", "Stopped at a known obstacle", f"{r.name} at {s.place(r.blocked_cell or r.pos)}", "warn", run,
+                      thought=th("monitor", "notice", f"{r.name} is stopped at a known obstacle.",
+                                 f"It has waited {r.blocked_ticks} steps in front of {s.place(r.blocked_cell or r.pos)}."))
+                s.log("orchestrator", "Monitor asks the Planner for a new route", r.name, "action", run,
+                      thought=th("orchestrator", "decide", f"Give {r.name} a route round it."))
             r.reroute = True
             out["act"] = True
         elif kind == "order_rejected":
-            s.log("monitor", "Order rejected", f"{r.name}: {inc.get('reason', '')}", "warn", run)
+            s.log("monitor", "Order rejected", f"{r.name}: {inc.get('reason', '')}", "warn", run,
+                  thought=th("monitor", "notice", f"{r.name} turned down its order.", inc.get("reason") or None))
             out["act"] = True
         elif kind == "breakdown":
             s.kpi["incidents"] += 1
@@ -1185,13 +1440,21 @@ class Orchestrator:
                 # the pallet is stuck on the broken forklift: a replacement is picked from the shelf
                 s.tasks[carried].status, s.tasks[carried].robot = "pending", None
             r.clear_order()
-            s.log("monitor", f"{r.name} broke down", f"{inc.get('error')} at {s.place(r.pos)}", "alert", run)
+            s.log("monitor", f"{r.name} broke down", f"{inc.get('error')} at {s.place(r.pos)}", "alert", run,
+                  thought=th("monitor", "notice", f"{r.name} broke down at {s.place(r.pos)}.",
+                             f"It reported: {inc.get('error')}.", facts=[("Pallets it had", n + (1 if carried else 0))]))
             a, _ = s.alerts.raise_("breakdown", robot_entity(r), f"{r.name} broke down",
                                    f"{inc.get('error')} at {s.place(r.pos)}. "
                                    f"{plural(n, 'pallet')} went to the other forklifts.", "critical", "monitor", incidents=1)
             if a:
                 out["alerts"].append(a.id)
-            s.log("orchestrator", "Monitor asks the Planner to re-plan", f"{plural(n, 'pallet')} released for reassignment", "action", run)
+            s.log("orchestrator", "Monitor asks the Planner to re-plan", f"{plural(n, 'pallet')} released for reassignment", "action", run,
+                  thought=th("orchestrator", "decide",
+                             f"Give its {plural(n + (1 if carried else 0), 'pallet')} to the others and route round it."
+                             if n or carried else "Route the others round it.",
+                             "Its square counts as blocked until it is repaired."))
+            out.setdefault("lead", []).append(f"{r.name} is out of action.")
+            out["level"] = "warn"
             out["headline"].append(f"{r.name} has broken down ({inc.get('error')}) at {s.place(r.pos)}. "
                                    + (f"I gave its {n} pallet{'s' if n != 1 else ''} to the other forklifts and "
                                       "they route around it." if n or carried else
@@ -1204,13 +1467,21 @@ class Orchestrator:
             n = self._release(r.id)
             r.clear_order()
             s.log("monitor", f"{r.name} went silent", f"no report for {inc['silent_for']} ticks "
-                  f"(last seen at {s.place(r.pos)})", "alert", run)
+                  f"(last seen at {s.place(r.pos)})", "alert", run,
+                  thought=th("monitor", "notice", f"{r.name} went silent at {s.place(r.pos)}.",
+                             "The broker reported its connection broke." if inc.get("will") else
+                             f"No report came for {inc['silent_for']} steps."))
             a, _ = s.alerts.raise_("offline", robot_entity(r), f"{r.name} is offline",
                                    f"Last seen at {s.place(r.pos)}. {plural(n, 'pallet')} went to the others.",
                                    "critical" if inc.get("will") else "warning", "monitor", incidents=1)
             if a:
                 out["alerts"].append(a.id)
-            s.log("orchestrator", "Monitor asks the Planner to re-plan", f"tasks paused, {n} reassigned", "action", run)
+            s.log("orchestrator", "Monitor asks the Planner to re-plan", f"tasks paused, {n} reassigned", "action", run,
+                  thought=th("orchestrator", "decide", f"Pause its jobs and give {plural(n, 'pallet')} to the others."
+                             if n else "Pause its jobs and keep the others clear of it.",
+                             "Its last square counts as blocked until it reports again."))
+            out.setdefault("lead", []).append(f"{r.name} is offline.")
+            out["level"] = "warn"
             gone = (f"{r.name} lost its connection (the broker reported it, last seen at {s.place(r.pos)})"
                     if inc.get("will") else
                     f"{r.name} has gone silent (no report for {round(inc['silent_for'] * s.clock.seconds)} s, last seen at "
@@ -1228,7 +1499,14 @@ class Orchestrator:
                                  {"actions": [{"type": "pause" if s.frozen else "resume"}]})
                 r.paused = s.frozen
             word = "is back online" if kind == "online" else "is repaired"
-            s.log("monitor", f"{r.name} {word}", "", "good", run)
+            s.log("monitor", f"{r.name} {word}", "", "good", run,
+                  thought=th("monitor", "notice", f"{r.name} {word}.",
+                             "Its reports arrive again." if kind == "online" else "It reports no error now."))
+            s.log("orchestrator", "Monitor asks the Planner to re-plan", f"{r.name} rejoins", "action", run,
+                  thought=th("orchestrator", "decide", "Put it back into the plan" +
+                             (" and repeat the last stop or go." if kind == "online" else "."),
+                             "A stop or go sent while it was silent never reached it." if kind == "online" else None))
+            out.setdefault("lead", []).append(f"{r.name} works again.")
             out["headline"].append(f"{r.name} {word} and rejoins the plan.")
             out["post"].append(("eta", None))
             out.update(replan=True, commit=True)
@@ -1236,20 +1514,27 @@ class Orchestrator:
             s.kpi["incidents"] += 1
             out["counted"] += 1
             n = self._release(r.id)
-            s.log("monitor", f"{r.name} battery low", f"{round(inc['battery'])}%", "warn", run)
+            s.log("monitor", f"{r.name} battery low", f"{round(inc['battery'])}%", "warn", run,
+                  thought=th("monitor", "notice", f"{r.name} is down to {round(inc['battery'])}% battery.",
+                             f"The low level is {round(s.low_battery)}%: enough for one more pallet and the way to a charger."))
             a, _ = s.alerts.raise_("battery", robot_entity(r), f"{r.name} battery at {round(inc['battery'])}%",
                                    "Going to charge.", "critical" if inc["battery"] <= s.rules["battery_critical"]
                                    else "info", "monitor", incidents=1)
             if a:
                 out["alerts"].append(a.id)
-            s.log("orchestrator", "Monitor asks the Planner to re-plan", f"Sent to the charger, {plural(n, 'pallet')} reassigned", "action", run)
+            s.log("orchestrator", "Monitor asks the Planner to re-plan", f"Sent to the charger, {plural(n, 'pallet')} reassigned", "action", run,
+                  thought=th("orchestrator", "decide", "Send it to charge" +
+                             (f" and give {plural(n, 'pallet')} to the others." if n else "."),
+                             "Below the low level it charges on its own, whatever the autonomy setting."))
+            out.setdefault("lead", []).append(f"{r.name} goes to charge.")
             tail = " after it drops its pallet" if r.load else ""
             out["headline"].append(f"{r.name} is down to {round(inc['battery'])}% battery: it goes to charge{tail}"
                                    + (f" and I reassigned {n} pallet{'s' if n != 1 else ''}." if n else "."))
             out["post"].append(("eta", None))
             out.update(replan=True, commit=True)
         elif kind == "charged":
-            s.log("monitor", f"{r.name} charged", f"{round(r.battery)}%, back in rotation", "good", run)
+            s.log("monitor", f"{r.name} charged", f"{round(r.battery)}%, back in rotation", "good", run,
+                  thought=th("monitor", "notice", f"{r.name} is charged to {round(r.battery)}% and back at work."))
             out["replan"] = True
         elif kind == "map_changed":
             cell = inc["cell"]
@@ -1257,13 +1542,61 @@ class Orchestrator:
                 if cell in q.remaining_cells()[1:]:
                     q.reroute = True
             s.log("monitor", "Map edited", f"{s.place(cell)} is now "
-                  f"{'an aisle' if inc['char'] in '.c' else 'a shelf'}", "info", run)
+                  f"{'an aisle' if inc['char'] in '.c' else 'a shelf'}", "info", run,
+                  thought=th("monitor", "notice", f"{s.place(cell)} is now {'an aisle' if inc['char'] in '.c' else 'a shelf'}.",
+                             "The map was edited."))
             out.update(replan=True, quiet=False)
             out["headline"].append(f"Map updated at {s.place(cell)}; routes re-checked.")
         elif kind == "cleared":
-            s.log("monitor", "Obstacle cleared", f"staff report: {s.place(inc['cell'])} is free again", "good", run)
+            by = "a forklift drove over it" if inc.get("by") == "forklift" else "staff report"
+            s.log("monitor", "Obstacle cleared", f"{by}: {s.place(inc['cell'])} is free again", "good", run,
+                  thought=th("monitor", "notice", f"{s.place(inc['cell'])} is clear again.",
+                             "A forklift drove over it." if inc.get("by") == "forklift" else "Staff reported it free."))
             out["headline"].append(f"{s.place(inc['cell'])} is clear again; routes may use it.")
             out["replan"] = True
+
+
+_SOLVER_NAMES = {"ortools": "OR-Tools", "fleetmind": "FleetMind LNS", "greedy": "the simple fallback"}
+
+
+def _asked_text(intents: list[dict], text: str) -> str:
+    """'You asked to move 6 pallets from shelf A to Truck 2.' from the parsed intents."""
+    parts = []
+    for i in intents[:2]:
+        a, tr, rb = i.get("action"), i.get("truck"), i.get("robot")
+        if a == "move":
+            sh = i.get("shelves") or ([i["shelf"]] if i.get("shelf") else [])
+            p = "to move " + (plural(int(i["pallets"]), "pallet") if i.get("pallets") else "pallets")
+            p += (" from shelf " + " and ".join(str(x).upper() for x in sh)) if sh else ""
+            p += f" to {tr}" if tr else ""
+            p += f" with {plural(int(i['forklifts']), 'forklift')}" if i.get("forklifts") and i["forklifts"] < 99 else ""
+        else:
+            p = {"prioritize": f"to put {tr} first", "depart": f"to have {tr} leave " + (f"at {i['departs']}" if i.get("departs") else
+                                                f"in {i['departs_in_minutes']} minutes" if i.get("departs_in_minutes") else "at a new time"),
+                 "delay": f"to mark {tr} late", "hold": f"to hold {tr}", "resume": f"to resume {tr or 'the fleet'}",
+                 "cancel": f"to cancel what is left for {tr}", "eta": f"when {tr or 'the trucks'} will be ready",
+                 "status": "how the fleet is doing", "help": "what I can do", "charge": f"to send {rb} to charge",
+                 "report_obstacle": f"to close {i.get('aisle')}", "clear_obstacle": f"to reopen {i.get('aisle') or 'it'}",
+                 "pause_all": "to stop every forklift", "resume_all": "to start the fleet again",
+                 "why": f"why {tr or rb or 'I did that'}", "undo": "to undo my last change",
+                 "widen": f"for more forklifts on {tr}", "release": f"to give {rb}'s pallets to the others",
+                 "set_autonomy": "to change what I do on my own"}.get(a)
+            if a in ("confirm", "deny", "thanks"):
+                return {"confirm": "You said yes.", "deny": "You said no.", "thanks": "You said thanks."}[a]
+            if p is None:
+                return f'I could not tell what "{text[:40]}" asks for.'
+        parts.append(p.replace(" None", " it"))
+    more = f", and {len(intents) - 2} more" if len(intents) > 2 else ""
+    return "You asked " + " and ".join(parts) + more + "."
+
+
+def _first_sentence(text: str) -> str:
+    line = text.split("\n")[0]
+    for stop in (". ", "? ", "! "):
+        k = line.find(stop)
+        if 0 < k < 120:
+            return line[:k + 1]
+    return line
 
 
 def _clean(intents: list[dict]) -> list[dict]:

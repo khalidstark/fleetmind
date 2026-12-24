@@ -68,6 +68,7 @@ class Orchestrator:
         self.closed_aisles: dict[str, set] = {}
         self.closed_since: dict[str, int] = {}             # aisle a person closed -> when (asked again later)
         self._passed_told: dict[str, int] = {}             # truck -> passed departure already mentioned
+        self.settings_path = None                          # set by the server: autonomy kept across restarts
         self._incidents: list[dict] = []
         self._queue: deque[dict] = deque()
         self._runs = 0
@@ -1413,12 +1414,34 @@ class Orchestrator:
             raise ValueError(f"rule must be one of {', '.join(FAMILIES)} or all")
         for r in rules:
             self.s.autonomy[r] = level
+        self.save_settings()
         verb = {"suggest": "suggest and wait for your yes", "notify": "act and tell you",
                 "auto": "act without a message"}[level]
         self.s.log("orchestrator", "Autonomy changed", ", ".join(f"{r}: {level}" for r in rules), "action", run,
                    thought=th("orchestrator", "decide", f"For {' and '.join(rules)} moves I now {verb}.")
                    if run is not None else None)
         return rules
+
+    def use_settings(self, path) -> None:
+        """Keep the autonomy levels in this file from now on, starting from what it holds."""
+        from . import settings
+        self.settings_path = path
+        data, problem = settings.load(path)
+        got = settings.autonomy_from(data, FAMILIES, LEVELS)
+        self.s.autonomy.update(got)
+        if problem:
+            self.s.log("orchestrator", "Settings not loaded", f"{problem.capitalize()}; using the defaults.", "warn")
+        elif got:
+            self.s.log("orchestrator", "Settings loaded", ", ".join(f"{k}: {v}" for k, v in sorted(got.items())), "info")
+
+    def save_settings(self) -> None:
+        from . import settings
+        if self.settings_path is None:
+            return
+        data, _ = settings.load(self.settings_path)
+        problem = settings.save(self.settings_path, {**data, "autonomy": dict(self.s.autonomy)})
+        if problem:
+            self.s.log("orchestrator", "Settings not saved", problem.capitalize() + ".", "warn")
 
     def _do_set_autonomy(self, i: dict, out: Run, run: int) -> None:
         level = (i.get("level") or "suggest").lower()
@@ -1429,7 +1452,7 @@ class Orchestrator:
         except ValueError as e:
             out["headline"].append(str(e).capitalize() + ".")
             return
-        self._push_undo(run, "the autonomy change", lambda: self.s.autonomy.update(before))
+        self._push_undo(run, "the autonomy change", lambda: (self.s.autonomy.update(before), self.save_settings()))
         what = " and ".join({"deadline": "deadline", "charging": "charging"}[r] for r in rules)
         out["headline"].append({"suggest": f"Okay: from now on I only suggest {what} moves and wait for your yes.",
                                 "notify": f"Okay: I'll handle {what} moves myself and tell you what I did.",

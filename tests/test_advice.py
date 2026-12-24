@@ -323,3 +323,42 @@ def test_orders_after_every_departure_has_passed_do_not_ask_each_time():
         await s.say("Move 3 pallets from shelf B to Truck 2")
         assert f.trucks["Truck 2"].needed == 3 and s.fleet.pending is None
     run(go())
+
+
+# ------------------------------------------------------------------ autonomy kept across a switch and a restart
+def test_autonomy_survives_a_warehouse_switch_and_a_restart(tmp_path, monkeypatch):
+    monkeypatch.setenv("FLEETMIND_LOCAL_DIR", str(tmp_path))
+    monkeypatch.setenv("FLEETMIND_BUS", "memory")
+    from fleetmind.server.app import Runtime
+    rt = Runtime()
+    rt.sim.fleet.set_autonomy("deadline", "notify")
+    rt.sim.fleet.set_autonomy("charging", "auto")
+    assert (tmp_path / "settings.json").exists() and (tmp_path / ".gitignore").read_text().strip() == "*"
+    rt.start("compact")                                       # a warehouse switch
+    assert rt.sim.fleet.s.autonomy == {"deadline": "notify", "charging": "auto"}
+    rt.sim.close()
+    again = Runtime()                                         # a restart
+    assert again.sim.fleet.s.autonomy == {"deadline": "notify", "charging": "auto"}
+    again.sim.close()
+
+
+@pytest.mark.parametrize("content", ["{not json", "", "[1, 2]", '{"autonomy": {"deadline": "yolo", "x": "auto"}}',
+                                     '{"autonomy": "auto"}'])
+def test_a_damaged_settings_file_gives_the_defaults_and_is_repaired(tmp_path, monkeypatch, content):
+    monkeypatch.setenv("FLEETMIND_LOCAL_DIR", str(tmp_path))
+    monkeypatch.setenv("FLEETMIND_BUS", "memory")
+    (tmp_path / "settings.json").write_text(content, encoding="utf-8")
+    from fleetmind.server.app import Runtime
+    rt = Runtime()
+    assert rt.sim.fleet.s.autonomy == {"deadline": "suggest", "charging": "suggest"}
+    rt.sim.fleet.set_autonomy("deadline", "auto")
+    import json
+    assert json.loads((tmp_path / "settings.json").read_text(encoding="utf-8"))["autonomy"]["deadline"] == "auto"
+    rt.sim.close()
+
+
+def test_the_simulator_used_by_tests_never_touches_the_settings_file(tmp_path, monkeypatch):
+    monkeypatch.setenv("FLEETMIND_LOCAL_DIR", str(tmp_path))
+    s = make()
+    s.fleet.set_autonomy("all", "auto")
+    assert not (tmp_path / "settings.json").exists()

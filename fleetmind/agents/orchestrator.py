@@ -599,6 +599,11 @@ class Orchestrator:
         plan = self.planner.assign(commit=run.get("commit", True))
         self._last_plan_tick = s.tick
         self.advisor.dirty = True
+        for rid in plan.get("to_charge", []):
+            r = s.robots[rid]
+            s.log("planner", "Sent to charge early", f"{r.name} at {round(r.battery)}%", "action", run["run"],
+                  thought=th("planner", "decide", f"{r.name} goes to charge now.",
+                             f"At {round(r.battery)}% it cannot finish another pallet before it must charge."))
         if not run.get("quiet"):
             s.kpi["replans"] += 1
             routes = "; ".join(f"{s.robots[rid].short}: {len(q)}" for rid, q in plan["routes"].items()) or "none"
@@ -840,9 +845,14 @@ class Orchestrator:
         late = None if i.get("_confirmed") else self._late_by(truck, names, n, i.get("forklifts"))
         if late:
             mins, k = late
-            self._ask("confirm", i, f"{n} pallets from {where} need about {s.clock.minutes(self._order_ticks(truck, names, n, k))} "
-                      f"min with {k} forklift{'s' if k != 1 else ''}, so {truck.id} would leave about {mins} min after its "
-                      f"{truck.departs} departure. Go ahead? (yes / no)", out, run)
+            need = s.clock.minutes(self._order_ticks(truck, names, n, k))
+            charge = self.advisor.charge_reason(truck)     # from the forecast just made
+            span = self.advisor.span
+            self._ask("confirm", i, (f"{n} pallets from {where} cannot be loaded before {truck.id} leaves at "
+                                     f"{truck.departs}: {charge}. Go ahead? (yes / no)") if charge else
+                      f"{n} pallets from {where} need about {span(need)} with {k} forklift{'s' if k != 1 else ''}, so "
+                      f"{truck.id} would leave about {span(mins)} after its {truck.departs} departure. Go ahead? (yes / no)",
+                      out, run)
             return
         if not (self.pending and self.pending.get("run") == run):
             self.pending = None

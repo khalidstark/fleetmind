@@ -107,6 +107,20 @@ class PlannerAgent:
                 t.finish = s.tick + result.finish.get(tid, 0)
         for tid, (rid, off) in committed.items():
             s.tasks[tid].finish = s.tick + off
+        # A forklift left with no work because its battery cannot cover even one pallet would wait
+        # idle above the charge level for ever: send it to charge now.
+        self.to_charge = []
+        if result.unassigned:
+            left = [w for w in work if w.id in set(result.unassigned)]
+            for v in vehicles:
+                r = s.robots[v.id]
+                if r.queue or r.load or r.wants_charge or v.limit is None:
+                    continue
+                shortest = min(((s.nav.ticks(v.start, w.pick) or 0) + (s.nav.ticks(w.pick, w.drop) or 0)
+                                + 2 * s.phys.handle_ticks for w in left), default=None)
+                if shortest is not None and v.limit < shortest and self._charger_for(r) is not None:
+                    r.wants_charge = True
+                    self.to_charge.append(r.id)
         for truck in s.trucks.values():
             open_ = s.open_tasks(truck.id)
             fin = [t.finish for t in open_ if t.finish is not None and (t.status != "pending")]
@@ -123,7 +137,7 @@ class PlannerAgent:
                 "limit_ms": limit, "tasks": len(work), "vehicles": len(vehicles),
                 "ms": round(ms, 1),
                 "options": _plan_count(len(work), len(vehicles)),
-                "unassigned": result.unassigned, "note": result.note,
+                "unassigned": result.unassigned, "note": result.note, "to_charge": list(self.to_charge),
                 "routes": {rid: list(r.queue) for rid, r in s.robots.items() if r.queue}}
 
     # ================================================================ what-if (advisor)
@@ -364,7 +378,8 @@ class PlannerAgent:
         """
         s, p = self.s, self.s.phys
         self._aisle_full((-1, -1), "")                     # makes sure the corridors are found
-        usable = sum(1 for r in s.robots.values() if r.usable and not r.wants_charge) or 1
+        fleet = [r for r in s.robots.values() if r.usable]
+        usable = len(fleet)
         slack = math.ceil(2 * p.handle_sd_ticks)           # the timing margin the aisle rule keeps
         clear = 2 * p.turn_ticks + 2                       # turn away, drive off, and the follower gap
         items: dict[str, list[tuple[Cell, int | None]]] = {}
@@ -374,10 +389,26 @@ class PlannerAgent:
                 items.setdefault(t.truck, []).append((t.pick, job.forklifts if job else None))
         for truck, pick, team in extra:
             items.setdefault(truck, []).append((pick, team))
-        # Forklifts leave to charge when their battery budget runs out; they return after a full charge.
-        budgets = sorted(self.work_ticks_left(r) for r in s.robots.values() if r.usable and not r.wants_charge)
+        # When each forklift can work: until its battery budget runs out, then again after a full
+        # charge (the charger fills it to 100%). One already charging, or on its way, works once it
+        # is full. Without this, one low forklift looked either fine or hours late by accident.
         recharge = (100 - p.recharge_at) / p.charge_per_tick
+        full = max(1.0, (100 - s.low_battery) / p.drain_per_tick)
+        windows: list[tuple[float, float]] = []
+        for r in fleet:
+            if r.status == "charging" or r.wants_charge:
+                start = (100 - r.battery) / p.charge_per_tick
+            else:
+                b = self.work_ticks_left(r)
+                windows.append((0.0, b))
+                start = b + recharge
+            for _ in range(3):
+                windows.append((start, start + full))
+                start += full + recharge
+        edges = sorted({0.0} | {x for w in windows for x in w})
         self.flow_ratio = 1.0
+        self.charge_wait: dict[str, float] = {}             # truck -> steps of its forecast spent with nobody working
+        self.unknown: set[str] = set()                     # trucks whose time cannot be told (no forklift can work)
         out: dict[str, int] = {}
         n = 0
         drive = 0.0                                        # total driving and turning, steps
@@ -404,6 +435,9 @@ class PlannerAgent:
                     drive += p.handle_ticks                # picked on open floor: no queue
                 teams.add(team)
                 n += 1
+            if not usable:
+                self.unknown.add(truck.id)
+                continue
             k = usable if None in teams else min(usable, max(teams))
             # mean value analysis over the pallets of this truck and the ones before it
             think = drive / n
@@ -421,19 +455,23 @@ class PlannerAgent:
             lead = think / 2                               # the first drive from parking to a pallet
             free_cycle = think + sum(w for w in work.values()) / n
             self.flow_ratio = min(1.0, free_cycle * rates[k] / k) if rates[k] else 1.0
-            # Work through the pallets while forklifts drop out one by one as their batteries run down.
-            left, now, active = float(n), 0.0, k
-            leaving = budgets[-k:] if k <= len(budgets) else budgets      # the k best-charged forklifts work
-            for b in leaving:
-                span = max(0.0, b - now)
-                if rates[active] * span >= left:
+            # Work through the pallets as forklifts leave to charge and come back.
+            left, idle, done = float(n), 0.0, None
+            for a, b in zip(edges, edges[1:]):
+                active = min(k, sum(1 for w0, w1 in windows if w0 <= a and w1 >= b))
+                if not active:
+                    idle += b - a
+                    continue
+                if rates[active] * (b - a) >= left:
+                    done = a + left / rates[active]
                     break
-                left -= rates[active] * span
-                now, active = max(now, b), active - 1
-            if active == 0:                                # everyone is charging: work resumes after a charge
-                now += recharge
-                active = k
-            out[truck.id] = math.ceil(now + left / rates[active] + lead) if rates[active] else 0
+                left -= rates[active] * (b - a)
+            if done is None:                               # beyond a few charges: not something to promise
+                self.unknown.add(truck.id)
+                continue
+            if idle > 0:
+                self.charge_wait[truck.id] = idle
+            out[truck.id] = math.ceil(done + lead)
         return out
 
     def shelf_capacity(self, shelf: str) -> int | None:

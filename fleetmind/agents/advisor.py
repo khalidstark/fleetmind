@@ -193,7 +193,9 @@ class AdvisorAgent:
                 continue
             sev = {"tight": "info", "at_risk": "warning", "late": "critical"}[t.risk]
             m = t.margin_min if t.margin_min is not None else 0
-            title = (f"{t.id} will be about {max(1, round(-m))} min late" if t.risk == "late" else
+            charge = self.charge_reason(t)
+            title = (f"{t.id} will be late: {charge}" if t.risk == "late" and charge else
+                     f"{t.id} will be about {self.span(-m)} late" if t.risk == "late" else
                      f"{t.id} has less than a minute to spare" if t.risk == "at_risk" else
                      f"{t.id} has only {round(m)} min to spare")
             eta = s.clock.at(t.forecast_eta) if t.forecast_eta is not None else "unknown"
@@ -235,6 +237,23 @@ class AdvisorAgent:
                     {"best": None, "rows": [], "gain_need": 0}
                 self._offer_deadline(a, t, ev)
 
+    @staticmethod
+    def span(minutes: float) -> str:
+        """"4 min", "about 2 h" past 90 minutes, "2 h 30 min" never: a person reads hours as hours."""
+        m = max(1, round(minutes))
+        return f"{m} min" if m < 90 else f"{round(m / 60)} h"
+
+    def charge_reason(self, t) -> str | None:
+        """When a truck's forecast waits for forklifts to charge (nobody can work for a while), say
+        so instead of a bare number of minutes."""
+        s = self.s
+        wait = getattr(self.o.planner, "charge_wait", {}).get(t.id)
+        if not wait or wait * s.phys.tick_s < 60 * 10:
+            return None
+        fleet = [r for r in s.robots.values() if r.usable]
+        who = f"{fleet[0].name} has to charge" if len(fleet) == 1 else "every working forklift has to charge"
+        return f"{who} first, about {self.span(wait * s.phys.tick_s / 60)} on the charger"
+
     def forget_deadline(self, tid: str) -> None:
         """Weigh this truck's moves again from scratch (after a re-check found things changed)."""
         self._dl.pop(tid, None)
@@ -248,7 +267,9 @@ class AdvisorAgent:
         s = self.s
         v = ev["verdict"]
         m = t.margin_min or 0
-        late = f"will be about {max(1, round(-m))} min late at this pace" if m < 0 else "has less than a minute to spare"
+        charge = self.charge_reason(t)
+        late = (f"will be late: {charge}" if m < 0 and charge else
+                f"will be about {self.span(-m)} late at this pace" if m < 0 else "has less than a minute to spare")
         tried = [r["kind"] for r in v["rows"] if r["kind"] != "nothing"]
         if v["rows"]:
             opts = whatif.options(self.o, t.id, v)

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import math
 import os
 import time
 from contextlib import asynccontextmanager
@@ -164,7 +165,8 @@ class Runtime:
         sim = self.sim
         self._dirty = True
         if kind == "command":
-            text = str(msg.get("text", "")).strip()[:400]
+            text = msg.get("text")
+            text = text.strip()[:400] if isinstance(text, str) else ""
             if text:
                 run = msg.get("run")
                 self.spawn(sim.fleet.handle_command(text, req=msg.get("req"),
@@ -234,7 +236,10 @@ class Runtime:
             elif a == "resume":
                 self.running, self._next = True, time.monotonic()
             elif a == "speed":
-                self.speed = min(8.0, max(0.25, float(msg.get("value", 1))))
+                value = float(msg.get("value", 1))
+                if not math.isfinite(value):
+                    return {"ok": False, "error": "speed must be a number"}
+                self.speed = min(8.0, max(0.25, value))
                 self._next = time.monotonic()
             elif a == "step":
                 sim.world.step()
@@ -286,9 +291,24 @@ async def api_log():
     return JSONResponse(body, headers={"Content-Disposition": 'attachment; filename="fleetmind-decision-log.json"'})
 
 
+def act_safely(msg) -> dict:
+    """Runtime.act for input from outside: whatever arrives, the answer is an ok or a plain error."""
+    if not isinstance(msg, dict):
+        return {"ok": False, "error": "a message must be a JSON object with a type"}
+    try:
+        return runtime.act(msg)
+    except (ValueError, TypeError, KeyError, IndexError, AttributeError, OverflowError) as e:
+        print("action refused:", str(msg.get("type"))[:40], repr(e)[:200])
+        return {"ok": False, "error": "unknown warehouse" if str(e) == "unknown warehouse" else
+                "that message is missing something or has a value I cannot use"}
+    except Exception as e:
+        print("action error:", repr(e))
+        return {"ok": False, "error": "that did not work"}
+
+
 @app.post("/api/action")
 async def api_action(msg: dict):
-    return JSONResponse(runtime.act(msg))
+    return JSONResponse(act_safely(msg))
 
 
 @app.websocket("/ws")
@@ -298,14 +318,17 @@ async def ws_endpoint(ws: WebSocket):
     runtime._dirty = True
     try:
         while True:
-            msg = json.loads(await ws.receive_text())
+            frame = await ws.receive()
+            if frame["type"] == "websocket.disconnect":
+                break
             try:
-                res = runtime.act(msg)
-            except Exception as e:
-                print("action error:", repr(e))
-                res = {"ok": False, "error": str(e) if isinstance(e, ValueError) else "that did not work"}
+                msg = json.loads(frame.get("text") or "")
+            except ValueError:
+                msg = None                        # not JSON, or a binary frame: answer it, keep the socket
+            res = act_safely(msg)
+            msg = msg if isinstance(msg, dict) else {}
             await ws.send_text(json.dumps({"type": "ack", "for": msg.get("type"), "kind": msg.get("kind"),
-                                           "req": msg.get("req"), **res}))
+                                           "id": msg.get("id"), "req": msg.get("req"), **res}))
     except WebSocketDisconnect:
         pass
     finally:

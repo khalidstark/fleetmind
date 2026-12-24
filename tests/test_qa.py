@@ -130,3 +130,55 @@ def test_a_page_that_stops_reading_does_not_freeze_the_others(monkeypatch):
         assert ids == sorted(set(ids))            # nothing lost or sent twice
         assert stuck.closed and stuck not in rt.clients and good in rt.clients
     run(go())
+
+
+@pytest.fixture
+def client(monkeypatch):
+    pytest.importorskip("httpx")
+    from fastapi.testclient import TestClient
+    from fleetmind.server.app import app
+    monkeypatch.setenv("FLEETMIND_BUS", "memory")
+    monkeypatch.setenv("FLEETMIND_LLM", "off")
+    with TestClient(app) as c:
+        yield c
+
+
+def ack(ws):
+    while True:
+        m = ws.receive_json()
+        if m["type"] == "ack":
+            return m
+
+
+def test_malformed_frames_get_an_error_and_keep_the_socket(client):
+    with client.websocket_connect("/ws") as ws:
+        for frame in ("{not json", "", "[]", "5", "null", '"text"'):
+            ws.send_text(frame)
+            m = ack(ws)
+            assert m["ok"] is False and m["error"]
+        ws.send_bytes(b"\xff\xfe")
+        assert ack(ws)["ok"] is False
+        ws.send_json({"type": "alert", "action": "ack", "id": "AL-404", "req": "r1"})
+        m = ack(ws)
+        assert (m["ok"], m["id"], m["req"]) == (False, "AL-404", "r1")   # the page can tell which one failed
+
+
+@pytest.mark.parametrize("msg", [
+    {"type": "edit"}, {"type": "edit", "cell": None}, {"type": "event", "kind": "toggle_obstacle"},
+    {"type": "event", "kind": "toggle_obstacle", "cell": "ab"}, {"type": "event", "kind": "toggle_obstacle", "cell": [3]},
+    {"type": "event", "kind": "toggle_obstacle", "cell": [1.5, 2]}, {"type": "event", "kind": "breakdown", "robot": ["x"]},
+    {"type": "event", "kind": "drain", "robot": "forkliftA", "level": "nan"},
+    {"type": "event", "kind": "drain", "robot": "forkliftA", "level": -400},
+    {"type": "control", "action": "speed", "value": "fast"}, {"type": "control", "action": "speed", "value": "nan"},
+    {"type": "control", "action": "layout"}, {"type": "control", "action": "layout", "value": ["crossdock"]},
+    {"type": "digest", "since_tick": "inf"}, {"type": "command"}, {"type": "command", "text": None},
+    {"type": "command", "text": {"a": 1}}])
+def test_bad_actions_are_refused_not_a_server_error(client, msg):
+    r = client.post("/api/action", json=msg)
+    assert r.status_code == 200
+    assert r.json()["ok"] is False and r.json()["error"]
+
+
+def test_digest_since_a_tick_from_before_a_restart(client):
+    d = client.post("/api/action", json={"type": "digest", "since_tick": 10 ** 9}).json()
+    assert d["minutes"] == 0 and "-" not in d["text"]

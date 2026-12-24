@@ -27,6 +27,7 @@ from .state import FleetState, Job, Task, plural
 from .trace import link, th, truck_effect, trucks_view
 
 MAX_ORDER = 2000        # pallets in one order: a slip of the finger must not create a million tasks
+MAX_DELAY_MIN = 480     # "late by N min" beyond a shift is asked about before it moves a departure
 QUIET_INCIDENTS = {"traffic", "reroute", "order_rejected", "charged"}
 FOLLOW_TICKS = 8      # reroutes this soon after an incident, for the forklifts it touched, join its run
 
@@ -66,6 +67,7 @@ class Orchestrator:
         self.pending: dict | None = None      # clarification / confirmation in progress
         self.closed_aisles: dict[str, set] = {}
         self.closed_since: dict[str, int] = {}             # aisle a person closed -> when (asked again later)
+        self._passed_told: dict[str, int] = {}             # truck -> passed departure already mentioned
         self._incidents: list[dict] = []
         self._queue: deque[dict] = deque()
         self._runs = 0
@@ -807,6 +809,12 @@ class Orchestrator:
             x = (x or "").strip().upper().replace("SHELF ", "")
             if x and x not in names:
                 names.append(x)
+        if i.get("pallets") is not None and int(i["pallets"]) <= 0:
+            n = int(i["pallets"])
+            self._ask("clarify", {k: v for k, v in i.items() if k != "pallets"},
+                      f"I can only move a number of pallets above zero, and {n} is not. How many pallets should I move?",
+                      out, run)
+            return
         missing = []
         if not i.get("pallets"):
             missing.append("how many pallets")
@@ -843,6 +851,13 @@ class Orchestrator:
             # a team size is a wish, a departure is a deadline: free forklifts join when they help
             i["forklifts"], i["_team_note"] = widened[0], widened[1]
         late = None if i.get("_confirmed") else self._late_by(truck, names, n, i.get("forklifts"))
+        if truck.departs_tick <= s.tick and not i.get("departs"):
+            # its departure time is behind us: asking "go ahead?" about every order helps nobody
+            late = None
+            if self._passed_told.get(truck.id) != truck.departs_tick:
+                self._passed_told[truck.id] = truck.departs_tick
+                i["_passed_note"] = (f"{truck.id}'s departure time ({truck.departs}) has passed, so I load it as soon "
+                                     f"as I can. Say \"{truck.id} leaves at\" a new time if it has one.")
         if late:
             mins, k = late
             need = s.clock.minutes(self._order_ticks(truck, names, n, k))
@@ -883,6 +898,8 @@ class Orchestrator:
                 out["headline"].append(said)
         if i.get("_team_note"):
             out["headline"].append(i["_team_note"])
+        if i.get("_passed_note"):
+            out["headline"].append(i["_passed_note"])
         cmp_ = self._widen_cmp
         opts = None
         if cmp_:
@@ -1047,10 +1064,19 @@ class Orchestrator:
         truck = self._truck(i, out)
         if truck is None:
             return
+        mins = i.get("delay_minutes")
+        if mins is not None and int(mins) <= 0:
+            self._ask("clarify", {k: v for k, v in i.items() if k != "delay_minutes"},
+                      f"Late by {mins} min does not make sense to me. How many minutes late is {truck.id}?", out, run)
+            return
+        if mins and int(mins) > MAX_DELAY_MIN and not i.get("_confirmed"):
+            self._ask("confirm", i, f"Late by {mins} min is more than {MAX_DELAY_MIN // 60} hours. Should I move "
+                      f"{truck.id}'s departure to {s.clock.at(truck.departs_tick + round(int(mins) * 60 / s.phys.tick_s))}? "
+                      "(yes / no)", out, run)
+            return
         self.pending = None
         self._push_undo(run, f"marking {truck.id} late", self._truck_restorer())
         truck.late, truck.rank = True, 1e6 + s.tick
-        mins = i.get("delay_minutes")
         if mins:
             truck.departs_tick += round(int(mins) * 60 / s.phys.tick_s)
             truck.departs = s.clock.at(truck.departs_tick)

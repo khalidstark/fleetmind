@@ -265,3 +265,61 @@ def test_no_working_forklift_gives_no_number():
         ahead = s.fleet.planner.forecast()
         assert "Truck 1" not in ahead and "Truck 1" in s.fleet.planner.unknown
     run(go())
+
+
+# ------------------------------------------------------------------ item 2: small judgement fixes
+def test_a_negative_pallet_count_is_never_read_as_positive():
+    from fleetmind.agents.command import _pallets
+    assert _pallets("move -5 pallets from shelf a to truck 1") == -5
+    assert _pallets("move minus 5 pallets") == -5
+    assert _pallets("move 5-6 pallets") == 6, "a range is not a negative number"
+    assert _pallets("move 5 pallets") == 5
+
+    async def go():
+        s = make()
+        f = s.fleet.s
+        await s.say("Move -5 pallets from shelf A to Truck 1")
+        assert not f.tasks and f.trucks["Truck 1"].needed == 0
+        reply = f.chat[-1]["text"]
+        assert "above zero" in reply and "-5 is not" in reply and reply.endswith("How many pallets should I move?")
+        await s.say("5")                                   # the answer completes the same order
+        assert f.trucks["Truck 1"].needed == 5
+    run(go())
+
+
+@pytest.mark.parametrize("text,asks", [("Truck 2 is late by 5000 minutes", "confirm"),
+                                       ("Truck 2 is late by -30 minutes", "clarify")])
+def test_an_absurd_lateness_is_asked_about(text, asks):
+    async def go():
+        s = make()
+        f = s.fleet.s
+        await s.say("Move 4 pallets from shelf A to Truck 2")
+        before = f.trucks["Truck 2"].departs_tick
+        await s.say(text)
+        assert f.trucks["Truck 2"].departs_tick == before and not f.trucks["Truck 2"].late
+        assert s.fleet.pending and s.fleet.pending["kind"] == asks
+        reply = f.chat[-1]["text"]
+        assert ("more than 8 hours" in reply) if asks == "confirm" else ("does not make sense" in reply)
+        if asks == "confirm":
+            await s.say("yes")
+            assert f.trucks["Truck 2"].departs_tick > before and f.trucks["Truck 2"].late
+    run(go())
+
+
+def test_orders_after_every_departure_has_passed_do_not_ask_each_time():
+    async def go():
+        s = make()
+        f = s.fleet.s
+        last = max(t.departs_tick for t in f.trucks.values())
+        f.tick = last + 10                                 # every departure is behind us
+        await s.say("Move 4 pallets from shelf A to Truck 1")
+        reply = lambda: next(m["text"] for m in reversed(f.chat) if m["text"].startswith("Understood"))
+        assert f.trucks["Truck 1"].needed == 4 and s.fleet.pending is None
+        assert "has passed" in reply()
+        await s.say("Move 3 pallets from shelf B to Truck 1")
+        assert f.trucks["Truck 1"].needed == 7 and s.fleet.pending is None
+        assert "has passed" not in reply(), "said once, not on every order"
+        assert not any("Go ahead?" in m["text"] for m in f.chat)
+        await s.say("Move 3 pallets from shelf B to Truck 2")
+        assert f.trucks["Truck 2"].needed == 3 and s.fleet.pending is None
+    run(go())

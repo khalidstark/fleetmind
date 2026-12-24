@@ -9,6 +9,10 @@ const FLOOR = "#cdcac2", WALL = "#d9dcde", WALL_CAP = "#3d4652", ORANGE = "#e457
 const STEEL = "#59626e", DARK = "#252c36", YARD = "#8d8f8e";
 const CARTONS = ["#c9a26b", "#b98f5a", "#d6b27e", "#c4a373", "#e8e4da", "#5f87b8"];
 const WALL_H = 0.95, FONT = '"Barlow Condensed", "Arial Narrow", sans-serif';
+// ?hq: physically based materials, image-based light, ambient occlusion and the detailed forklift model.
+// Used for filmed shots; without it the view is exactly the light everyday one.
+const HQ = typeof location !== "undefined" && new URLSearchParams(location.search).has("hq");
+const LM = (p = {}) => HQ ? new THREE.MeshStandardMaterial({ roughness: 0.78, metalness: 0, ...p }) : new THREE.MeshLambertMaterial(p);
 const isShelf = (c) => c >= "A" && c <= "Z", isDock = (c) => c >= "1" && c <= "9";
 const hash = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
 // Real pick rate -> colour of the bar on top of a rack: grey (never picked), then amber to red.
@@ -72,9 +76,39 @@ export class MapView3D {
     this.robots = new Map(); this.obst = new Map(); this.trucks = [];
     this.ray = new THREE.Raycaster();
     this.buildPools();
+    if (HQ) this.initHQ();
     new ResizeObserver(() => this.resize()).observe(canvas.parentElement);
     const loop = () => { if (this.active) this.draw(); requestAnimationFrame(loop); };
     requestAnimationFrame(loop);
+  }
+
+  async initHQ() {
+    const [{ RoomEnvironment }, { GLTFLoader }, { EffectComposer }, { RenderPass }, { GTAOPass }, { OutputPass }] = await Promise.all([
+      import("./vendor/jsm/environments/RoomEnvironment.js"), import("./vendor/jsm/loaders/GLTFLoader.js"),
+      import("./vendor/jsm/postprocessing/EffectComposer.js"), import("./vendor/jsm/postprocessing/RenderPass.js"),
+      import("./vendor/jsm/postprocessing/GTAOPass.js"), import("./vendor/jsm/postprocessing/OutputPass.js")]);
+    const r = this.renderer;
+    r.toneMappingExposure = 1.0;
+    const pmrem = new THREE.PMREMGenerator(r);
+    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    this.scene.environmentIntensity = 0.55;
+    this.scene.children.filter((o) => o.isHemisphereLight).forEach((h) => { h.intensity = 0.75; });
+    this.sun.intensity = 2.6; this.sun.shadow.radius = 3; this.sun.shadow.bias = -0.0002; this.sun.shadow.normalBias = 0.02;
+    const rt = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType, samples: 4 });
+    this.composer = new EffectComposer(r, rt);
+    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.gtao = new GTAOPass(this.scene, this.camera, 16, 16);
+    this.gtao.updateGtaoMaterial({ radius: 0.45, distanceExponent: 1.6, thickness: 1.2, scale: 1.0, samples: 16 });
+    this.gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 16 });
+    this.gtao.blendIntensity = 0.9;
+    this.composer.addPass(this.gtao);
+    this.composer.addPass(new OutputPass());
+    const gltf = await new GLTFLoader().loadAsync("models/forklift.glb");
+    gltf.scene.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    this.glb = gltf.scene;
+    // forklifts drawn so far used the simple model: drop them, the next update adds them again
+    dispose(this.gRobots); this.robots.clear();
+    this.resize();
   }
 
   // ------------------------------------------------------------ data in
@@ -193,6 +227,10 @@ export class MapView3D {
     if (p.width < 10 || p.height < 10) return;
     this.W = p.width; this.H = p.height;
     this.renderer.setSize(p.width, p.height, false);
+    if (this.composer) {
+      const pr = this.renderer.getPixelRatio();
+      this.composer.setPixelRatio(pr); this.composer.setSize(p.width, p.height);
+    }
     this.camera.aspect = p.width / p.height;
     this.camera.updateProjectionMatrix();
     if (this.layout && !this.moved) this.frame();
@@ -315,9 +353,9 @@ export class MapView3D {
   buildStatic() {
     dispose(this.gStatic);
     const { w, h } = this.layout, box = new THREE.BoxGeometry(1, 1, 1), H = this.rackH, pitch = this.pitch;
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(w + 90, h + 90), new THREE.MeshLambertMaterial({ color: YARD }));
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(w + 90, h + 90), LM({ color: YARD }));
     ground.rotation.x = -Math.PI / 2; ground.position.set(w / 2, -0.03, h / 2); ground.receiveShadow = true;
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshLambertMaterial({ map: this.floorTexture() }));
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(w, h), LM({ map: this.floorTexture(), ...(HQ ? { roughness: 0.62 } : {}) }));
     floor.rotation.x = -Math.PI / 2; floor.position.set(w / 2, 0, h / 2); floor.receiveShadow = true;
     this.gStatic.add(ground, floor);
 
@@ -368,14 +406,19 @@ export class MapView3D {
         }
       }
     }
-    const lam = (color, extra) => new THREE.MeshLambertMaterial({ color, ...extra });
+    const lam = (color, extra) => LM({ color, ...extra });
     this.instanced(box, lam(WALL), walls);
     this.instanced(box, lam(WALL_CAP), caps, false);
-    this.instanced(box, lam(RACK), posts);
+    this.instanced(box, lam(RACK, HQ ? { roughness: 0.45, metalness: 0.35 } : {}), posts);
     this.instanced(box, lam("#3d6db0"), ties, false);
-    this.instanced(box, lam(BEAM), beams);
-    this.instanced(box, lam(WOOD_D), pallets, false);
-    this.instanced(box, lam("#ffffff"), loads);
+    this.instanced(box, lam(BEAM, HQ ? { roughness: 0.4, metalness: 0.25 } : {}), beams);
+    if (HQ) {
+      this.instanced(this.hqPallet(), lam(WOOD, { roughness: 0.9 }), pallets);
+      this.instanced(this.hqCartons(), lam("#ffffff", { roughness: 0.85 }), loads);
+    } else {
+      this.instanced(box, lam(WOOD_D), pallets, false);
+      this.instanced(box, lam("#ffffff"), loads);
+    }
     this.instanced(box, lam(YELLOW), guards, false);
     this.instanced(box, new THREE.MeshBasicMaterial({ color: "#ffffff" }), bars, false);
     this.instanced(box, lam(GREEN, { emissive: "#1d6a40", emissiveIntensity: 0.5 }), chargers);
@@ -386,13 +429,46 @@ export class MapView3D {
     }
   }
 
+  // Unit-size pallet: deck boards on three stringers and blocks (scaled per rack slot).
+  hqPallet() {
+    const parts = [], add = (sx, sy, sz, x, y, z) => { const g = new THREE.BoxGeometry(sx, sy, sz); g.translate(x, y, z); parts.push(g); };
+    for (let k = 0; k < 5; k++) add(1, 0.22, 0.15, 0, 0.39, -0.42 + k * 0.21);       // top deck
+    for (const x of [-0.42, 0, 0.42]) { add(0.14, 0.2, 1, x, 0.18, 0); add(0.16, 0.3, 0.14, x, -0.1, -0.42); add(0.16, 0.3, 0.14, x, -0.1, 0); add(0.16, 0.3, 0.14, x, -0.1, 0.42); }
+    for (const z of [-0.42, 0, 0.42]) add(1, 0.18, 0.13, 0, -0.41, z);                 // bottom boards
+    return this._merge(parts);
+  }
+  // Unit-size load: a 2 x 2 x 2 stack of cartons with small gaps, so each carton reads on its own.
+  hqCartons() {
+    const parts = [], g = 0.025;
+    for (const x of [-0.25, 0.25]) for (const z of [-0.25, 0.25]) for (const y of [-0.25, 0.25]) {
+      const b = new THREE.BoxGeometry(0.5 - g, 0.5 - g * 0.6, 0.5 - g); b.translate(x, y, z); parts.push(b);
+      const t = new THREE.BoxGeometry(0.12, 0.004, 0.5 - g + 0.004); t.translate(x, y + 0.25 - g * 0.3, z); parts.push(t);   // tape
+    }
+    return this._merge(parts);
+  }
+  _merge(parts) {
+    let n = 0; for (const p of parts) n += p.index.count;
+    const pos = [], nor = [], uv = [], idx = []; let base = 0;
+    for (const p of parts) {
+      pos.push(...p.attributes.position.array); nor.push(...p.attributes.normal.array); uv.push(...p.attributes.uv.array);
+      for (const i of p.index.array) idx.push(i + base);
+      base += p.attributes.position.count; p.dispose();
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
+    g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+    g.setIndex(idx);
+    return g;
+  }
+
   // ------------------------------------------------------------ trucks and dock doors
   buildTrucks() {
     dispose(this.gTrucks); this.trucks = [];
     const box = new THREE.BoxGeometry(1, 1, 1), tyre = new THREE.CylinderGeometry(0.2, 0.2, 0.14, 16), L = this.trailerL;
-    const white = new THREE.MeshLambertMaterial({ color: "#f7f5ef" }), dark = new THREE.MeshLambertMaterial({ color: "#2a323d" });
-    const frame = new THREE.MeshLambertMaterial({ color: WALL_CAP }), yellow = new THREE.MeshLambertMaterial({ color: YELLOW });
-    const glass = new THREE.MeshLambertMaterial({ color: "#16202c" });
+    const white = LM({ color: "#f7f5ef" }), dark = LM({ color: "#2a323d" });
+    const frame = LM({ color: WALL_CAP }), yellow = LM({ color: YELLOW });
+    const glass = LM({ color: "#16202c" });
     for (const d of this.docks) {
       const xs = d.cells.map((p) => p[0]), ys = d.cells.map((p) => p[1]);
       const x0 = Math.min(...xs), x1 = Math.max(...xs) + 1, y0 = Math.min(...ys), y1 = Math.max(...ys) + 1;
@@ -415,7 +491,7 @@ export class MapView3D {
         part(dark, 0.16, 0.26, 0.1, sx * (width / 2 - 0.3), 0.42, 0.05);
       }
       part(frame, width + 0.2, 0.16, 1.02, 0, 1.7, -0.5);
-      part(new THREE.MeshLambertMaterial({ color: "#aab2ba" }), width - 0.1, 0.2, 0.2, 0, 1.52, -0.12);
+      part(LM({ color: "#aab2ba" }), width - 0.1, 0.2, 0.2, 0, 1.52, -0.12);
 
       const bw = this.trailerW ? Math.min(this.trailerW, width - 0.16) : width - 0.16, bedY = 0.42, z0 = 0.12;
       part(white, bw, 0.1, L, 0, bedY, L / 2 + z0);
@@ -428,7 +504,7 @@ export class MapView3D {
         const m = part(dark, 1, 1, 1, sx * (bw / 2 - 0.09), 0.2, z + z0, tyre); m.rotation.z = Math.PI / 2;
       }
       const cw = Math.min(bw, 2.1) * (this.trailerW ? 0.98 : 1), cz = L + z0 + 0.6;
-      const cab = part(new THREE.MeshLambertMaterial({ color: "#2f6fb5" }), cw, 1.2, 0.95, 0, 0.82, cz);
+      const cab = part(LM({ color: "#2f6fb5" }), cw, 1.2, 0.95, 0, 0.82, cz);
       part(glass, cw * 0.88, 0.42, 0.05, 0, 1.06, cz + 0.47);
       part(dark, cw * 0.96, 0.14, 0.1, 0, 0.3, cz + 0.46);
       for (const z of [cz - 0.2, cz + 0.25]) for (const sx of [-1, 1]) {
@@ -439,7 +515,7 @@ export class MapView3D {
       this.trucks.push({ d, g, pallets, cab, bw, bedY, z0, key: "", sprite: null });
     }
     this.palletGeo = new THREE.BoxGeometry(1, 1, 1);
-    this.palletMat = new THREE.MeshLambertMaterial({ color: WOOD });
+    this.palletMat = LM({ color: WOOD });
   }
 
   updateTrucks() {
@@ -474,9 +550,10 @@ export class MapView3D {
   // ------------------------------------------------------------ forklifts
   // A counterbalance truck: chassis, rounded counterweight, overhead guard, seat, two-stage mast and forks.
   addRobot(r) {
+    if (this.glb) return this.addRobotHQ(r);
     const col = this.colours[r.id], g = new THREE.Group(), box = new THREE.BoxGeometry(1, 1, 1);
-    const body = new THREE.MeshLambertMaterial({ color: col }), dark = new THREE.MeshLambertMaterial({ color: DARK });
-    const steel = new THREE.MeshLambertMaterial({ color: STEEL });
+    const body = LM({ color: col }), dark = LM({ color: DARK });
+    const steel = LM({ color: STEEL });
     // The truck turns about the middle of its footprint, and every part of it (forks and load
     // included) stays inside a circle 0.95 squares wide. Trucks are never closer than one square
     // centre to centre, so they cannot touch, even while one of them spins on the spot.
@@ -499,7 +576,7 @@ export class MapView3D {
     for (const z of [-0.12, 0, 0.12]) part(dark, 0.44, 0.015, 0.02, -0.07, 1.01, z);
     for (const z of [-0.14, 0.14]) part(steel, 0.05, 1.2, 0.05, 0.25, 0.64, z);   // mast channels
     for (const y of [0.3, 0.75, 1.2]) part(steel, 0.04, 0.04, 0.3, 0.25, y, 0);   // mast cross-members
-    const tyre = new THREE.CylinderGeometry(1, 1, 1, 16), hub = new THREE.MeshLambertMaterial({ color: "#d9a514" });
+    const tyre = new THREE.CylinderGeometry(1, 1, 1, 16), hub = LM({ color: "#d9a514" });
     for (const [x, z, rad] of [[-0.26, -0.24, 0.1], [-0.26, 0.24, 0.1], [0.14, -0.25, 0.13], [0.14, 0.25, 0.13]]) {
       const m = new THREE.Mesh(tyre, dark); m.rotation.x = Math.PI / 2; m.scale.set(rad, 0.1, rad); m.position.set(x, rad, z); m.castShadow = true; turn.add(m);
       const k = new THREE.Mesh(tyre, hub); k.rotation.x = Math.PI / 2; k.scale.set(rad * 0.5, 0.11, rad * 0.5); k.position.set(x, rad, z); turn.add(k);
@@ -514,9 +591,9 @@ export class MapView3D {
     for (const z of [-0.16, -0.05, 0.05, 0.16]) part(steel, 0.02, 0.34, 0.02, 0.29, 0.38, z, lift);   // load backrest
     part(steel, 0.02, 0.02, 0.36, 0.29, 0.55, 0, lift);
     const load = new THREE.Group(); lift.add(load);
-    part(new THREE.MeshLambertMaterial({ color: WOOD_D }), 0.42, 0.05, 0.44, 0.52, 0.04, 0, load);
-    part(new THREE.MeshLambertMaterial({ color: WOOD }), 0.4, 0.32, 0.42, 0.52, 0.225, 0, load);
-    part(new THREE.MeshLambertMaterial({ color: "#e8e4da" }), 0.401, 0.04, 0.421, 0.52, 0.3, 0, load);
+    part(LM({ color: WOOD_D }), 0.42, 0.05, 0.44, 0.52, 0.04, 0, load);
+    part(LM({ color: WOOD }), 0.4, 0.32, 0.42, 0.52, 0.225, 0, load);
+    part(LM({ color: "#e8e4da" }), 0.401, 0.04, 0.421, 0.52, 0.3, 0, load);
     const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.07, 12, 8), new THREE.MeshBasicMaterial({ color: ORANGE }));
     beacon.position.set(-0.09, 1.07, 0); turn.add(beacon);
     const ring = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.6, 40), new THREE.MeshBasicMaterial({ color: INK, transparent: true, depthWrite: false }));
@@ -526,6 +603,28 @@ export class MapView3D {
     g.position.set(r.pos[0] + 0.5, 0, r.pos[1] + 0.5);
     this.gRobots.add(g);
     this.robots.set(r.id, { g, turn: spin, lift, load, beacon, ring, body, col, yaw: Math.atan2(-r.heading[1], r.heading[0]) });
+  }
+
+  // The Blender model (tools/models/forklift.py), scaled to the same one-square footprint as the simple one.
+  addRobotHQ(r) {
+    const col = this.colours[r.id], g = new THREE.Group(), spin = new THREE.Group(); g.add(spin);
+    const m = this.glb.clone(true);
+    const L = 3.37, s = 0.9 / L;                        // model is 3.37 m nose to fork tips
+    m.scale.setScalar(s); m.position.x = -0.225 * s; spin.add(m);
+    let body = null, beaconMat = null;
+    m.traverse((o) => {
+      if (!o.isMesh) return;
+      if (o.material.name === "Body") { body ||= o.material.clone(); o.material = body; body.color.set(col); }
+      else if (o.material.name === "Amber") { beaconMat ||= o.material.clone(); o.material = beaconMat; }
+    });
+    const lift = m.getObjectByName("Lift"), load = m.getObjectByName("Load"), beacon = m.getObjectByName("Beacon");
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.6, 40), new THREE.MeshBasicMaterial({ color: INK, transparent: true, depthWrite: false }));
+    ring.rotation.x = -Math.PI / 2; ring.position.y = 0.035; g.add(ring);
+    const tag = sized(label(r.name.split(" ").pop(), { bg: col, fg: INK, size: 64, pad: 30, round: 47 }), 0.62);
+    tag.position.y = 1.0; g.add(tag);
+    g.position.set(r.pos[0] + 0.5, 0, r.pos[1] + 0.5);
+    this.gRobots.add(g);
+    this.robots.set(r.id, { g, turn: spin, lift, load, beacon, beaconMat, ring, body, col, hq: true, liftK: 0.7 / s, yaw: Math.atan2(-r.heading[1], r.heading[0]) });
   }
 
   drawRobots(now) {
@@ -541,12 +640,14 @@ export class MapView3D {
       R.yaw += diff * (1 - Math.exp(-dt / Math.max(20, this.tickMs * 0.28))); R.turn.rotation.y = R.yaw;
       R.load.visible = !!r.load;
       const liftTo = r.load ? 0.3 : r.status === "loading" || r.status === "unloading" ? 0.22 : 0.07;
-      R.lift.position.y += (liftTo - R.lift.position.y) * 0.15;
+      if (R.hq) { const to = (liftTo - 0.07) * R.liftK; R.lift.position.y += (to - R.lift.position.y) * 0.15; }
+      else R.lift.position.y += (liftTo - R.lift.position.y) * 0.15;
       R.body.color.set(r.offline ? "#9aa1ab" : R.col);
       const sel = this.selected === r.id, bad = r.broken || r.status === "blocked", pulse = (now % 1000) / 1000;
       R.beacon.visible = r.broken || r.offline || r.status === "charging" || r.status === "blocked";
       if (R.beacon.visible) {
-        R.beacon.material.color.set(r.status === "charging" ? "#3ddc84" : r.offline ? "#8b93a0" : ORANGE);
+        const bc = r.status === "charging" ? "#3ddc84" : r.offline ? "#8b93a0" : ORANGE;
+        if (R.hq) { if (R.beaconMat) { R.beaconMat.color.set(bc); R.beaconMat.emissive.set(bc); } } else R.beacon.material.color.set(bc);
         R.beacon.scale.setScalar(r.offline ? 1 : 0.8 + 0.7 * Math.abs(Math.sin(now / 260)));
       }
       R.ring.visible = sel || bad || r.offline;
@@ -565,7 +666,7 @@ export class MapView3D {
       m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3);
       this.gDyn.add(m); return m;
     };
-    this.pDash = pool(new THREE.BoxGeometry(1, 0.02, 1), new THREE.MeshBasicMaterial(), 4000);
+    this.pDash = pool(new THREE.BoxGeometry(1, HQ ? 0.003 : 0.02, 1), new THREE.MeshBasicMaterial(), 4000);
     this.pEnd = pool(new THREE.CylinderGeometry(0.2, 0.2, 0.03, 20), new THREE.MeshBasicMaterial(), 64);
     this.pSlot = pool(new THREE.BoxGeometry(1.04, 1, 1.04),
       new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.42, depthWrite: false }), 256);
@@ -583,7 +684,7 @@ export class MapView3D {
       const a = this.anim.get(r.id); if (!a) return;
       let start = 0;
       for (let i = 0; i < Math.min(3, r.route.length); i++) if (r.route[i][0] === a.to[0] && r.route[i][1] === a.to[1]) start = i;
-      const pts = r.route.slice(start), y = 0.03 + idx * 0.006;
+      const pts = r.route.slice(start), y = HQ ? 0.008 + idx * 0.0012 : 0.03 + idx * 0.006;
       col.set(this.colours[r.id]); if (this.selected && this.selected !== r.id) col.lerp(fade, 0.72);
       const wide = this.selected === r.id ? 0.24 : 0.17;
       for (let i = 1; i < pts.length && n < 4000; i++) {
@@ -623,7 +724,7 @@ export class MapView3D {
         c.fillStyle = "#fff"; c.fillRect(0, 0, 64, 64); c.strokeStyle = ORANGE; c.lineWidth = 11;
         for (let i = -64; i < 128; i += 26) { c.beginPath(); c.moveTo(i, 64); c.lineTo(i + 64, 0); c.stroke(); }
         const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
-        const crate = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.5, 0.72), new THREE.MeshLambertMaterial({ map: tex, transparent: true }));
+        const crate = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.5, 0.72), LM({ map: tex, transparent: true }));
         crate.position.y = 0.25; crate.rotation.y = 0.35; crate.castShadow = true;
         const ring = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.6, 36), new THREE.MeshBasicMaterial({ color: ORANGE, transparent: true, depthWrite: false }));
         ring.rotation.x = -Math.PI / 2; ring.position.y = 0.04;
@@ -651,6 +752,20 @@ export class MapView3D {
       this.hoverMesh.position.set(this.hover[0] + 0.5, tall ? this.rackH + 0.09 : 0.05, this.hover[1] + 0.5);
       this.hoverMesh.material.color.set({ obstacle: ORANGE, shelf: RACK, aisle: "#ffffff", select: INK }[this.tool]);
     }
-    this.renderer.render(this.scene, this.camera);
+    if (this.composer) {
+      // keep the shadow map tight around what the camera looks at, so close shots get crisp shadows
+      const t = this.controls.target, d = this.camera.position.distanceTo(t), { w, h } = this.layout;
+      const rad = Math.min(Math.max(w, h) * 0.75 + 6, Math.max(5, d * 1.1));
+      const sc = this.sun.shadow.camera;
+      if (Math.abs(sc.right - rad) > 0.01 || !this._sunT || this._sunT.distanceTo(t) > rad * 0.05) {
+        this._sunT = t.clone();
+        this.sun.target.position.copy(t);
+        this.sun.position.set(t.x - rad * 0.55, rad * 1.6 + 4, t.z + rad * 0.7);
+        Object.assign(sc, { left: -rad, right: rad, top: rad, bottom: -rad, near: 0.5, far: rad * 5 + 20 });
+        sc.updateProjectionMatrix();
+        this.gtao.updateGtaoMaterial({ radius: Math.min(2.5, Math.max(0.25, d * 0.035)) });
+      }
+      this.composer.render();
+    } else this.renderer.render(this.scene, this.camera);
   }
 }

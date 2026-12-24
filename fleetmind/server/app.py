@@ -21,6 +21,7 @@ from ..simulation import Simulation
 
 WEB = Path(__file__).resolve().parent.parent.parent / "web"
 BASE_TICK = 0.22  # seconds per simulation step at 1x
+STALL_S = 20.0    # a page that has not taken a message for this long is dropped (it reconnects by itself)
 ADVISOR_LOG = os.environ.get("FLEETMIND_ADVISOR_LOG") == "1"   # print the advisor's timing every 50 steps
 
 
@@ -32,6 +33,7 @@ class Runtime:
         self.speed = 1.0
         self.generation = 0
         self._dirty = True
+        self._behind = False       # a page still busy with its last message has something waiting
         self._next = time.monotonic()
         self._tasks: set[asyncio.Task] = set()
         self._advised = -1
@@ -80,9 +82,9 @@ class Runtime:
                     self._advised, self._dirty = tick, True
                     if ADVISOR_LOG and tick % 50 == 0:
                         print("advisor", tick, self.sim.fleet.advisor.stats(), flush=True)
-                if self._dirty and (now - last_send) > 0.03:
-                    await self.broadcast()
-                    self._dirty, last_send = False, now
+                if (self._dirty or self._behind) and (now - last_send) > 0.03:
+                    self.broadcast()
+                    last_send = now
             except Exception as e:  # keep the demo alive whatever happens
                 print("runtime error:", repr(e))
             await asyncio.sleep(0.012)
@@ -109,15 +111,37 @@ class Runtime:
         out["bus_count"] = sim._msg_seq
         return out
 
-    async def broadcast(self) -> None:
-        dead = []
+    def broadcast(self) -> None:
+        """Send every page what it has not seen. Each page has its own send in flight, so one that
+        stops reading (a sleeping phone) misses frames by itself instead of freezing the warehouse
+        for everyone; it catches up from its cursors, or is dropped after STALL_S."""
+        now, dirty, self._dirty, self._behind = time.monotonic(), self._dirty, False, False
         for ws, cur in list(self.clients.items()):
-            try:
-                await ws.send_text(json.dumps(self.payload_for(cur)))
-            except Exception:
-                dead.append(ws)
-        for ws in dead:
+            cur["due"] = cur.get("due", True) or dirty
+            sending = cur.get("sending")
+            if sending is not None and not sending.done():
+                if now - cur["since"] > STALL_S:
+                    self.clients.pop(ws, None)
+                    sending.cancel()
+                    self.spawn(self._drop(ws))
+                elif cur["due"]:
+                    self._behind = True
+                continue
+            if cur["due"]:
+                cur["due"], cur["since"] = False, now
+                cur["sending"] = self.spawn(self._send(ws, json.dumps(self.payload_for(cur))))
+
+    async def _send(self, ws: WebSocket, text: str) -> None:
+        try:
+            await ws.send_text(text)
+        except Exception:
             self.clients.pop(ws, None)
+
+    async def _drop(self, ws: WebSocket) -> None:
+        try:
+            await asyncio.wait_for(ws.close(code=1013), timeout=2)
+        except Exception:
+            pass
 
     def spawn(self, coro) -> asyncio.Task:
         """Run a coroutine in the background and log it if it fails (instead of losing the error)."""

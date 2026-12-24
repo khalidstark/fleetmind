@@ -93,3 +93,40 @@ def test_a_forklift_that_missed_the_stop_while_offline_stops_when_it_is_back():
         assert s.world.robots[rid].paused
         assert s.world.robots[rid].pos == at
     run(go())
+
+
+class Page:
+    """A page's socket. A stalled one never finishes taking a message."""
+
+    def __init__(self, stalled=False):
+        self.stalled, self.got, self.closed = stalled, [], False
+
+    async def send_text(self, text):
+        if self.stalled:
+            await asyncio.Event().wait()
+        self.got.append(json.loads(text))
+
+    async def close(self, code=1000):
+        self.closed = True
+
+
+def test_a_page_that_stops_reading_does_not_freeze_the_others(monkeypatch):
+    from fleetmind.server import app as server
+    monkeypatch.setenv("FLEETMIND_BUS", "memory")
+    monkeypatch.setenv("FLEETMIND_LLM", "off")
+    monkeypatch.setattr(server, "STALL_S", 0.6)
+
+    async def go():
+        rt = server.Runtime()
+        good, stuck = Page(), Page(stalled=True)
+        for p in (stuck, good):
+            rt.clients[p] = {"timeline": 0, "chat": 0, "msg": 0, "init": False}
+        rt.act({"type": "control", "action": "speed", "value": 8})
+        loop = asyncio.create_task(rt.loop())
+        await asyncio.sleep(1.8)
+        loop.cancel()
+        assert good.got[-1]["fleet"]["tick"] > 10
+        ids = [r["id"] for m in good.got for r in m["timeline"]]
+        assert ids == sorted(set(ids))            # nothing lost or sent twice
+        assert stuck.closed and stuck not in rt.clients and good in rt.clients
+    run(go())

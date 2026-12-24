@@ -32,6 +32,7 @@ DEFAULT_RULES: dict = {
     "near_miss_window_min": 5.0,
     # an obstacle still there after this many minutes: offer to reopen the aisle
     "aisle_blocked_min": 3.0,
+    "aisle_closed_ask_min": 30.0,       # an aisle a person closed: ask once after this long if it is still closed
     # deadline risk, minutes of spare time (state.truck_risk)
     "deadline_margins": {"tight": 5.0, "at_risk": 1.0, "late": 0.0},
     # a pallet nobody has taken for this long while a forklift is free
@@ -59,6 +60,10 @@ DEFAULT_RULES: dict = {
     "advisor_every_ticks": 10,
     "advisor_budget_ms": 15.0,
     "auto_act_every_min": 5.0,          # notify/auto deadline moves at most this often
+    "whatif_ms": 6.0,                   # solver time per move played out (one move per advisor step)
+    "deadline_gain_min": 2.0,           # a deadline move must cut the truck's lateness this much (or to zero)
+    "deadline_min_gain_min": 1.0,       # ...and get it ready at least this much sooner (beyond the noise)
+    "deadline_recheck_min": 2.0,        # how often an open deadline alert is weighed again
 }
 
 # rules whose automatic resolution counts as an incident that really cleared (kpi.auto_resolved)

@@ -17,6 +17,7 @@ from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from ..agents import settings
 from ..agents.handover import Handover
 from ..layout import list_layouts
 from ..simulation import Simulation
@@ -50,6 +51,7 @@ class Runtime:
         self.generation += 1
         self.sim = Simulation(layout_id, prefer_mqtt=os.environ.get("FLEETMIND_BUS", "auto") != "memory",
                               seed=7 + self.generation)
+        self.sim.fleet.use_settings(settings.default_path())   # autonomy survives a switch and a restart
         self.sim.fleet.planner.warm_up()
         self.handover = Handover(self.sim)
         self.running = True

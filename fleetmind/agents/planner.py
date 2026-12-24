@@ -151,7 +151,9 @@ class PlannerAgent:
         s = self.s
         vehicles, work, committed, d = self._problem(commit)
         limit = limit_ms or self.time_limit_ms
-        result = assignment.solve(vehicles, work, d, s.phys.handle_ticks, limit)
+        # the FleetMind search alone: OR-Tools needs at least 10 ms more each time, and the Advisor
+        # plays out several moves; both reach plans of about the same cost at this size
+        result = assignment.solve(vehicles, work, d, s.phys.handle_ticks, limit, solver="fleetmind")
         self._keep_current_targets(result)
         return self.rollout(vehicles, work, result, committed)
 

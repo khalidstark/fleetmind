@@ -60,7 +60,7 @@ DEFAULT_RULES: dict = {
     "advisor_every_ticks": 10,
     "advisor_budget_ms": 15.0,
     "auto_act_every_min": 5.0,          # notify/auto deadline moves at most this often
-    "whatif_ms": 12.0,                  # solver time per move played out (one move per advisor step)
+    "whatif_ms": 6.0,                   # solver time per move played out (one move per advisor step)
     "deadline_gain_min": 2.0,           # a deadline move must cut the truck's lateness this much (or to zero)
     "deadline_min_gain_min": 1.0,       # ...and get it ready at least this much sooner (beyond the noise)
     "deadline_recheck_min": 2.0,        # how often an open deadline alert is weighed again

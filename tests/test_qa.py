@@ -232,3 +232,19 @@ def test_a_pallet_fetched_twice_is_loaded_once():
         t = st.trucks["Truck 1"]
         assert (t.loaded, t.needed, st.kpi["delivered"]) == (1, 1, 1)
     run(go())
+
+
+def test_one_breakdown_is_not_shown_as_two():
+    async def go():
+        s = make()
+        rid = next(iter(s.world.robots))
+        await s.say("Move 8 pallets from shelf A to Truck 2")
+        await s.step(12)
+        for times in (1, 2):                      # the sweep and the forklift's own report are one breakdown
+            s.event("breakdown", robot=rid)
+            await s.step(6)
+            a = [x for x in s.fleet.s.alerts.alerts.values() if x.rule == "breakdown"]
+            assert [x.count for x in a] == [times]
+            s.event("repair", robot=rid)
+            await s.step(3)
+    run(go())

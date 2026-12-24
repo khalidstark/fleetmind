@@ -265,5 +265,5 @@ def test_digest_while_you_were_away():
         assert "need" in d["text"] and any("broke down" in a["title"] for a in d["alerts"])
         assert any(i["kind"] == "alert" for i in d["items"])
         quiet = s.fleet.advisor.digest(f.tick)
-        assert "nothing new" in quiet["text"]
+        assert quiet["text"].startswith("Nothing new")
     asyncio.run(go())

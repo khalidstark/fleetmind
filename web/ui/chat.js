@@ -43,6 +43,9 @@ input.addEventListener("keydown", (e) => {
     e.preventDefault(); recall = recall < 0 ? hist.length - 1 : Math.max(0, recall - 1); input.value = hist[recall];
   } else if (e.key === "ArrowDown" && recall >= 0) {
     e.preventDefault(); recall++; if (recall >= hist.length) { recall = -1; input.value = ""; } else input.value = hist[recall];
+  } else if (e.key === "Enter" && !app.st.connected) {
+    // the Send button is disabled offline, so the form never submits: say so, and keep the text
+    e.preventDefault(); say(input.value, { fromInput: true });
   } else if (e.key === "Escape") { input.blur(); }
   else if (e.key.length === 1) recall = -1;
 });

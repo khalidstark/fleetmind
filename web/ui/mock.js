@@ -64,6 +64,7 @@ export function installMock(app) {
       const k = `obst|${c.join(",")}`; live.add(k);
       upsert(k, { rule: "aisle_blocked", severity: "warning", source: "monitor", entity: { kind: "cell", id: c.join(","), cell: c }, title: `Obstacle at (${c.join(", ")})`, detail: f.known_obstacles.some((o) => o[0] === c[0] && o[1] === c[1]) ? "Routes go around it. Someone should clear it." : "Not reported yet: the forklifts have not seen it." }, now, nowMs);
     }
+    for (const k of alerts.keys()) if (k.startsWith("inj|")) live.add(k);   // injected by hand: live until resolved
     if (!alerts.has("llm")) { alerts.set("llm", { id: `AL-${++seq}`, rule: "llm_fallback", severity: "info", source: "command", entity: { kind: "system", id: "llm" }, title: "Built-in rules are reading orders", detail: "No language model key is set.", first_seen: now, last_seen: now, count: 1, state: "acked", acked_by: "system", resolved_at: null, escalated: false, suggestion: null }); }
     live.add("llm");
     for (const [k, a] of alerts) {
@@ -121,6 +122,13 @@ export function installMock(app) {
     }
     return null;
   }
-  app.mock = { decorate, intercept, alerts, autonomy };
+  // From the console or a test: fleetmindApp.mock.inject({ severity, title, detail, entity, suggest: { label, text, accept, command } })
+  let inj = 0;
+  function inject(base) {
+    const now = app.st.snap?.fleet.time || "", k = `inj|${++inj}`;
+    upsert(k, { rule: "test", source: "advisor", severity: "warning", entity: { kind: "system", id: "test" }, title: "Test alert", detail: "", ...base }, now, Date.now());
+    return alerts.get(k).id;
+  }
+  app.mock = { decorate, intercept, alerts, autonomy, inject };
   console.info("FleetMind UI mock is on (?mock): alerts, suggestions and the new messages are simulated in the page.");
 }

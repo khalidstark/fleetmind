@@ -221,7 +221,7 @@ input::placeholder { color: var(--ink-3); }
 #map3d { cursor: grab; }
 #map3d:active { cursor: grabbing; }
 #map3d[hidden] + .fm-labels3d, #map3d[hidden] ~ .fm-labels3d { display: none; }
-body.offline .mapwrap > canvas { filter: grayscale(.7) brightness(.92); }
+body.is-offline .mapwrap > canvas { filter: grayscale(.7) brightness(.92); }
 
 /* ------------------------------------------------ KPI strip */
 .kpistrip {
@@ -390,7 +390,7 @@ body.offline .mapwrap > canvas { filter: grayscale(.7) brightness(.92); }
 }
 .hint { display: none; }
 .hint.show { display: block; }
-.viewhint { transition: opacity .6s var(--ease); top: auto; bottom: 58px; }
+.viewhint { transition: opacity .6s var(--ease); top: 56px; }
 .viewhint.gone, .hint.show ~ .viewhint { opacity: 0; }
 .sourcenote {
   position: absolute; right: 10px; bottom: 10px; max-width: 42%; background: var(--panel); color: var(--ink-2); z-index: 4;
@@ -721,16 +721,29 @@ body.offline .mapwrap > canvas { filter: grayscale(.7) brightness(.92); }
   .bar { gap: 8px; padding: 0 10px; }
   .demo { padding: 5px 10px; }
 }
-@media (max-width: 860px) {
-  .sim .seg:first-child button.speed[data-speed="4"], #stepBtn { display: none; }
+@media (max-width: 1100px) {
+  #pauseBtn { min-width: 0; }
+  #pauseBtn span { display: none; }
+}
+/* the guided demo moves into More once the bar gets tight */
+@media (max-width: 1024px) {
+  .demo { display: none !important; }
+  .phone-only { display: flex !important; }
+  select { max-width: 170px; }
+}
+/* small tablets: the bar takes two rows, run controls underneath */
+@media (max-width: 900px) {
+  :root { --bar-h: 94px; }
+  .bar { flex-wrap: wrap; height: auto; padding: 7px 10px; row-gap: 7px; }
+  .bar-group.sim { order: 5; width: 100%; }
   .autonomy-btn { padding: 5px 8px; }
-  .kpistrip { grid-auto-columns: minmax(92px, 1fr); overflow-x: auto; }
+  .kpistrip { grid-auto-columns: minmax(104px, 1fr); overflow-x: auto; }
   .loopnote:not(.ago) { display: none; }
 }
 /* phone: chat first, the map one tap away */
 @media (max-width: 640px) {
   :root { --bar-h: 96px; }
-  .bar { flex-wrap: wrap; height: auto; padding: 8px 10px; row-gap: 8px; }
+  .bar { padding: 8px 10px; row-gap: 8px; }
   .bar .spacer { display: none; }
   .bar-group.site { order: 1; }
   .bar-group.right { order: 0; margin-left: auto; gap: 4px; }
@@ -747,6 +760,8 @@ body.offline .mapwrap > canvas { filter: grayscale(.7) brightness(.92); }
   .scrim { display: none !important; }
   .kpi { padding: 6px 10px; }
   .kpi .v { font-size: 18px; }
+  .kpistrip { grid-auto-columns: minmax(116px, 1fr); }
+  .bar-group.sim .seg button.speed[data-speed="4"], #stepBtn { display: none; }
   .truck { min-width: 190px; flex-basis: 190px; }
   .maptools .surprise, #toolBtn { font-size: 0; gap: 0; padding: 5px 9px; }
   .maptools .surprise .ico, #toolBtn .ico { width: 17px; height: 17px; }

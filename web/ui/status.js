@@ -10,7 +10,7 @@ renderer("top", () => {
   if (pb.dataset.paused !== String(paused)) {
     pb.dataset.paused = String(paused);
     pb.innerHTML = `${paused ? ICONS.play : ICONS.pause}<span>${paused ? "Resume" : "Pause"}</span>`;
-    pb.classList.toggle("on", paused); pb.setAttribute("aria-pressed", String(paused));
+    pb.classList.toggle("on", paused); pb.setAttribute("aria-pressed", String(paused)); pb.setAttribute("aria-label", paused ? "Resume" : "Pause");
   }
   for (const b of document.querySelectorAll(".speed")) {
     const on = Number(b.dataset.speed) === m.speed;

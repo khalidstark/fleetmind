@@ -73,6 +73,7 @@ function onMessage(m) {
   setBusCount(m.bus_count);
   onAlerts(m);
   schedule("top", "trucks", "fleet", "kpis", "chips", "tray", "stage", "shift");
+  if (awayPending) { const a = awayPending; awayPending = null; app.emit("reconnected", a); }
 }
 
 function onAck(m) {
@@ -109,19 +110,21 @@ function applyInit(init) {
 app.say = (text) => say(text);
 
 // ------------------------------------------------------------------ connection and offline state
+let awayPending = null;
 const conn = startConnection({
   onMessage,
   onOpen: ({ away }) => {
-    document.body.classList.remove("offline");
+    document.body.classList.remove("is-offline");
     $("offline").hidden = true;
     for (const el of document.querySelectorAll("[data-needs-conn]")) el.disabled = false;
     app.eachView((v) => v.setConnected?.(true));
     reseed();
     app.emit("connection", true);
-    if (away && app.st.snap) app.emit("reconnected", { away, tick: app.st.snap.fleet.tick });
+    // ask for "while you were away" once the first state after the reconnect has been drawn
+    if (away && app.st.snap) awayPending = { away, tick: app.st.snap.fleet.tick };
   },
   onClose: () => {
-    document.body.classList.add("offline");
+    document.body.classList.add("is-offline");
     for (const el of document.querySelectorAll("[data-needs-conn]")) el.disabled = true;
     closeMenus();
     if (app.st.everConnected) $("offline").hidden = false;

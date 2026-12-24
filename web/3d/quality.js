@@ -1,9 +1,9 @@
 // Quality tiers. The view starts from ?hq / ?lq, then a remembered choice, then a guess from the GPU
 // name, and a 2 s frame-rate probe steps down a tier when the machine cannot keep up.
 export const TIERS = {
-  // full ambient occlusion and MSAA, bloom, crisp shadows, pixel ratio up to 2 (1.5 while the camera moves)
-  high: { name: "high", pr: 2, prMoving: 1.5, msaa: 4, ao: 1, aoSamples: 16, pdSamples: 8, smaa: false, bloom: true, bloomScale: 0.5,
-    shadow: 2048, pbr: true, model: "glb", outline: true, grade: true, robotShadows: true, shadowHz: 30, aoMoving: false, motionFps: 60 },
+  // 16-sample AO at half resolution, 2x MSAA, bloom, forklift shadows, pixel ratio up to 2 (1.5 while moving)
+  high: { name: "high", pr: 2, prMoving: 1.5, msaa: 2, ao: 0.5, aoSamples: 16, pdSamples: 8, smaa: false, bloom: true, bloomScale: 0.5,
+    shadow: 2048, pbr: true, model: "glb", outline: true, grade: true, robotShadows: true, shadowHz: 30, aoMoving: true, motionFps: 60 },
   // half-resolution AO with 8 samples, SMAA instead of MSAA, pixel ratio 1.25, AO skipped while moving
   medium: { name: "medium", pr: 1.25, prMoving: 1, msaa: 0, ao: 0.5, aoSamples: 8, pdSamples: 6, smaa: true, bloom: true, bloomScale: 0.25,
     shadow: 2048, pbr: true, model: "glb", outline: true, grade: true, robotShadows: false, aoMoving: false, motionFps: 60 },

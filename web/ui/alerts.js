@@ -112,6 +112,7 @@ document.addEventListener("click", (e) => {
 // ------------------------------------------------------------------ toasts
 const TOAST_MS = 14000, MAX_TOASTS = 3;
 function showToast(a) {
+  const held = toasts.get(a.id)?.el.contains(document.activeElement) ? document.activeElement.dataset.alertAct : null;
   dropToast(a.id, true);
   const el = document.createElement("div");
   el.className = `toast ${a.severity}`;
@@ -119,13 +120,20 @@ function showToast(a) {
   el.dataset.id = a.id;
   el.addEventListener("mouseenter", () => { const t = toasts.get(a.id); if (t) t.hover = true; });
   el.addEventListener("mouseleave", () => { const t = toasts.get(a.id); if (t) { t.hover = false; t.until = Math.max(t.until, Date.now() + 4000); } });
-  toasts.set(a.id, { el, alert: a, until: a.severity === "critical" ? Infinity : Date.now() + TOAST_MS });
+  // keyboard focus inside keeps it open, like the pointer does
+  el.addEventListener("focusin", () => { const t = toasts.get(a.id); if (t) t.hover = true; });
+  el.addEventListener("focusout", (e) => { const t = toasts.get(a.id); if (t && !el.contains(e.relatedTarget)) { t.hover = false; t.until = Math.max(t.until, Date.now() + 4000); } });
+  toasts.set(a.id, { el, alert: a, held, until: a.severity === "critical" ? Infinity : Date.now() + TOAST_MS });
   $("toasts").prepend(el);
 }
 function dropToast(id, instant = false) {
   const t = toasts.get(id); if (!t) return;
   toasts.delete(id);
   if (instant) { t.el.remove(); return; }
+  if (t.el.contains(document.activeElement)) {      // answered with the keyboard: go on to the next one, else the bell
+    const next = [...toasts.values()].reverse().find((x) => !x.el.hidden && x.el.querySelector("button"));
+    (next ? next.el.querySelector("button") : $("bellBtn")).focus({ preventScroll: true });
+  }
   t.el.classList.add("out"); setTimeout(() => t.el.remove(), 220);
 }
 renderer("toasts", () => {
@@ -144,6 +152,7 @@ renderer("toasts", () => {
         <button class="small primary" data-alert-act="ack" data-id="${esc(id)}">Acknowledge</button>
       </div>
       <button class="iconbtn toast-x" data-alert-act="dismiss" data-id="${esc(id)}" aria-label="Hide this toast">${ICONS.x}</button>`);
+    if (t.held) { (t.el.querySelector(`[data-alert-act="${t.held}"]`) || t.el.querySelector("button"))?.focus({ preventScroll: true }); t.held = null; }
   }
   const extra = Math.max(0, toasts.size - MAX_TOASTS);
   let more = $("toasts").querySelector(".toast-more");

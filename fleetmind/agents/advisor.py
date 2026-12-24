@@ -648,7 +648,7 @@ class AdvisorAgent:
     def digest(self, since_tick: int) -> dict:
         """'While you were away': what happened since a tick, for a page that comes back."""
         s = self.s
-        since_tick = max(0, int(since_tick))
+        since_tick = min(s.tick, max(0, int(since_tick)))      # a tick from before a restart is not in the future
         rep = self.o.reporter
         items = []
         for m in s.history["chat"]:

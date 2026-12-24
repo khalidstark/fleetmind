@@ -205,7 +205,7 @@ app.flashHint = flashHint;
 function errorToast(text) {
   const el = document.createElement("div");
   el.className = "toast critical"; el.setAttribute("role", "alert");
-  el.innerHTML = `<div class="toast-head">${sevIcon("critical")}<div class="toast-title">${esc(text)}</div></div>
+  el.innerHTML = `<div class="toast-head">${sevIcon("critical")}<div class="toast-title">${esc(text.charAt(0).toUpperCase() + text.slice(1))}</div></div>
     <button class="iconbtn toast-x" aria-label="Close"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>`;
   const close = () => { el.classList.add("out"); setTimeout(() => el.remove(), 220); };
   el.querySelector("button").addEventListener("click", close);
@@ -321,7 +321,8 @@ renderer("shift", () => {
     </div>
     <div class="row"><a href="/api/log" download><button class="ghost" tabindex="-1">Download the decision log</button></a><button class="primary" id="shiftClose">Back to the floor</button></div>`;
   card.hidden = false;
-  $("shiftClose").focus({ preventScroll: true });
+  // take the focus only when nobody is using it: the card must not interrupt a half-typed order
+  if (!document.activeElement || document.activeElement === document.body) $("shiftClose").focus({ preventScroll: true });
 });
 $("shiftDone").addEventListener("click", (e) => { if (e.target.id === "shiftClose") $("shiftDone").hidden = true; });
 $("shiftDone").addEventListener("keydown", (e) => { if (e.key === "Escape") $("shiftDone").hidden = true; });

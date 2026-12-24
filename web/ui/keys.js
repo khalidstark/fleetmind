@@ -72,6 +72,7 @@ document.addEventListener("keydown", (e) => {
   if (e.defaultPrevented || document.querySelector("dialog[open]")) return;
   if (e.key === "Escape") {
     if (centreOpen()) { closeCentre(); return; }
+    if (!$("shiftDone").hidden) { $("shiftDone").hidden = true; return; }
     if (anyMenuOpen()) { closeMenus(null, { restore: true }); return; }
     if (document.body.classList.contains("drawer-open")) { app.emit("close-panel"); return; }
     if (app.view?.selected) { app.select(null); return; }

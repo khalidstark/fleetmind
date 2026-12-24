@@ -3,12 +3,39 @@ export const $ = (id) => document.getElementById(id);
 export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// Only touch the DOM when the markup really changed, so clicks and focus are never lost to a redraw.
+// Only touch the DOM where the markup really changed, and change it in place: a live redraw must not take
+// keyboard focus away or swallow a click that is half way (pressed before the redraw, released after it).
+const keyOf = (n) => n.nodeType === 1 ? n.id || n.dataset.id || n.dataset.truck || n.dataset.sugg || "" : "";
+function morph(from, to) {
+  if (from.nodeType !== 1) { if (from.nodeValue !== to.nodeValue) from.nodeValue = to.nodeValue; return; }
+  for (const a of [...from.attributes]) if (!to.hasAttribute(a.name)) from.removeAttribute(a.name);
+  for (const a of to.attributes) if (from.getAttribute(a.name) !== a.value) from.setAttribute(a.name, a.value);
+  morphChildren(from, to);
+}
+function morphChildren(from, to) {
+  let at = from.firstChild;
+  for (let want = to.firstChild, next; want; want = next) {
+    next = want.nextSibling;
+    const key = keyOf(want);
+    if (key && at && keyOf(at) !== key) {            // the same card further down: bring it up here
+      let same = at.nextSibling; while (same && keyOf(same) !== key) same = same.nextSibling;
+      if (same) { from.insertBefore(same, at); at = same; }
+    }
+    if (at && at.nodeName === want.nodeName && keyOf(at) === key) { morph(at, want); at = at.nextSibling; }
+    else from.insertBefore(want, at);
+  }
+  while (at) { const n = at.nextSibling; at.remove(); at = n; }
+}
 const lastHtml = new WeakMap();
 export function setHtml(el, html) {
   if (typeof el === "string") el = $(el);
   if (!el || lastHtml.get(el) === html) return false;
-  lastHtml.set(el, html); el.innerHTML = html; return true;
+  lastHtml.set(el, html);
+  const t = document.createElement("template"); t.innerHTML = html;
+  const focused = el.contains(document.activeElement) ? document.activeElement : null;
+  morphChildren(el, t.content);
+  if (focused && focused.isConnected && document.activeElement !== focused) focused.focus({ preventScroll: true });   // it moved
+  return true;
 }
 export function setText(el, text) { if (el && el.textContent !== String(text)) el.textContent = text; }
 

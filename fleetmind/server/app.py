@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import math
 import os
 import time
 from contextlib import asynccontextmanager
@@ -21,6 +22,7 @@ from ..simulation import Simulation
 
 WEB = Path(__file__).resolve().parent.parent.parent / "web"
 BASE_TICK = 0.22  # seconds per simulation step at 1x
+STALL_S = 20.0    # a page that has not taken a message for this long is dropped (it reconnects by itself)
 ADVISOR_LOG = os.environ.get("FLEETMIND_ADVISOR_LOG") == "1"   # print the advisor's timing every 50 steps
 
 
@@ -32,6 +34,7 @@ class Runtime:
         self.speed = 1.0
         self.generation = 0
         self._dirty = True
+        self._behind = False       # a page still busy with its last message has something waiting
         self._next = time.monotonic()
         self._tasks: set[asyncio.Task] = set()
         self._advised = -1
@@ -81,9 +84,9 @@ class Runtime:
                     self._advised, self._dirty = tick, True
                     if ADVISOR_LOG and tick % 50 == 0:
                         print("advisor", tick, self.sim.fleet.advisor.stats(), flush=True)
-                if self._dirty and (now - last_send) > 0.03:
-                    await self.broadcast()
-                    self._dirty, last_send = False, now
+                if (self._dirty or self._behind) and (now - last_send) > 0.03:
+                    self.broadcast()
+                    last_send = now
             except Exception as e:  # keep the demo alive whatever happens
                 print("runtime error:", repr(e))
                 self.log_error("Runtime error in the main loop", e)
@@ -111,15 +114,37 @@ class Runtime:
         out["bus_count"] = sim._msg_seq
         return out
 
-    async def broadcast(self) -> None:
-        dead = []
+    def broadcast(self) -> None:
+        """Send every page what it has not seen. Each page has its own send in flight, so one that
+        stops reading (a sleeping phone) misses frames by itself instead of freezing the warehouse
+        for everyone; it catches up from its cursors, or is dropped after STALL_S."""
+        now, dirty, self._dirty, self._behind = time.monotonic(), self._dirty, False, False
         for ws, cur in list(self.clients.items()):
-            try:
-                await ws.send_text(json.dumps(self.payload_for(cur)))
-            except Exception:
-                dead.append(ws)
-        for ws in dead:
+            cur["due"] = cur.get("due", True) or dirty
+            sending = cur.get("sending")
+            if sending is not None and not sending.done():
+                if now - cur["since"] > STALL_S:
+                    self.clients.pop(ws, None)
+                    sending.cancel()
+                    self.spawn(self._drop(ws))
+                elif cur["due"]:
+                    self._behind = True
+                continue
+            if cur["due"]:
+                cur["due"], cur["since"] = False, now
+                cur["sending"] = self.spawn(self._send(ws, json.dumps(self.payload_for(cur))))
+
+    async def _send(self, ws: WebSocket, text: str) -> None:
+        try:
+            await ws.send_text(text)
+        except Exception:
             self.clients.pop(ws, None)
+
+    async def _drop(self, ws: WebSocket) -> None:
+        try:
+            await asyncio.wait_for(ws.close(code=1013), timeout=2)
+        except Exception:
+            pass
 
     def spawn(self, coro) -> asyncio.Task:
         """Run a coroutine in the background and log it if it fails (instead of losing the error)."""
@@ -156,7 +181,8 @@ class Runtime:
         sim = self.sim
         self._dirty = True
         if kind == "command":
-            text = str(msg.get("text", "")).strip()[:400]
+            text = msg.get("text")
+            text = text.strip()[:400] if isinstance(text, str) else ""
             if text:
                 run = msg.get("run")
                 self.spawn(sim.fleet.handle_command(text, req=msg.get("req"),
@@ -226,7 +252,10 @@ class Runtime:
             elif a == "resume":
                 self.running, self._next = True, time.monotonic()
             elif a == "speed":
-                self.speed = min(8.0, max(0.25, float(msg.get("value", 1))))
+                value = float(msg.get("value", 1))
+                if not math.isfinite(value):
+                    return {"ok": False, "error": "speed must be a number"}
+                self.speed = min(8.0, max(0.25, value))
                 self._next = time.monotonic()
             elif a == "step":
                 sim.world.step()
@@ -278,9 +307,24 @@ async def api_log():
     return JSONResponse(body, headers={"Content-Disposition": 'attachment; filename="fleetmind-decision-log.json"'})
 
 
+def act_safely(msg) -> dict:
+    """Runtime.act for input from outside: whatever arrives, the answer is an ok or a plain error."""
+    if not isinstance(msg, dict):
+        return {"ok": False, "error": "a message must be a JSON object with a type"}
+    try:
+        return runtime.act(msg)
+    except (ValueError, TypeError, KeyError, IndexError, AttributeError, OverflowError) as e:
+        print("action refused:", str(msg.get("type"))[:40], repr(e)[:200])
+        return {"ok": False, "error": "unknown warehouse" if str(e) == "unknown warehouse" else
+                "that message is missing something or has a value I cannot use"}
+    except Exception as e:
+        print("action error:", repr(e))
+        return {"ok": False, "error": "that did not work"}
+
+
 @app.post("/api/action")
 async def api_action(msg: dict):
-    return JSONResponse(runtime.act(msg))
+    return JSONResponse(act_safely(msg))
 
 
 @app.websocket("/ws")
@@ -290,14 +334,17 @@ async def ws_endpoint(ws: WebSocket):
     runtime._dirty = True
     try:
         while True:
-            msg = json.loads(await ws.receive_text())
+            frame = await ws.receive()
+            if frame["type"] == "websocket.disconnect":
+                break
             try:
-                res = runtime.act(msg)
-            except Exception as e:
-                print("action error:", repr(e))
-                res = {"ok": False, "error": str(e) if isinstance(e, ValueError) else "that did not work"}
+                msg = json.loads(frame.get("text") or "")
+            except ValueError:
+                msg = None                        # not JSON, or a binary frame: answer it, keep the socket
+            res = act_safely(msg)
+            msg = msg if isinstance(msg, dict) else {}
             await ws.send_text(json.dumps({"type": "ack", "for": msg.get("type"), "kind": msg.get("kind"),
-                                           "req": msg.get("req"), **res}))
+                                           "id": msg.get("id"), "req": msg.get("req"), **res}))
     except WebSocketDisconnect:
         pass
     finally:

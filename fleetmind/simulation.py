@@ -111,7 +111,10 @@ class Simulation:
         elif kind == "reconnect":
             w.set_offline(rid, False)
         elif kind == "drain":
-            w.set_battery(rid, float(kw.get("level", 18)))
+            level = float(kw.get("level", 18))
+            if not 0 <= level <= 100:             # also refuses NaN, which would break every page's JSON
+                return {"ok": False, "error": "battery level must be 0 to 100"}
+            w.set_battery(rid, level)
         else:
             return {"ok": False, "error": "unknown event"}
         return {"ok": True}

@@ -20,7 +20,9 @@ import sys
 import time
 from pathlib import Path
 
-from fleetmind import physics
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))   # runs from anywhere, no PYTHONPATH needed
+
+from fleetmind import physics  # noqa: E402
 from fleetmind.layout import GridMap, load_layout
 from fleetmind.planning import assignment as A
 from fleetmind.planning.nav import Nav

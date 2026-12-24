@@ -2,8 +2,11 @@
 import asyncio
 import random
 import sys
+from pathlib import Path
 
-from fleetmind.simulation import Simulation
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))   # runs from anywhere, no PYTHONPATH needed
+
+from fleetmind.simulation import Simulation  # noqa: E402
 
 
 async def one(layout: str, seed: int, limit: int = 2600) -> tuple[bool, str]:

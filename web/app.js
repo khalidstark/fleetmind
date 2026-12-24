@@ -16,6 +16,7 @@ import { onAlerts, resetAlerts, reseed } from "./ui/alerts.js";
 import { initWorkspace, openPanel, togglePanel, resetWorkspace, setFloor, floorMode, shown, rectOf, wsClass, PANELS } from "./ui/workspace.js";
 import { briefingLive, briefingState, frontAlert, ringOn3d, setMode, getMode, MODES } from "./ui/briefing.js";
 import { logsState } from "./ui/logs.js";
+import "./ui/solver.js";
 import { setPaletteSource, openDialog } from "./ui/keys.js";
 import { stopDemo, runDemo } from "./ui/demo.js";
 

@@ -15,11 +15,13 @@ export const runOf = (id) => runs.get(Number(id));
 export function resetRuns() { runs.clear(); }
 
 const MS = /\bin ([\d.]+) ms\b/;
+// the row of a plan that was really solved: its search can be opened in the Solver window
+export const solveOf = (e) => (e.agent === "planner" && e.run != null && /^Plan solved/.test(e.title) ? e.run : null);
 function stepOf(e) {
   const t = e.thought;
-  if (t && t.say) return { id: e.id, from: t.from || e.agent, to: t.to || null, kind: t.kind || "act", say: t.say, why: t.why || null, options: t.options || null, facts: t.facts || null, ms: t.ms ?? null, level: e.level, time: e.time };
+  if (t && t.say) return { id: e.id, from: t.from || e.agent, to: t.to || null, kind: t.kind || "act", say: t.say, why: t.why || null, options: t.options || null, facts: t.facts || null, ms: t.ms ?? null, level: e.level, time: e.time, solve: solveOf(e) };
   const m = MS.exec(e.title);
-  return { id: e.id, from: e.agent, to: null, kind: null, say: e.title, why: e.detail || null, options: null, facts: null, ms: m ? Number(m[1]) : null, level: e.level, time: e.time, raw: true };
+  return { id: e.id, from: e.agent, to: null, kind: null, say: e.title, why: e.detail || null, options: null, facts: null, ms: m ? Number(m[1]) : null, level: e.level, time: e.time, raw: true, solve: solveOf(e) };
 }
 // Add rows to their runs; returns the runs that changed.
 export function addToRuns(list) {
@@ -103,6 +105,8 @@ export function chainHtml(steps, { upto = steps.length, active = -1, link = fals
       ${open && s.why ? `<div class="why">${esc(s.why)}</div>` : ""}
       ${optionsHtml(s.options, full)}
       ${full && s.facts?.length ? `<dl class="facts">${s.facts.map((f) => `<div><dt>${esc(f.label)}</dt><dd>${esc(f.value)}</dd></div>`).join("")}</dl>` : ""}</li>`;
+    // a line of its own, not inside the step: in the live card the step itself is a button
+    if (s.solve != null) html += `<li class="stsee" style="--d:${depth}"><button class="linkish" data-solve="${s.solve}">See the search</button></li>`;
   }
   return html ? `<ol class="chain">${html}</ol>` : "";
 }

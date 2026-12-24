@@ -150,7 +150,7 @@ function draw() {
   const scroll = box.querySelector(".bmid"), top = scroll ? scroll.scrollTop : 0, atEnd = !scroll || scroll.scrollTop + scroll.clientHeight >= scroll.scrollHeight - 30;
   const changed = setHtml("briefIn", `<header class="bh">
       <div class="bt">${a ? `<h2>${sevIcon(a.severity)}<span>${a.escalated && !/for \d+ min/.test(a.title) ? "Still open: " : ""}${esc(a.title)}</span></h2>`
-      : `<h2><span>${kindOf(r) === "order" ? `“${esc(causeOf(r))}”` : esc(causeOf(r))}</span></h2>`}</div>
+      : `<h2><span>${kindOf(r) === "order" && !/^You /.test(causeOf(r)) ? `“${esc(causeOf(r))}”` : esc(causeOf(r))}</span></h2>`}</div>
       <div class="bctl"><button class="pbtn" data-brief="pin" aria-pressed="${pinned}" title="${pinned ? "Let it close by itself" : "Keep it open"}">${pinned ? "Unpin" : "Pin"}</button><button class="pbtn" data-brief="close" aria-label="Put away" title="Put away">${ICONS.x}</button></div>${a ? `<p>${esc(a.detail || whereWhen(a))}</p>` : ""}</header>
     ${chain || (outcome && !a) ? `<div class="bmid">${urgent ? outcome : ""}${chain}${urgent ? "" : outcome}</div>` : a && outcome ? `<div class="bmid">${outcome}</div>` : ""}
     ${act}
@@ -170,7 +170,9 @@ function subject() {
   for (let i = Math.min(shownSteps, r.steps.length) - 1; i >= 0; i--) { const s = subjectOf(r.steps[i].say); if (s) return s; }
   return null;
 }
-function spotIn(view, e) {
+// Zoomed right in, the ring still marks a spot, not the page.
+function spotIn(view, e) { const s = spotAt(view, e), f = s && rectOf(view === "3d" ? "floor3d" : "floor2d"); if (f) s.r = Math.min(s.r, 120, Math.min(f.w, f.h) * 0.3); return s; }
+function spotAt(view, e) {
   if (!e) return null;
   const v = app.views[view]; if (!v) return null;
   if (view === "2d") return v.spotOf(e);
@@ -233,10 +235,10 @@ function tie() {
     const ring = inside ? `M${(x - s.r).toFixed(1)} ${y.toFixed(1)}a${s.r.toFixed(1)} ${s.r.toFixed(1)} 0 1 0 ${(2 * s.r).toFixed(1)} 0a${s.r.toFixed(1)} ${s.r.toFixed(1)} 0 1 0 ${(-2 * s.r).toFixed(1)} 0z` : "";
     if (problem) html += `<path class="veil" clip-path="url(#${id})" fill-rule="evenodd" d="M${r.x} ${r.y}h${r.w}v${r.h}h${-r.w}z${ring}"/>`;
     if (!inside) continue;
-    html += `<path class="ring" clip-path="url(#${id})" d="${ring}" stroke="${col}"/>`;
+    html += `<path class="ring" clip-path="url(#${id})" d="${ring}" stroke="${col}"${problem ? "" : ' style="stroke-width:1.5"'}/>`;
     if (!drawn && !box.classList.contains("sheet")) {
       const px = Math.max(b.x, Math.min(b.x + b.w, x)), py = Math.max(b.y, Math.min(b.y + b.h, y)), d = Math.hypot(x - px, y - py);
-      if (d > s.r + 6) { drawn = true; html += `<path class="cord" d="M${px.toFixed(1)} ${py.toFixed(1)}L${(x - (x - px) / d * s.r).toFixed(1)} ${(y - (y - py) / d * s.r).toFixed(1)}" stroke="${col}"/>`; }
+      if (d > s.r + 6) { drawn = true; html += `<path class="cord" d="M${px.toFixed(1)} ${py.toFixed(1)}L${(x - (x - px) / d * s.r).toFixed(1)} ${(y - (y - py) / d * s.r).toFixed(1)}" stroke="${col}"${problem ? "" : ' style="stroke-width:1.5"'}/>`; }
     }
   }
   if (html !== lastTie) { lastTie = html; svg.innerHTML = html; }

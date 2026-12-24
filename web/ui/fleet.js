@@ -30,7 +30,7 @@ export function truckInfo(t) {
 // its departure is a solid block, unless the briefing is announcing that very problem right now.
 const figure = (m) => { const a = Math.round(Math.abs(m)); return a < 60 ? `<b>${a}</b> min` : `<b>${Math.floor(a / 60)}</b> h${a % 60 ? ` <b>${a % 60}</b> min` : ""}`; };
 function truckCell(t, first) {
-  const { done, eta, margin, risk } = truckInfo(t), sel = app.st.focusTruck === t.id ? " sel" : "", said = frontAlert()?.entity?.id === t.id ? " said" : "";
+  const { done, eta, margin, risk } = truckInfo(t), sel = app.st.focusTruck === t.id ? " sel" : "", said = frontAlert()?.entity?.id === t.id ? ` said${frontAlert().severity === "critical" ? "" : " watch"}` : "";
   let fig, note = `departs ${esc(t.departs)}`;
   if (risk === "idle") return `<button class="truck idle${sel}" data-truck="${esc(t.id)}" aria-pressed="${!!sel}"><span class="tn">${esc(t.id)}</span><span class="tt">Nothing ordered, ${note}</span></button>`;
   if (done) { fig = "Loaded"; note = `${t.done ? `at ${esc(t.done)}, ` : ""}${note}`; }

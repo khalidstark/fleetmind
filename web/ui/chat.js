@@ -200,8 +200,13 @@ for (const id of ["chips", "chatExamples"]) $(id).addEventListener("click", (e) 
 renderer("tray", () => {
   const m = app.st.snap; if (!m) return;
   // the one in the briefing is not offered twice
-  const front = frontAlert()?.suggestion?.id, list = openSuggestions(m.fleet).filter((s) => s.id !== front).slice(0, 2);
+  const front = frontAlert()?.suggestion?.id, open = openSuggestions(m.fleet), list = open.filter((s) => s.id !== front).slice(0, 2);
   setHtml("suggestTray", list.map((s) => suggestionHtml(s)).join(""));
+  // nor in the conversation, once it is offered above or already answered
+  for (const b of log.querySelectorAll('[data-action*=\'"suggestion"\']')) {
+    let id; try { id = JSON.parse(b.dataset.action).suggestion; } catch { continue; }
+    if (id) b.hidden = id === front || list.some((s) => s.id === id) || !open.some((s) => s.id === id);
+  }
 });
 
 app.on("brief", () => schedule("tray"));

@@ -69,7 +69,7 @@ const rankOf = (c) => {
   if (c.contains("fm3d-tag")) return c.contains("sel") ? 1 : c.contains("crit") || c.contains("warn") ? 2 : c.contains("charge") ? 3 : 6;
   if (c.contains("fm3d-truck")) return c.contains("late") || c.contains("at_risk") ? 4 : c.contains("idle") ? 8 : 5;
   if (c.contains("fm3d-eta")) return 7;
-  return c.contains("fm3d-dim") ? 9 : 10;
+  return c.contains("fm3d-dim") ? 10 : 9;            // a measure moves out of the way of a shelf letter
 };
 // Where a label may go instead, nearest first: [dx in label widths, dy in px]. Rack letters never move.
 const near = (xs, ys, w) => xs.flatMap((x) => ys.map((y) => [x, y])).sort((a, b) => Math.hypot(a[0] * w, a[1]) - Math.hypot(b[0] * w, b[1]));
@@ -80,7 +80,7 @@ const SPOTS = {
   dim: near([0, 0.6, -0.6, 1.1, -1.1], [0, 18, -18, 36, -36], 60),
   rack: [[0, 0]],
 };
-const kindOf = (r) => (r === 10 ? "rack" : r === 9 ? "dim" : r === 7 ? "eta" : r === 4 || r === 5 || r === 8 ? "truck" : "tag");
+const kindOf = (r) => (r === 9 ? "rack" : r === 10 ? "dim" : r === 7 ? "eta" : r === 4 || r === 5 || r === 8 ? "truck" : "tag");
 
 let styled = false;
 export class Labels {

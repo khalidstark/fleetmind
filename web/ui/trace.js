@@ -68,7 +68,7 @@ const visible = () => shown("decided") && !document.hidden;
 
 // ------------------------------------------------------------------ drawing
 function runHtml(r, open) {
-  const o = outcomeOf(r), order = kindOf(r) === "order", cause = causeOf(r), first = r.rows[0];
+  const o = outcomeOf(r), cause = causeOf(r), order = kindOf(r) === "order" && !/^You /.test(cause), first = r.rows[0];
   const steps = filt.agents.size < AGENTS.length ? r.steps.filter((s) => filt.agents.has(s.from) || !AGENTS.includes(s.from)) : r.steps;
   const intents = r.rows.find((e) => e.data?.intents)?.data.intents;
   return `<header class="rh"><button class="rt" aria-expanded="${open}"><time>${esc(first.time)}</time><span class="cause">${order ? `“${esc(cause)}”` : esc(cause)}</span></button></header>

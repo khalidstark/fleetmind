@@ -16,6 +16,7 @@ import time
 from collections import deque
 
 from .alerts import SEVERITY, Alert, AlertManager
+from .state import plural
 
 FAMILIES = ("deadline", "charging")
 LEVELS = ("suggest", "notify", "auto")
@@ -294,7 +295,7 @@ class AdvisorAgent:
                 mins = round((s.tick - since) * s.phys.tick_s / 60, 1)
                 stall[("robot", r.id)] = {"entity": robot_entity(r), "severity": "warning",
                                           "title": f"{r.name} has not moved for {mins:g} min",
-                                          "detail": f"Stuck at {s.place(r.pos)} with {len(r.queue)} pallet(s) queued."}
+                                          "detail": f"Stuck at {s.place(r.pos)} with {plural(len(r.queue), 'pallet')} queued."}
         self.alerts.sync("offline", offline, "monitor")
         self.alerts.sync("breakdown", broken, "monitor")
         self.alerts.sync("stalled", stall)
@@ -386,7 +387,7 @@ class AdvisorAgent:
                 spec["n"] += 1
                 spec["trucks"].add(t.truck)
         for spec in unreach.values():
-            spec["detail"] = (f"{spec.pop('n')} pallet(s) for {self.o.reporter.join(sorted(spec.pop('trucks')))} wait. "
+            spec["detail"] = (f"{plural(spec.pop('n'), 'pallet')} for {self.o.reporter.join(sorted(spec.pop('trucks')))} wait. "
                               "Is something blocking it?")
         self.alerts.sync("backlog", backlog, "planner")
         self.alerts.sync("unreachable", unreach, "planner")
@@ -667,9 +668,9 @@ class AdvisorAgent:
             parts.append(f"{len(raised)} alert{'s' if len(raised) != 1 else ''}, "
                          f"{sum(1 for a in raised if a.state == 'resolved')} already cleared")
         if not moved and not loaded and not raised:
-            text = f"While you were away ({mins} min): nothing new happened."
+            text = f"Nothing new happened in the last {mins} min."
         else:
-            text = f"While you were away ({mins} min): " + "; ".join(parts) + "."
+            text = f"In the last {mins} min: " + ", ".join(parts) + "."
         if need:
             text += f" {len(need)} alert{'s' if len(need) != 1 else ''} need{'s' if len(need) == 1 else ''} you: " \
                     + "; ".join(a.title for a in need[:3]) + "."

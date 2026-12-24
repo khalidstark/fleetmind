@@ -23,7 +23,7 @@ from .command import CommandAgent, clock_time
 from .monitor import MonitorAgent
 from .planner import PlannerAgent
 from .reporter import ReporterAgent
-from .state import FleetState, Job, Task
+from .state import FleetState, Job, Task, plural
 
 QUIET_INCIDENTS = {"traffic", "reroute", "order_rejected", "charged"}
 
@@ -168,7 +168,7 @@ class Orchestrator:
         key = o["key"]
         if key.startswith("task:"):
             t = s.tasks[key.split(":", 1)[1]]
-            what = f"shelf {t.shelf} -> {t.truck}"
+            what = f"shelf {t.shelf} to {t.truck}"
         elif key.startswith("yield:"):
             what = "wait at parking until the aisle is clear"
         else:
@@ -199,7 +199,7 @@ class Orchestrator:
                 nxt = [t for t in s.active_trucks() if not t.hold]
                 tail = f" {nxt[0].id} is next." if nxt else " All ordered trucks are loaded."
                 s.log("reporter", f"{truck.id} fully loaded", f"{truck.loaded}/{truck.needed} at {s.now()}", "good")
-                s.say("fleetmind", f"{truck.id} is fully loaded at {s.now()} ({truck.loaded} pallets).{tail}", "good")
+                s.say("fleetmind", f"{truck.id} is fully loaded at {s.now()} ({plural(truck.loaded, "pallet")}).{tail}", "good")
                 if not nxt and not s.open_tasks():
                     self.advisor.shift_complete()
         elif p["type"] == "charged":
@@ -403,7 +403,7 @@ class Orchestrator:
             if trace["assign_ms"] is not None:
                 parts.append(f"assignment {trace['assign_ms']} ms")
             parts.append(f"routes {trace['routes_ms']} ms")
-            self.s.log("orchestrator", f"{len(sent)} order(s) sent over the bus",
+            self.s.log("orchestrator", f"{plural(len(sent), 'order')} sent over the bus",
                        ", ".join(self.s.robots[o["robot"]].name for o in sent) + ". Time spent: " + ", ".join(parts)
                        + ". Forklifts start on the next clock step.", "action", run["run"], {"trace": trace})
         self.s.kpi["plan_ms"].append(route_ms)
@@ -616,7 +616,7 @@ class Orchestrator:
                 out["headline"].append(said)
         if i.get("_team_note"):
             out["headline"].append(i["_team_note"])
-        s.log("orchestrator", "New loading job", f"{n} x {where} -> {truck.id}{using}", "action", run)
+        s.log("orchestrator", "New loading job", f"{plural(n, 'pallet')} from {where} to {truck.id}{using}", "action", run)
         self._push_undo(run, f"the order of {n} pallet{'s' if n != 1 else ''} from {where} for {truck.id}",
                         lambda job=job, truck=truck: self._drop_job(job, truck))
         out["post"] += [("team", truck.id), ("eta", truck.id)]
@@ -1141,7 +1141,7 @@ class Orchestrator:
             s.log("monitor", f"Obstacle detected at {s.place(cell)}",
                   f"{r.name} reported its next square blocked. Routes invalid: "
                   f"{', '.join(q.name for q in hit) or 'none'}", "alert", run)
-            s.log("orchestrator", "Monitor -> Planner", "obstacle added to the master map, re-planning", "action", run)
+            s.log("orchestrator", "Monitor asks the Planner to re-plan", "obstacle added to the master map, re-planning", "action", run)
             ent = place_entity(s, cell)
             a, _ = s.alerts.raise_("aisle_blocked", ent, f"{ent['id'] if ent['kind'] == 'aisle' else s.place(cell)} blocked",
                                    f"{r.name} sensed an obstacle at {s.place(cell)}. Routes go around it.",
@@ -1184,10 +1184,10 @@ class Orchestrator:
             s.log("monitor", f"{r.name} broke down", f"{inc.get('error')} at {s.place(r.pos)}", "alert", run)
             a, _ = s.alerts.raise_("breakdown", robot_entity(r), f"{r.name} broke down",
                                    f"{inc.get('error')} at {s.place(r.pos)}. "
-                                   f"{n} pallet(s) went to the other forklifts.", "critical", "monitor", incidents=1)
+                                   f"{plural(n, 'pallet')} went to the other forklifts.", "critical", "monitor", incidents=1)
             if a:
                 out["alerts"].append(a.id)
-            s.log("orchestrator", "Monitor -> Planner", f"{n} pallet(s) released for reassignment", "action", run)
+            s.log("orchestrator", "Monitor asks the Planner to re-plan", f"{plural(n, 'pallet')} released for reassignment", "action", run)
             out["headline"].append(f"{r.name} has broken down ({inc.get('error')}) at {s.place(r.pos)}. "
                                    + (f"I gave its {n} pallet{'s' if n != 1 else ''} to the other forklifts and "
                                       "they route around it." if n or carried else
@@ -1202,11 +1202,11 @@ class Orchestrator:
             s.log("monitor", f"{r.name} went silent", f"no report for {inc['silent_for']} ticks "
                   f"(last seen at {s.place(r.pos)})", "alert", run)
             a, _ = s.alerts.raise_("offline", robot_entity(r), f"{r.name} is offline",
-                                   f"Last seen at {s.place(r.pos)}. {n} pallet(s) went to the others.",
+                                   f"Last seen at {s.place(r.pos)}. {plural(n, 'pallet')} went to the others.",
                                    "critical" if inc.get("will") else "warning", "monitor", incidents=1)
             if a:
                 out["alerts"].append(a.id)
-            s.log("orchestrator", "Monitor -> Planner", f"tasks paused, {n} reassigned", "action", run)
+            s.log("orchestrator", "Monitor asks the Planner to re-plan", f"tasks paused, {n} reassigned", "action", run)
             gone = (f"{r.name} lost its connection (the broker reported it, last seen at {s.place(r.pos)})"
                     if inc.get("will") else
                     f"{r.name} has gone silent (no report for {round(inc['silent_for'] * s.clock.seconds)} s, last seen at "
@@ -1233,7 +1233,7 @@ class Orchestrator:
                                    else "info", "monitor", incidents=1)
             if a:
                 out["alerts"].append(a.id)
-            s.log("orchestrator", "Monitor -> Planner", f"send to charger, {n} pallet(s) reassigned", "action", run)
+            s.log("orchestrator", "Monitor asks the Planner to re-plan", f"Sent to the charger, {plural(n, 'pallet')} reassigned", "action", run)
             tail = " after it drops its pallet" if r.load else ""
             out["headline"].append(f"{r.name} is down to {round(inc['battery'])}% battery: it goes to charge{tail}"
                                    + (f" and I reassigned {n} pallet{'s' if n != 1 else ''}." if n else "."))

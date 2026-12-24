@@ -260,7 +260,7 @@ def test_digest_while_you_were_away():
             if f.trucks["Truck 2"].remaining == 0:
                 break
         d = s.fleet.advisor.digest(since)
-        assert d["ok"] and d["text"].startswith("While you were away")
+        assert d["ok"] and d["text"].startswith(("In the last", "Nothing new"))
         assert "4 pallets loaded" in d["text"] and "Truck 2 fully loaded" in d["text"]
         assert "need" in d["text"] and any("broke down" in a["title"] for a in d["alerts"])
         assert any(i["kind"] == "alert" for i in d["items"])

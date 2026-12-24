@@ -19,6 +19,12 @@ TIMELINE_KEEP = 800      # rows of the decision timeline kept for the page; /api
 CHAT_KEEP = 300          # chat items kept for the page
 
 
+
+def plural(n: int, word: str) -> str:
+    """"1 pallet", "3 pallets"."""
+    return f"{n} {word}{'' if n == 1 else 's'}"
+
+
 class Ring(list):
     """A list that keeps only its newest `cap` items (trimmed in chunks, so appends stay cheap).
     Items carry increasing ids, so a reader asks for what came after the last id it saw."""

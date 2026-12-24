@@ -476,7 +476,8 @@ export class MapView {
       c.fillText(r.name.split(" ").pop(), cx - Math.cos(ang) * b * 0.36, cy - Math.sin(ang) * b * 0.36 + 1);
       // words beside a forklift only when they matter, or when it is picked
       const st = broken ? "error" : off ? "offline" : r.status, top = cy - b * 1.5;
-      if (broken || off) this.tags.push({ x: cx, y: top, text: STATUS[st], bg: P.red, fg: P.onRed, rank: 3 });
+      if (this.announced === r.id) {}                       // the briefing is saying it, with a ring round this forklift
+      else if (broken || off) this.tags.push({ x: cx, y: top, text: STATUS[st], bg: P.red, fg: P.onRed, rank: 3 });
       else if (r.battery < 15) this.tags.push({ x: cx, y: top, text: `Battery ${Math.round(r.battery)}%`, bg: P.red, fg: P.onRed, rank: 3 });
       else if (r.battery < 25) this.tags.push({ x: cx, y: top, text: `Battery ${Math.round(r.battery)}%`, bg: P.orange, fg: P.onOrange, rank: 2 });
       else if (st === "blocked") this.tags.push({ x: cx, y: top, text: "Waiting", bg: P.orange, fg: P.onOrange, rank: 1 });

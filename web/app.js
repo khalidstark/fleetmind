@@ -14,7 +14,7 @@ import { addTimeline, clearTimeline } from "./ui/trace.js";
 import { addBus, clearBus, setBusCount, setBusRobots } from "./ui/bus.js";
 import { onAlerts, resetAlerts, reseed } from "./ui/alerts.js";
 import { initWorkspace, openPanel, togglePanel, resetWorkspace, setFloor, floorMode, shown, rectOf, wsClass, PANELS } from "./ui/workspace.js";
-import { briefingLive, briefingState, setMode, getMode, MODES } from "./ui/briefing.js";
+import { briefingLive, briefingState, frontAlert, setMode, getMode, MODES } from "./ui/briefing.js";
 import { logsState } from "./ui/logs.js";
 import { setPaletteSource, openDialog } from "./ui/keys.js";
 import { stopDemo, runDemo } from "./ui/demo.js";
@@ -289,6 +289,7 @@ $("layoutResetBtn").addEventListener("click", resetWorkspace);
 const markMode = () => { for (const b of $("briefRow").querySelectorAll("button")) { const on = b.dataset.briefMode === getMode(); b.classList.toggle("on", on); b.setAttribute("aria-checked", String(on)); } };
 $("briefRow").addEventListener("click", (e) => { const b = e.target.closest("[data-brief-mode]"); if (b) setMode(b.dataset.briefMode); });
 app.on("brief-mode", markMode);
+app.on("brief", () => { const id = frontAlert()?.entity?.id ?? null; app.eachView((v) => { v.announced = id; v.dirty = true; }); });
 
 // ------------------------------------------------------------------ end of shift
 let shiftShown = null;

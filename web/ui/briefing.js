@@ -53,7 +53,11 @@ function choose() {
     if (!cur) { leave(); return; }
     front.alert = cur;
     if (top.id !== cur.id && top.severity === "critical" && cur.severity !== "critical") present({ kind: "problem", alert: top, run: runFor(top) });
-    else { front.run ??= runFor(cur); draw(); }
+    else {
+      if (front.run == null && (front.run = runFor(cur)) != null) { done.add(front.run); shownSteps = calmMotion() ? 99 : 0; }
+      const q = queue.indexOf(front.run); if (q >= 0) queue.splice(q, 1);      // told here, so not told again
+      draw();
+    }
     return;
   }
   if (top && (top.severity === "critical" || !busyHands())) {
@@ -69,9 +73,12 @@ function choose() {
     queue.shift(); present({ kind: "run", run: r.run }); return;
   }
 }
-// The run an alert came from: the server puts the same number on both.
+// The run an alert came from: the server puts the same number on both. An alert written a step before its run
+// began has none; then it is the run that starts within a few steps with the monitor naming the same thing.
 function runFor(a) {
   for (let i = app.st.timeline.length - 1, n = 0; i >= 0 && n < 400; i--, n++) { const e = app.st.timeline[i]; if (e.run != null && (e.meta?.alert || e.data?.alert) === a.id) return e.run; }
+  const e = a.entity || {}, name = e.kind === "robot" ? app.st.snap.fleet.robots.find((r) => r.id === e.id)?.name : e.kind === "aisle" ? e.id : null; if (!name || a.first_tick == null) return null;
+  for (let i = app.st.timeline.length - 1; i >= 0; i--) { const t = app.st.timeline[i]; if (t.tick < a.first_tick - 1) break; if (t.run != null && t.agent === "monitor" && t.tick <= a.first_tick + 4 && t.title.includes(name)) return t.run; }
   return null;
 }
 export const frontAlert = () => (front?.kind === "problem" && !leaving ? front.alert : null);
@@ -135,7 +142,7 @@ function draw() {
   let act = "";
   if (a) {
     const ask = s && (s.state === "open" || /ing$/.test(s.state)), busy = s && /ing$/.test(s.state);
-    act = `${ask && s.text ? `<p class="ask">${esc(s.text)}</p>` : ""}<div class="bacts">
+    act = `${ask && s.text ? `<p class="ask">${esc(s.text)}</p>` : ""}<div class="bacts${ask ? " ask3" : ""}">
       ${ask ? `<button class="go" data-accept="${esc(s.id)}" ${busy ? "disabled" : ""}>${s.state === "accepting" ? "Sending" : esc(s.accept || s.label || "Accept")}</button>` : `<button class="go" data-alert-act="ack" data-id="${esc(a.id)}">Acknowledge</button>`}
       ${a.entity && a.entity.kind !== "system" ? `<button data-alert-act="show" data-id="${esc(a.id)}">Show me</button>` : ""}
       ${ask ? `<button data-ignore="${esc(s.id)}" ${busy ? "disabled" : ""}>Ignore</button><button data-alert-act="ack" data-id="${esc(a.id)}">Acknowledge</button>` : ""}</div>`;
@@ -176,7 +183,7 @@ function spotIn(view, e) {
     if (!p) return null;
     const side = p.clone().add(at(1, 0, 0).setFromMatrixColumn(v.camera.matrixWorld, 0).normalize().multiplyScalar(e.kind === "truck" ? 2.6 : 2));
     p.project(v.camera); side.project(v.camera); if (p.z > 1) return null;
-    const x = (p.x + 1) / 2 * v.W, y = (1 - p.y) / 2 * v.H; return { x, y: e.kind === "robot" ? y - 14 : y, r: Math.max(e.kind === "robot" ? 48 : 34, Math.hypot((side.x - p.x) / 2 * v.W, (side.y - p.y) / 2 * v.H)) };
+    const x = (p.x + 1) / 2 * v.W, y = (1 - p.y) / 2 * v.H; return { x, y: e.kind === "robot" ? y - 20 : y, r: Math.max(e.kind === "robot" ? 62 : 34, Math.hypot((side.x - p.x) / 2 * v.W, (side.y - p.y) / 2 * v.H)) };
   } catch { return null; }
 }
 function floors() { return [["3d", rectOf("floor3d")], ["2d", rectOf("floor2d")]].filter(([, r]) => r && r.w > 40 && r.h > 40); }
@@ -190,10 +197,14 @@ function put() {
     box.style.cssText = `left:0;right:0;bottom:0;width:auto;max-height:${Math.round(h)}px`; return;
   }
   const area = main && main[1].w > 430 && main[1].h > 230 ? main[1] : { x: 0, y: 0, w: W, h: H };
-  const w = Math.min(size.w, area.w - 2 * M), maxH = Math.min(size.h || 1e4, area.h - 2 * M);
+  const maxH = Math.min(size.h || 1e4, front.kind === "problem" ? H - area.y - 2 * M : area.h - 2 * M);   // a problem may use the room under the floor
+  const s = main && spotIn(main[0], subject()), sx = s && main[1].x + s.x, sy = s && main[1].y + s.y;
+  // a narrow floor: beside the spot there may be room for a slimmer one
+  let w = Math.min(size.w, area.w - 2 * M);
+  if (s) { const beside = Math.max(area.x + area.w - M - (sx + s.r + 9), sx - s.r - 9 - area.x - M); if (beside < w && beside >= 300) w = beside; }
   box.style.cssText = `width:${Math.round(w)}px;max-height:${Math.round(maxH)}px;${size.h ? `height:${Math.round(maxH)}px` : ""}`;
-  const h = box.offsetHeight, s = main && spotIn(main[0], subject()), sx = s && main[1].x + s.x, sy = s && main[1].y + s.y;
-  const at = { tr: [area.x + area.w - w - M, area.y + M], tl: [area.x + M, area.y + M], br: [area.x + area.w - w - M, area.y + area.h - h - M], bl: [area.x + M, area.y + area.h - h - M] };
+  const h = box.offsetHeight, low = Math.max(area.y + M, area.y + area.h - h - M);      // never above the floor it stands on
+  const at = { tr: [area.x + area.w - w - M, area.y + M], tl: [area.x + M, area.y + M], br: [area.x + area.w - w - M, low], bl: [area.x + M, low] };
   const covers = ([x, y]) => s && sx > x - s.r - 8 && sx < x + w + s.r + 8 && sy > y - s.r - 8 && sy < y + h + s.r + 8;
   if (!corner || (covers(at[corner]) && Object.values(at).some((p) => !covers(p)))) {
     // the top right unless it hides what the briefing is about; then the free corner nearest to that spot

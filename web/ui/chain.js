@@ -63,7 +63,7 @@ export function totalMs(r) {
   if (r.outcome?.total_ms != null) return r.outcome.total_ms;
   const t = r.steps.reduce((a, s) => a + (s.ms || 0), 0); return t || null;
 }
-export const msText = (n) => (n == null ? "" : n < 10 ? `${Math.round(n * 10) / 10} ms` : n < 1000 ? `${Math.round(n)} ms` : `${(n / 1000).toFixed(1)} s`);
+export const msText = (n) => (n == null ? "" : n < 0.1 ? "under 0.1 ms" : n < 10 ? `${Math.round(n * 10) / 10} ms` : n < 1000 ? `${Math.round(n)} ms` : `${(n / 1000).toFixed(1)} s`);
 
 // The first forklift, truck or aisle a sentence names, so the floor can point at it while the step is shown.
 export function subjectOf(text) {
@@ -79,11 +79,13 @@ export function subjectOf(text) {
 // The options that were compared: the chosen one is a solid bar, the others are set aside with the reason.
 // A tie is shown as a tie: two equal boxes, and in words which one was kept.
 const costOf = (o) => /cost ([\d,.]+)/.exec(o.result || "")?.[1];
-export function optionsHtml(list) {
+export function optionsHtml(list, full = true) {
   if (!list?.length) return "";
   const won = list.find((o) => o.chosen), tie = !!won && list.length > 1 && list.every((o) => o.chosen || (costOf(won) ? costOf(o) === costOf(won) : /^same\b/i.test(o.why_not || "")));
   const sorted = [...list].sort((a, b) => !!b.chosen - !!a.chosen);
-  return `${tie ? `<div class="tieline">A tie: ${esc(list.find((o) => !o.chosen).why_not || "both came out equal")}.</div>` : ""}<ul class="opts${tie ? " tie" : ""}">${sorted.map((o) => `<li class="${o.chosen ? "won" : "lost"}"><span class="ol"><span class="sr">${o.chosen ? "Chosen: " : tie ? "Equal: " : "Not chosen: "}</span><b>${esc(o.label)}</b>${o.result ? `<span class="or">${esc(o.result)}</span>` : ""}</span>${!o.chosen && !tie && o.why_not ? `<span class="on">${esc(o.why_not)}</span>` : ""}</li>`).join("")}</ul>`;
+  const tieLine = tie ? `<div class="tieline">A tie: ${esc(list.find((o) => !o.chosen).why_not || "both came out equal")}.</div>` : "";
+  if (tie && !full) return tieLine;
+  return `${tieLine}<ul class="opts${tie ? " even" : ""}">${sorted.map((o) => `<li class="${o.chosen ? "won" : "lost"}"><span class="ol"><span class="sr">${o.chosen ? "Chosen: " : tie ? "Equal: " : "Not chosen: "}</span><b>${esc(o.label)}</b>${o.result ? `<span class="or">${esc(o.result)}</span>` : ""}</span>${!o.chosen && !tie && o.why_not ? `<span class="on">${esc(o.why_not)}</span>` : ""}</li>`).join("")}</ul>`;
 }
 // Steps read as a relay: each hand-off is a rule that leaves one agent's name and arrives at the next one's,
 // one indent further in. An agent that keeps the work keeps its place.
@@ -98,7 +100,7 @@ export function chainHtml(steps, { upto = steps.length, active = -1, link = fals
       <div class="sh">${same ? "" : `<span class="who">${esc(nameOf(s.from))}</span>`}${s.ms != null ? `<span class="ms">${msText(s.ms)}</span>` : ""}</div>
       <div class="say">${esc(s.say)}</div>
       ${open && s.why ? `<div class="why">${esc(s.why)}</div>` : ""}
-      ${optionsHtml(s.options)}
+      ${optionsHtml(s.options, full)}
       ${full && s.facts?.length ? `<dl class="facts">${s.facts.map((f) => `<div><dt>${esc(f.label)}</dt><dd>${esc(f.value)}</dd></div>`).join("")}</dl>` : ""}</li>`;
   }
   return html ? `<ol class="chain">${html}</ol>` : "";

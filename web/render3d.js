@@ -384,7 +384,9 @@ export class MapView3D {
       }
       return d;
     };
-    const dir = new THREE.Vector3(0.12, 0.78, 0.62).normalize();
+    // a steeper view in a tall panel, so a wide building is not a thin strip across the middle
+    const asp = this.camera.aspect || 1.4, steep = Math.min(1, Math.max(0, (1.45 - asp) / 0.5));
+    const dir = new THREE.Vector3(0.12, 0.78 + 0.34 * steep, 0.62).normalize();
     const d = fit(dir), s = new THREE.Spherical().setFromVector3(dir), t1 = target.clone();
     const top = fit(new THREE.Vector3(0, 1, 0.0001).normalize());
     return { target: t1, topTarget: target.clone(), d, phi: s.phi, theta: s.theta, top };

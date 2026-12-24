@@ -305,6 +305,9 @@ class AdvisorAgent:
             return
         sg = self.alerts.suggestions.get(a.suggestion or "")
         if sg and sg.state == "open":
+            row = next((r for r in v["rows"] if r["kind"] == whatif.kind_of(sg.intents)), None)
+            if row is not None and row["why"] == "small" and row["gain"] > 0:
+                return                                      # still helps a little: no flip-flop in the chat
             sg.state = "expired"                            # an earlier offer no longer helps
         if a.id in self._told:
             return

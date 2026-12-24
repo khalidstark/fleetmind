@@ -362,3 +362,25 @@ def test_the_simulator_used_by_tests_never_touches_the_settings_file(tmp_path, m
     s = make()
     s.fleet.set_autonomy("all", "auto")
     assert not (tmp_path / "settings.json").exists()
+
+
+def test_an_open_offer_that_still_helps_a_little_is_not_withdrawn_on_the_next_check():
+    async def go():
+        s = make()
+        f = s.fleet.s
+        for c in QA_BROWSER:
+            await s.say(c)
+            await s.step(2)
+        ev = await until_weighed(s, "Truck 2")
+        a, sg = offer(s, "Truck 2")
+        f.rules["deadline_gain_min"] = 30.0                # on the next check it gains less than asked
+        ev["tick"] -= 10 ** 4                              # time to weigh again
+        ev = await until_weighed(s, "Truck 2")
+        assert sg.state == "open"
+        assert not [m for m in f.chat if "Can its departure move?" in m["text"]]
+        f.rules["deadline_min_gain_min"] = 60.0            # now it does not get it out sooner at all
+        ev["tick"] -= 10 ** 4
+        await until_weighed(s, "Truck 2")
+        assert sg.state == "expired"
+        assert [m for m in f.chat if "Can its departure move?" in m["text"]]
+    run(go())

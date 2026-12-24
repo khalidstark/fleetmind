@@ -14,8 +14,7 @@ import { addTimeline, clearTimeline } from "./ui/trace.js";
 import { addBus, clearBus, setBusCount, setBusRobots } from "./ui/bus.js";
 import { onAlerts, resetAlerts, reseed } from "./ui/alerts.js";
 import { initWorkspace, openPanel, togglePanel, resetWorkspace, setFloor, floorMode, shown, rectOf, wsClass, PANELS } from "./ui/workspace.js";
-import "./ui/declutter.js";
-import { briefingLive, briefingState, frontAlert, setMode, getMode, MODES } from "./ui/briefing.js";
+import { briefingLive, briefingState, frontAlert, ringOn3d, setMode, getMode, MODES } from "./ui/briefing.js";
 import { logsState } from "./ui/logs.js";
 import { setPaletteSource, openDialog } from "./ui/keys.js";
 import { stopDemo, runDemo } from "./ui/demo.js";
@@ -68,6 +67,10 @@ $("floorSeg").addEventListener("click", (e) => { const b = e.target.closest("[da
 $("camSeg").addEventListener("click", (e) => { const b = e.target.closest("[data-cam]"); if (b) app.views["3d"]?.setCameraPreset?.(b.dataset.cam); });
 $("tools-floor2d").addEventListener("click", (e) => { const b = e.target.closest("[data-zoom]"), v = app.views["2d"]; if (!b) return; if (b.dataset.zoom === "fit") v.fit(); else v.zoomAt(b.dataset.zoom === "in" ? 1.3 : 1 / 1.3); });
 const v3 = app.views["3d"];
+if (v3?.labels) {      // what stands over the floor, for the 3D labels to stay clear of
+  v3.labels.over = "#brief, #floatCard > *, .sourcenote, .caption, .hint:not(:empty), .viewhint:not(.gone), .err";
+  v3.labels.ringOf = () => { const r = ringOn3d(); if (!r) return null; const o = v3.canvas.getBoundingClientRect(); return [r.left - o.left, r.top - o.top, r.right - o.left, r.bottom - o.top]; };
+}
 if (v3?.setQuality) {
   $("qualityRow").hidden = false;
   const mark = () => { const q = v3.quality; for (const b of document.querySelectorAll("[data-quality]")) { const on = b.dataset.quality === q; b.classList.toggle("on", on); b.setAttribute("aria-checked", String(on)); } };
@@ -258,7 +261,7 @@ for (const cv of [$("map"), $("map3d")]) {
   cv.addEventListener("pointerup", (e) => { if (down && e.button === 0 && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 5) { painted = new Set(); applyTool(v, v.cellAt(...at(e)), at(e)); } down = null; });
 }
 window.addEventListener("pointerup", () => { painting = false; });
-$("map3d").addEventListener("fm:pick", (e) => { if (e.detail?.kind === "robot") pick(e.detail.id); });
+$("map3d").addEventListener("fm:pick", (e) => { const { kind, id } = e.detail || {}; if (kind === "robot") pick(id); else if (kind === "truck") focusTruck(app.st.focusTruck === id ? null : id); });
 setTimeout(() => $("viewHint").classList.add("gone"), 9000);
 $("map3d").addEventListener("wheel", () => $("viewHint").classList.add("gone"), { passive: true });
 
@@ -290,7 +293,7 @@ $("layoutResetBtn").addEventListener("click", resetWorkspace);
 const markMode = () => { for (const b of $("briefRow").querySelectorAll("button")) { const on = b.dataset.briefMode === getMode(); b.classList.toggle("on", on); b.setAttribute("aria-checked", String(on)); } };
 $("briefRow").addEventListener("click", (e) => { const b = e.target.closest("[data-brief-mode]"); if (b) setMode(b.dataset.briefMode); });
 app.on("brief-mode", markMode);
-app.on("brief", () => { const id = frontAlert()?.entity?.id ?? null; app.eachView((v) => { v.announced = id; v.announcedAlert = frontAlert()?.id ?? null; v.dirty = true; }); });
+app.on("brief", () => { const id = frontAlert()?.entity?.id ?? null; app.eachView((v) => { v.announce?.(id, frontAlert()?.id ?? null); }); });
 
 // ------------------------------------------------------------------ end of shift
 let shiftShown = null;

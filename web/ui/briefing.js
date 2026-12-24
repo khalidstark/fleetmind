@@ -189,7 +189,7 @@ function spotIn(view, e) {
 // The square of page the ring takes on the 3D floor, for the labels there to step aside.
 export function ringOn3d() {
   const f = front?.kind === "problem" && !leaving && floors().find(([v]) => v === "3d"), s = f && spotIn("3d", subject()); if (!s) return null;
-  const o = over.getBoundingClientRect(), x = o.x + f[1].x + s.x, y = o.y + f[1].y + s.y, r = s.r * 0.72;
+  const o = over.getBoundingClientRect(), x = o.x + f[1].x + s.x, y = o.y + f[1].y + s.y, r = s.r;
   return { left: x - r, right: x + r, top: y - r, bottom: y + r };
 }
 function floors() { return [["3d", rectOf("floor3d")], ["2d", rectOf("floor2d")]].filter(([, r]) => r && r.w > 40 && r.h > 40); }
@@ -205,7 +205,7 @@ function put() {
   const area = main && main[1].w > 430 && main[1].h > 230 ? main[1] : { x: 0, y: 72, w: W, h: H - 72 };       // no floor in sight: below the heads, so every panel can still be closed
   const maxH = Math.min(size.h || 1e4, area.h - 2 * M);      // it stays on the floor: the steps scroll, the buttons do not
   const s = main && spotIn(main[0], subject()), sx = s && main[1].x + s.x, sy = s && main[1].y + s.y;
-  box.classList.toggle("tight", area.h < 430);
+  box.classList.toggle("tight", area.h < 480);
   // a narrow floor: beside the spot there may be room for a slimmer one
   let w = Math.min(size.w, area.w - 2 * M);
   if (s) { const beside = Math.max(area.x + area.w - M - (sx + s.r + 9), sx - s.r - 9 - area.x - M); if (beside < w && beside >= 300) w = beside; }

@@ -10,22 +10,21 @@ const FRAG = `uniform vec3 color; uniform vec3 ink; uniform float time, travelle
   void main(){
     float d = vRib.x, across = abs(vRib.y - 0.5) * 2.0;
     float body = 1.0 - smoothstep(0.82, 1.0, across);
-    float rim = smoothstep(0.55, 0.8, across) * body;
-    float t = fract((d + across * 0.13 - time * speed) / 0.62);
-    float chev = smoothstep(0.0, 0.05, t) * (1.0 - smoothstep(0.26, 0.31, t));
+    float t = fract((d + across * 0.13 - time * speed) / 0.9);
+    float chev = smoothstep(0.0, 0.04, t) * (1.0 - smoothstep(0.2, 0.24, t));
     float a; vec3 c;
     if (ghost > 0.5) {
       float dash = step(0.5, fract(d / 0.36));
-      a = body * dash * 0.75; c = vec3(0.55, 0.58, 0.62);
+      a = body * dash * 0.6; c = vec3(0.55);
     } else {
-      a = body * (0.42 + 0.58 * chev);
-      c = mix(color, ink, rim * 0.35);
-      c = mix(c, vec3(1.0), chev * (1.0 - across) * 0.25);
+      // a neutral lane; only the small chevrons streaming along it carry the forklift's colour
+      a = body * mix(0.26, 1.0, chev);
+      c = mix(ink, color, chev);
       float behind = smoothstep(travelled + 0.15, travelled - 1.2, d);
       a *= 1.0 - behind;
       a *= smoothstep(total + 0.05, total - 0.35, d) * 0.6 + 0.4;
     }
-    gl_FragColor = vec4(c * 1.15, a * opacity);
+    gl_FragColor = vec4(c, a * opacity);
   }`;
 
 // Cell list -> smooth polyline (corners rounded) in root space at height y.
@@ -78,14 +77,14 @@ export class Routes {
   constructor(view) {
     this.v = view; this.g = new THREE.Group(); view.root.add(this.g);
     this.byId = new Map(); this.ghosts = [];
-    this.endGeo = new THREE.RingGeometry(0.16, 0.26, 40); this.endGeo.rotateX(-Math.PI / 2);
+    this.endGeo = new THREE.RingGeometry(0.17, 0.205, 40); this.endGeo.rotateX(-Math.PI / 2);
     this.endGeo.userData.shared = true;
     this.dotGeo = new THREE.CircleGeometry(0.1, 24); this.dotGeo.rotateX(-Math.PI / 2);
   }
 
   material(colour, ghost) {
     return new THREE.ShaderMaterial({
-      uniforms: { color: { value: new THREE.Color(colour) }, ink: { value: new THREE.Color("#1c2430") }, time: { value: 0 }, travelled: { value: 0 },
+      uniforms: { color: { value: new THREE.Color(colour) }, ink: { value: new THREE.Color(this.v.theme.ink) }, time: { value: 0 }, travelled: { value: 0 },
         opacity: { value: 1 }, ghost: { value: ghost ? 1 : 0 }, total: { value: 1 }, speed: { value: 0.9 } },
       vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide,
       polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
@@ -126,24 +125,17 @@ export class Routes {
       const mat = this.material(colours[r.id] || "#2f6fd6", false);
       mat.uniforms.total.value = total;
       const mesh = new THREE.Mesh(g, mat); mesh.layers.set(OVERLAY); mesh.renderOrder = 2; mesh.frustumCulled = false;
-      const endMat = new THREE.MeshBasicMaterial({ color: colours[r.id], transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5, side: THREE.DoubleSide });
+      const endMat = new THREE.MeshBasicMaterial({ color: this.v.theme.ink, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5, side: THREE.DoubleSide });
       const end = new THREE.Mesh(this.endGeo, endMat); end.position.copy(pts[pts.length - 1]); end.position.y += 0.002; end.layers.set(OVERLAY); end.renderOrder = 3;
       const dot = new THREE.Mesh(this.dotGeo, new THREE.MeshBasicMaterial({ color: colours[r.id], transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5, side: THREE.DoubleSide }));
       dot.position.copy(end.position); dot.layers.set(OVERLAY); dot.renderOrder = 3;
       this.g.add(mesh, end, dot);
       R = { id: r.id, cells: route.map((c) => c.slice()), last: route, pts, cum, total, mesh, end, dot, prog: 0, width: 0.22, colour: colours[r.id] };
-      R.eta = this.v.labels.make("fm3d-eta", "", { fade: [1.3, 2.1], center: [0.5, 1.25] });
+      R.eta = this.v.labels.make("fm3d-eta", "", { fade: [1.3, 2.1], center: [0.5, 1.4] });
       R.eta.element.style.setProperty("--c", colours[r.id]);
       R.eta.position.copy(end.position).add(new THREE.Vector3(0, 0.05, 0)); this.g.add(R.eta);
       this.updateEta(R, r, fleetTime);
       this.byId.set(r.id, R);
-    });
-    // chips of routes that end at the same place sit side by side instead of on top of each other
-    const ends = [...this.byId.values()].filter((R) => R.eta);
-    ends.forEach((R, i) => {
-      const k = ends.slice(0, i).filter((Q) => Q.end.position.distanceTo(R.end.position) < 2.2).length;
-      const cx = k === 0 ? 0.5 : k % 2 ? -0.62 - 1.12 * ((k - 1) >> 1) : 1.62 + 1.12 * ((k - 2) >> 1);
-      R.eta.center.set(cx, 1.25);
     });
     for (const [id, R] of this.byId) if (!seen.has(id)) { this.drop(R); this.byId.delete(id); }
   }

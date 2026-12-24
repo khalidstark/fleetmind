@@ -106,6 +106,7 @@ export function kitMaterials(kit, theme, pbr) {
 
 const _ringGeo = new THREE.RingGeometry(0.5, 0.6, 48); _ringGeo.userData.shared = true;
 const _blobGeo = new THREE.PlaneGeometry(1, 1); _blobGeo.rotateX(-Math.PI / 2); _blobGeo.userData.shared = true;
+const _markGeo = new THREE.RingGeometry(0.62, 0.68, 48); _markGeo.rotateX(-Math.PI / 2); _markGeo.userData.shared = true;
 const _batGeo = new THREE.RingGeometry(0.47, 0.53, 64, 1); _batGeo.rotateX(-Math.PI / 2); _batGeo.userData.shared = true;
 
 // Ground arc showing the battery: its length is the charge left, turquoise when full, orange, then red.
@@ -152,8 +153,8 @@ export class Forklift {
     this.battery = new THREE.Mesh(_batGeo, batteryMaterial()); this.battery.position.y = 0.012; this.battery.layers.set(OVERLAY); g.add(this.battery);
     this.halo = new THREE.Mesh(_ringGeo, new THREE.MeshBasicMaterial({ color: "#d63a2f", transparent: true, depthWrite: false, opacity: 0 }));
     this.halo.rotation.x = -Math.PI / 2; this.halo.position.y = 0.015; this.halo.layers.set(OVERLAY); g.add(this.halo);
-    this.haloGlow = new THREE.Mesh(_blobGeo, new THREE.MeshBasicMaterial({ map: glowTexture(), color: "#d63a2f", transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }));
-    this.haloGlow.scale.setScalar(2.2); this.haloGlow.position.y = 0.01; this.haloGlow.layers.set(OVERLAY); g.add(this.haloGlow);
+    this.haloGlow = new THREE.Mesh(_markGeo, new THREE.MeshBasicMaterial({ color: "#d63a2f", transparent: true, depthWrite: false, opacity: 0 }));
+    this.haloGlow.position.y = 0.01; this.haloGlow.layers.set(OVERLAY); g.add(this.haloGlow);
     // state
     this.yaw = Math.atan2(-robot.heading[1], robot.heading[0]); this.yawNode.rotation.y = this.yaw;
     this.roll = 0; this.liftY = 0; this.wheel = 0; this.flick = 0; this.selected = false;
@@ -203,19 +204,19 @@ export class Forklift {
     this.beacon.visible = beaconOn;
     const pulse = 0.5 + 0.5 * Math.sin(now / 160);
     const bc = charging ? th.turquoise : offline ? "#8b93a0" : crit ? th.red : th.orange;
-    this.amber.color.set(bc); if (this.amber.emissive) { this.amber.emissive.set(bc); this.amber.emissiveIntensity = offline ? 0.4 : 3 + 4 * pulse; }
+    this.amber.color.set(bc); if (this.amber.emissive) { this.amber.emissive.set(bc); this.amber.emissiveIntensity = offline ? 0.4 : 1.2 + 1.2 * pulse; }
     this.glow.visible = beaconOn && !offline;
-    if (this.glow.visible) { this.glow.material.color.set(bc); this.glow.material.opacity = charging ? 0.5 + 0.2 * pulse : 0.35 + 0.65 * pulse; this.glow.scale.setScalar(0.45 + 0.35 * pulse); }
+    if (this.glow.visible) { this.glow.material.color.set(bc); this.glow.material.opacity = charging ? 0.3 : 0.2 + 0.3 * pulse; this.glow.scale.setScalar(0.3 + 0.12 * pulse); }
     if (this.status) {
       const sc = crit ? th.red : blocked ? th.orange : offline ? "#59616b" : charging ? th.turquoise : r.status === "idle" || r.status === "paused" ? "#5d7fae" : th.turquoise;
-      this.status.color.set(sc); this.status.emissive.set(sc); this.status.emissiveIntensity = offline ? 0 : crit ? 2 + 3 * pulse : 1.6;
+      this.status.color.set(sc); this.status.emissive.set(sc); this.status.emissiveIntensity = offline ? 0 : crit ? 0.9 + 0.9 * pulse : 0.8;
     }
     // red halo on a broken forklift
     const haloK = crit ? (now % 1100) / 1100 : 0;
-    this.halo.visible = this.haloGlow.visible = crit;
+    this.halo.visible = this.haloGlow.visible = crit && !st.announced;       // while the briefing rings it, one ring is enough
     if (crit) {
       this.halo.scale.setScalar(1 + haloK * 0.9); this.halo.material.opacity = 1 - haloK; this.halo.material.color.set(th.red);
-      this.haloGlow.material.opacity = 0.55 + 0.25 * pulse; this.haloGlow.material.color.set(th.red);
+      this.haloGlow.material.opacity = 0.7 + 0.3 * pulse; this.haloGlow.material.color.set(th.red);
     }
     // battery arc: shown when low, selected, or flagged by an alert
     const b = (st.battery ?? 100) / 100, showBat = st.selected || b < 0.3 || st.alertBattery || charging;

@@ -217,6 +217,7 @@ export class MapView {
     const [x, y] = this.toScreen(c[0] + 0.5, c[1] + 0.5);
     return { x, y, r: Math.max(24, cs * 1.15) };
   }
+  announce(entity, alert) { this.announced = entity; this.announcedAlert = alert; this.dirty = true; }
   aisle(id) { return this.layout.aisles.find((a) => a.name === id || a.id === id || a.name === `Aisle ${id}`); }
   flyTo(e) {
     if (!e || !this.layout) return;

@@ -393,9 +393,9 @@ body.is-offline .mapwrap > canvas { filter: grayscale(.7) brightness(.92); }
   border: 1px solid var(--frame); border-radius: var(--r-ctl); padding: 5px 9px; font-size: 11px; line-height: 1.4;
 }
 .sourcenote a { color: inherit; }
-/* the heat scale is data: never picked, to picked most often */
+/* the heat scale is data, in the colours of the bars on the 3D racks: never picked, to picked most often */
 .sourcenote i { display: inline-block; width: 46px; height: 7px; border-radius: 2px; vertical-align: middle; margin: 0 4px;
-  background: linear-gradient(90deg, #8a929c 0 14%, #ffe58a 14%, #f08c1a 60%, #c2161f); }
+  background: linear-gradient(90deg, #8a929c 0 14%, #4f86cf 14%, #e8770e 57%, #d63a2f); }
 .connecting {
   position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; z-index: 20;
   background: var(--map-bg); text-align: center; padding: 20px;

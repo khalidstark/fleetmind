@@ -200,7 +200,7 @@ class Orchestrator:
             # its order was cancelled while the forklift was handling the pallet: it is delivered all
             # the same, so it counts for the truck again (else the truck shows 3 of 0)
             s.trucks[task.truck].needed += 1
-        if p["type"] == "picked" and task:
+        if p["type"] == "picked" and task and task.status != "done":     # done: another forklift brought it
             task.status = "picked"
         elif p["type"] == "dropped" and task and task.status != "done":
             task.status, task.robot = "done", r.id
@@ -208,8 +208,9 @@ class Orchestrator:
             truck.loaded += 1
             s.kpi["delivered"] += 1
             s.deliveries.append(s.tick)
-            if task.id in r.queue:
-                r.queue.remove(task.id)
+            for x in s.robots.values():            # a replacement sent for the same pallet can stop
+                if task.id in x.queue:
+                    x.queue.remove(task.id)
             if truck.remaining == 0:
                 truck.done_tick, truck.eta = s.tick, None
                 nxt = [t for t in s.active_trucks() if not t.hold]

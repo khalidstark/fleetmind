@@ -211,3 +211,24 @@ def test_an_absurd_order_is_refused_and_an_unknown_truck_is_named():
         await s.say("Move 4 pallets from shelf A to Truck 1")
         assert "no Truck 77" in await s.say("why is Truck 77 late")
     run(go())
+
+
+def test_a_pallet_fetched_twice_is_loaded_once():
+    """Forklift A breaks down with a pallet on its fork, B is sent for a replacement, A is repaired
+    and delivers after all: B's pallet must not count the same order line again."""
+    async def go():
+        s = make()
+        st, o = s.fleet.s, s.fleet
+        await s.say("Move 1 pallet from shelf A to Truck 1")
+        tid = next(iter(st.tasks))
+        a, b = list(st.robots)[:2]
+        o._progress({"type": "picked", "robot": a, "task": tid})
+        st.tasks[tid].status, st.tasks[tid].robot = "assigned", b      # A broke down, B is sent instead
+        st.robots[b].queue = [tid]
+        o._progress({"type": "dropped", "robot": a, "task": tid})
+        assert tid not in st.robots[b].queue                           # B need not fetch it any more
+        o._progress({"type": "picked", "robot": b, "task": tid})       # but it was already lifting it
+        o._progress({"type": "dropped", "robot": b, "task": tid})
+        t = st.trucks["Truck 1"]
+        assert (t.loaded, t.needed, st.kpi["delivered"]) == (1, 1, 1)
+    run(go())

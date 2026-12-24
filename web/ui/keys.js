@@ -90,7 +90,7 @@ document.addEventListener("keydown", (e) => {
   if (k === "A" && e.shiftKey) { togglePanel("alerts"); return; }
   if (k === "H" && e.shiftKey) { togglePanel("decided"); return; }
   if (k === "l" || k === "L") { togglePanel("logs"); return; }
-  if (/^[a-fA-F]$/.test(k) && !e.shiftKey) {
+  if (/^[a-jA-J]$/.test(k) && !e.shiftKey) {
     const robots = app.st.snap?.fleet.robots || [];
     const r = robots.find((f) => f.name.split(" ").pop().toLowerCase() === k.toLowerCase());
     if (r) app.select(app.view.selected === r.id ? null : r.id);

@@ -248,3 +248,12 @@ def test_one_breakdown_is_not_shown_as_two():
             s.event("repair", robot=rid)
             await s.step(3)
     run(go())
+
+
+def test_the_digest_after_a_restart_says_so():
+    async def go():
+        s = make()
+        await s.step(5)
+        assert "restarted" in s.fleet.advisor.digest(5000)["text"]
+        assert "restarted" not in s.fleet.advisor.digest(2)["text"]
+    run(go())

@@ -72,7 +72,7 @@ if (v3?.setQuality) {
   $("qualityRow").hidden = false;
   const mark = () => { const q = v3.quality; for (const b of document.querySelectorAll("[data-quality]")) { const on = b.dataset.quality === q; b.classList.toggle("on", on); b.setAttribute("aria-checked", String(on)); } };
   $("qualityRow").addEventListener("click", (e) => { const b = e.target.closest("[data-quality]"); if (b) { v3.setQuality(b.dataset.quality); mark(); } });
-  mark(); setTimeout(mark, 2600);  // the view settles its own tier after a short probe
+  mark(); $("qualityRow").closest(".menu")?.addEventListener("click", mark);  // the view settles its own tier, per warehouse
 }
 
 // ------------------------------------------------------------------ messages from the server

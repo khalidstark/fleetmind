@@ -99,7 +99,7 @@ export function addChat(list) {
       else if (!req && pending.size) pending.delete(pending.keys().next().value);   // older server: first reply answers the oldest
       if (m.meta?.error) failed = null;
       // earlier clarification buttons are done once FleetMind says something new
-      log.querySelectorAll(".msg-actions button.choice:not(.used)").forEach((b) => b.classList.add("used"));
+      log.querySelectorAll(".msg-actions button.choice:not(.used)").forEach(use);
       if (!visible()) unread++;
     }
     const node = msgNode(m);
@@ -114,14 +114,19 @@ export function addChat(list) {
 }
 export function clearChat() { log.innerHTML = ""; pending.clear(); failed = null; unread = 0; badge(); schedule("stage"); }
 
+// An answered button stays readable but does nothing more, from the mouse or the keyboard: an old "Yes"
+// must not answer a newer question.
+function use(b) { b.classList.add("used"); b.setAttribute("aria-disabled", "true"); }
+
 log.addEventListener("click", (e) => {
+  if (e.target.closest(".used")) return;
   const s = e.target.closest("[data-say]"), a = e.target.closest("[data-action]"), r = e.target.closest(".trace-link");
   if (r) { app.emit("show-run", r.dataset.run); return; }
-  if (s) { if (say(s.dataset.say)) s.closest(".msg-actions")?.querySelectorAll("button.choice").forEach((b) => b.classList.add("used")); return; }
+  if (s) { if (say(s.dataset.say)) s.closest(".msg-actions")?.querySelectorAll("button.choice").forEach(use); return; }
   if (!a) return;
   let act; try { act = JSON.parse(a.dataset.action); } catch { return; }
   const run = act.run ?? a.closest(".msg")?.dataset.run;
-  if (act.kind === "suggestion" && act.suggestion) { import("./suggest.js").then((m) => m.answerSuggestion(act.suggestion, true)); a.classList.add("used"); }
+  if (act.kind === "suggestion" && act.suggestion) { import("./suggest.js").then((m) => m.answerSuggestion(act.suggestion, true)); use(a); }
   else if (act.kind === "why") { if (run != null) app.emit("show-run", run); else say(act.text || "Why?"); }
   else say(act.text || act.label);
 });

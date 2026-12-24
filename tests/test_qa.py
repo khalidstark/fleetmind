@@ -248,3 +248,35 @@ def test_one_breakdown_is_not_shown_as_two():
             s.event("repair", robot=rid)
             await s.step(3)
     run(go())
+
+
+def test_the_digest_after_a_restart_says_so():
+    async def go():
+        s = make()
+        await s.step(5)
+        assert "restarted" in s.fleet.advisor.digest(5000)["text"]
+        assert "restarted" not in s.fleet.advisor.digest(2)["text"]
+    run(go())
+
+
+@pytest.mark.parametrize("status, after, told", [
+    ("picked", "pending", "its 1 pallet to the other forklifts"),      # still wanted: another forklift fetches one
+    ("cancelled", "cancelled", "It had no pallets queued"),            # not wanted any more: it stays cancelled
+    ("done", "done", "It had no pallets queued")])                     # another forklift already brought it
+def test_a_breakdown_with_a_pallet_on_the_fork_and_nothing_queued(status, after, told):
+    async def go():
+        s = make()
+        st = s.fleet.s
+        await s.say("Move 1 pallet from shelf A to Truck 1")
+        for _ in range(200):
+            await s.step()
+            r = next((x for x in st.robots.values() if x.load), None)
+            if r:
+                break
+        task = st.tasks[r.load["taskId"]]
+        task.status, r.queue = status, []
+        out = {"headline": [], "counted": 0, "alerts": [], "post": []}
+        s.fleet._apply_incident({"type": "breakdown", "robot": r.id, "error": "Drive motor fault"}, out, 1)
+        assert task.status == after
+        assert told in " ".join(out["headline"]) and "0 pallets" not in " ".join(out["headline"])
+    run(go())

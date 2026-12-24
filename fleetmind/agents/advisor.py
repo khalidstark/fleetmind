@@ -648,7 +648,8 @@ class AdvisorAgent:
     def digest(self, since_tick: int) -> dict:
         """'While you were away': what happened since a tick, for a page that comes back."""
         s = self.s
-        since_tick = min(s.tick, max(0, int(since_tick)))      # a tick from before a restart is not in the future
+        restarted = int(since_tick) > s.tick                   # a tick from before a restart or a reset
+        since_tick = min(s.tick, max(0, int(since_tick)))
         rep = self.o.reporter
         items = []
         for m in s.history["chat"]:
@@ -667,7 +668,9 @@ class AdvisorAgent:
         if raised:
             parts.append(f"{len(raised)} alert{'s' if len(raised) != 1 else ''}, "
                          f"{sum(1 for a in raised if a.state == 'resolved')} already cleared")
-        if not moved and not loaded and not raised:
+        if restarted:
+            text = "The warehouse was restarted while you were away. Orders from before that are gone: give them again."
+        elif not moved and not loaded and not raised:
             text = f"Nothing new happened in the last {mins} min."
         else:
             text = f"In the last {mins} min: " + ", ".join(parts) + "."

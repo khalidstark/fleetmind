@@ -375,7 +375,7 @@ body.is-offline .mapwrap > canvas { filter: grayscale(.7) brightness(.92); }
 
 /* ------------------------------------------------ map messages and states */
 .caption {
-  position: absolute; left: 50%; bottom: 62px; transform: translateX(-50%); width: max-content; max-width: min(640px, 80%); z-index: 8;
+  position: relative; align-self: center; width: max-content; max-width: min(640px, 80%);   /* above the forklifts, however many rows they take */
   background: var(--ink); color: var(--on-ink); padding: 10px 16px 11px; border-radius: var(--r-card); font-size: 16px; line-height: 1.3; letter-spacing: -.01em;
 }
 /* the step count is kept for screen readers, not drawn */
@@ -393,9 +393,9 @@ body.is-offline .mapwrap > canvas { filter: grayscale(.7) brightness(.92); }
   border: 1px solid var(--frame); border-radius: var(--r-ctl); padding: 5px 9px; font-size: 11px; line-height: 1.4;
 }
 .sourcenote a { color: inherit; }
-/* the heat scale is data: never picked, to picked most often */
+/* the heat scale is data: never picked, to picked most often. Same colours as heat() in 3d/world.js */
 .sourcenote i { display: inline-block; width: 46px; height: 7px; border-radius: 2px; vertical-align: middle; margin: 0 4px;
-  background: linear-gradient(90deg, #8a929c 0 14%, #ffe58a 14%, #f08c1a 60%, #c2161f); }
+  background: linear-gradient(90deg, #8a929c 0 14%, #4f86cf 14%, #e8770e 57%, #d63a2f); }
 .connecting {
   position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; z-index: 20;
   background: var(--map-bg); text-align: center; padding: 20px;
@@ -569,14 +569,14 @@ body.is-offline .mapwrap > canvas { filter: grayscale(.7) brightness(.92); }
 .bus-rows { position: absolute; left: 0; right: 0; top: 0; }
 .busrow {
   position: absolute; left: 0; right: 0; height: 42px; padding: 4px 6px 4px 2px; border-bottom: 1px solid var(--line); cursor: pointer;
-  display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 8px; align-content: center; font-size: 12.5px;
+  display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 8px; align-content: center; font-size: 12.5px; line-height: 16px;
 }
 .busrow:hover, .busrow.sel { background: color-mix(in srgb, var(--ink) 6%, var(--panel)); }
-.busrow .dir { font-weight: 700; line-height: 1.5; min-width: 46px; }
+.busrow .dir { font-weight: 700; min-width: 46px; }
 .busrow.down .dir { color: var(--info-ink); }
 .busrow.up .dir { color: var(--caution-ink); }
 .busrow.site .dir { color: var(--ink-2); }
-.busrow .topic { font: 500 11px/1.6 var(--mono); color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.busrow .topic { font: 500 11px/16px var(--mono); color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .busrow .sum { grid-column: 1 / -1; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .businspect, .buspins { border: 1px solid var(--line-2); border-radius: var(--r-ctl); margin-top: 8px; background: var(--panel); flex: none; }
 .buspins { margin: 0 0 8px; max-height: 30%; overflow: auto; }
@@ -662,10 +662,9 @@ body.is-offline .mapwrap > canvas { filter: grayscale(.7) brightness(.92); }
 @keyframes pop { from { opacity: 0; transform: translateY(-4px) scale(.98); } to { opacity: 1; transform: none; } }
 @keyframes popd { from { opacity: 0; transform: translateY(8px) scale(.985); } to { opacity: 1; transform: none; } }
 @keyframes popc { from { opacity: 0; transform: translate(-50%, calc(-50% + 8px)) scale(.98); } to { opacity: 1; transform: translate(-50%, -50%); } }
-@keyframes popx { from { opacity: 0; transform: translateX(-50%) translateY(8px); } to { opacity: 1; transform: translateX(-50%); } }
 .msg, .run, .act { animation: rise .22s var(--ease) both; }
 .menu-list { animation: pop .14s var(--ease) both; transform-origin: top right; }
-.caption { animation: popx .24s var(--ease) both; }
+.caption { animation: pop .24s var(--ease) both; }
 .hint.show { animation: pop .16s var(--ease) both; }
 
 /* Squircles: continuous-curvature corners where the browser supports them. A squircle at the same radius reads tighter than a circle. */
@@ -761,7 +760,7 @@ body.is-offline .mapwrap > canvas { filter: grayscale(.7) brightness(.92); }
   .pill-status { display: none; }
   .sourcenote { display: none; }
   .toasts { width: auto; left: 10px; top: 52px; }
-  .caption { font-size: 14px; bottom: 56px; max-width: 92%; }
+  .caption { font-size: 14px; max-width: 92%; }
   .tab { padding: 8px 6px 9px; font-size: 14px; }
   .keygrid { grid-template-columns: 1fr; }
   .shiftdone .sumgrid { grid-template-columns: repeat(2, 1fr); row-gap: 10px; }

@@ -88,7 +88,7 @@ document.addEventListener("keydown", (e) => {
   if (k === ".") { app.control("step"); return; }
   if (k === "v" || k === "V") { app.toggleView(); return; }
   if (k === "A" && e.shiftKey) { centreOpen() ? closeCentre() : openCentre(); return; }
-  if (/^[a-fA-F]$/.test(k) && !e.shiftKey) {
+  if (/^[a-jA-J]$/.test(k) && !e.shiftKey) {
     const robots = app.st.snap?.fleet.robots || [];
     const r = robots.find((f) => f.name.split(" ").pop().toLowerCase() === k.toLowerCase());
     if (r) app.select(app.view.selected === r.id ? null : r.id);

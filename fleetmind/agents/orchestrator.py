@@ -399,11 +399,6 @@ class Orchestrator:
             if name == "fleetmind" and n > PORTFOLIO_MAX else None)
         return th("planner", "compare", f"{plan['solver']} planned {plural(n, 'pallet')} over {plural(k, 'forklift')}.",
                   why, None, facts, plan["ms"])
-
-    def _decide(self, out: Run, say: str, why: str | None = None, options: list[dict] | None = None,
-                facts: list | None = None) -> dict:
-        """A decide step by the orchestrator (the hand-over is filled in when the run ends)."""
-        return th("orchestrator", "decide", say, why, options, facts)
     def _run_for(self, trigger: dict) -> tuple[int, dict | None]:
         """Which run a trigger belongs to. A reroute or a traffic hold-up a few steps after an
         incident, for a forklift that incident touched, has the same cause: it joins that run."""
@@ -1625,6 +1620,9 @@ def _asked_text(intents: list[dict], text: str) -> str:
 
 def _first_sentence(text: str) -> str:
     line = text.split("\n")[0]
+    for lead in ("Understood: ", "Done: ", "Okay: ", "Okay, "):
+        if line.startswith(lead) and len(line) > len(lead):
+            line = line[len(lead)].upper() + line[len(lead) + 1:]
     for stop in (". ", "? ", "! "):
         k = line.find(stop)
         if 0 < k < 120:

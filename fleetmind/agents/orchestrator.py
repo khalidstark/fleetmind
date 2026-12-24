@@ -1214,9 +1214,11 @@ class Orchestrator:
             out["counted"] += 1
             carried = (r.load or {}).get("taskId")
             n = self._release(r.id, keep_carried=False)
-            if carried and carried in s.tasks:
+            held = s.tasks.get(carried or "")
+            if held and held.status not in ("done", "cancelled"):
                 # the pallet is stuck on the broken forklift: a replacement is picked from the shelf
-                s.tasks[carried].status, s.tasks[carried].robot = "pending", None
+                n += held.status != "pending"              # it was no longer in the queue, so not counted yet
+                held.status, held.robot = "pending", None
             r.clear_order()
             s.log("monitor", f"{r.name} broke down", f"{inc.get('error')} at {s.place(r.pos)}", "alert", run)
             a, _ = s.alerts.raise_("breakdown", robot_entity(r), f"{r.name} broke down",
@@ -1227,7 +1229,7 @@ class Orchestrator:
             s.log("orchestrator", "Monitor asks the Planner to re-plan", f"{plural(n, 'pallet')} released for reassignment", "action", run)
             out["headline"].append(f"{r.name} has broken down ({inc.get('error')}) at {s.place(r.pos)}. "
                                    + (f"I gave its {n} pallet{'s' if n != 1 else ''} to the other forklifts and "
-                                      "they route around it." if n or carried else
+                                      "they route around it." if n else
                                       "It had no pallets queued; the others route around it."))
             out["post"].append(("eta", None))
             out.update(replan=True, commit=True)

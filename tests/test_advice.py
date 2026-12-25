@@ -232,6 +232,8 @@ def test_a_late_forecast_that_waits_for_a_charge_says_so_instead_of_hundreds_of_
     async def go():
         s = await one_low_forklift()
         f = s.fleet.s
+        for t in (f.trucks["Truck 1"], f.trucks["Truck 2"]):
+            t.departs_tick = f.tick + 1200             # agreeing moved the departures past the charge: they are brought forward again
         await s.step(20)
         late = [a for a in f.alerts.alerts.values() if a.rule == "deadline" and a.state != "resolved"]
         assert late

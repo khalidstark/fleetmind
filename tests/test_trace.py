@@ -113,7 +113,7 @@ def test_team_size_alternatives_are_the_forecasts_really_compared():
         s = sim()
         f = s.fleet.s
         t2 = f.trucks["Truck 2"]
-        t2.departs_tick = f.tick + 200
+        t2.departs_tick = f.tick + 260
         await s.say("Move 6 pallets from shelf A to Truck 2 with 1 forklift")
         steps, _ = check_chain(f, 1)
         job = next(t for t in steps if t["say"].startswith("New job"))

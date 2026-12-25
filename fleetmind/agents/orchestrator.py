@@ -707,11 +707,11 @@ class Orchestrator:
             s.stage = None                         # nothing was sent: the stage ends with the reply
         if text:
             kind = run.get("kind", "reply")
-            if run.get("choices") and kind == "reply":
-                kind = "question"
-            elif kind == "reply" and self.pending and self.pending.get("run") == run["run"] \
+            if kind == "reply" and self.pending and self.pending.get("run") == run["run"] \
                     and self.pending["kind"] == "confirm":
                 kind = "confirm"
+            elif run.get("choices") and kind == "reply":
+                kind = "question"
             s.log("reporter", "Reported to supervisor", text.split("\n")[0][:140], "info", run["run"],
                   thought=th("reporter", "report", "Told you: " + _first_sentence(text),
                              "It needs your answer." if kind in ("question", "confirm") else None))
@@ -858,8 +858,10 @@ class Orchestrator:
             return
         where = ("shelf " + names[0]) if len(names) == 1 else "shelves " + self.reporter.join(names)
         self._resolve_departure(i)
+        self._move_run = run
+        before = (truck.departs, truck.departs_tick, truck.risk_warned, truck.rank)
         if i.get("departs") and not i.get("_confirmed"):
-            self._set_departure(truck, i["departs"], run)
+            self._set_departure(truck, i["departs"], None, quiet=True)     # tried out: kept only if the order is
         self._widen_cmp = None
         widened = None if i.get("_confirmed") else self._widen_team(truck, names, n, i.get("forklifts"))
         if widened:
@@ -873,17 +875,11 @@ class Orchestrator:
                 self._passed_told[truck.id] = truck.departs_tick
                 i["_passed_note"] = (f"{truck.id}'s departure time ({truck.departs}) has passed, so I load it as soon "
                                      f"as I can. Say \"{truck.id} leaves at\" a new time if it has one.")
-        if late:
-            mins, k = late
-            need = s.clock.minutes(self._order_ticks(truck, names, n, k))
-            charge = self.advisor.charge_reason(truck)     # from the forecast just made
-            span = self.advisor.span
-            self._ask("confirm", i, (f"{n} pallets from {where} cannot be loaded before {truck.id} leaves at "
-                                     f"{truck.departs}: {charge}. Go ahead? (yes / no)") if charge else
-                      f"{n} pallets from {where} need about {span(need)} with {k} forklift{'s' if k != 1 else ''}, so "
-                      f"{truck.id} would leave about {span(mins)} after its {truck.departs} departure. Go ahead? (yes / no)",
-                      out, run)
+        if late or (not i.get("_confirmed") and self._nobody_works()):
+            self._offer_nearest(i, truck, names, n, where, late, before, out, run)
             return
+        if i.get("_nearest"):
+            self._refresh_nearest(i, truck, names, n)
         if not (self.pending and self.pending.get("run") == run):
             self.pending = None
         picks = self._picks_for(names, n)
@@ -924,6 +920,7 @@ class Orchestrator:
                     {"label": plural(best, "forklift") if best < len(s.robots) else "Every free forklift",
                      "result": "on time" if late_best <= 0 else f"{late_best} min late", "chosen": True, "why_not": None}]
         why = ("The forecast for each team size was compared with its departure." if opts else
+               f"You agreed to the nearest plan that works: {truck.id} leaves at {truck.departs}." if i.get("_nearest") else
                "You confirmed it even though it may be late." if i.get("_confirmed") else
                f"The forecast loads it before {truck.departs}.")
         s.log("orchestrator", "New loading job", f"{plural(n, 'pallet')} from {where} to {truck.id}{using}", "action", run,
@@ -936,6 +933,167 @@ class Orchestrator:
         out["replan"] = True
         if job.urgent:
             out["commit"] = False
+
+    # ---------------------------------------------------------------- an order that cannot be met
+    def _nobody_works(self) -> str | None:
+        """Why no forklift can take an order at all, or None if at least one can (or will, once resumed)."""
+        fleet = list(self.s.robots.values())
+        if any(r.online and not r.broken for r in fleet):
+            return None
+        broken = [r.short for r in fleet if r.broken]
+        silent = [r.short for r in fleet if not r.broken]
+        part = lambda ids, one, many: f"{'Forklift' if len(ids) == 1 else 'Forklifts'} {self.reporter.join(ids)} {one if len(ids) == 1 else many}"
+        return " and ".join(([part(broken, "is broken", "are broken")] if broken else [])
+                            + ([part(silent, "has no signal", "have no signal")] if silent else [])) or "there are no forklifts"
+
+    def _try_order(self, truck, names: list[str], n: int, team: int | None, rank: float | None = None) -> dict[str, int]:
+        """Steps until each truck is loaded if this order joins the floor now: the plan is really solved and
+        played out, on the same scale as the ready times on screen, and then every trace of it is undone."""
+        s = self.s
+        orders = [(tr, pick, k) for tr, pick, k in (self.pending or {}).get("extra", [])
+                  if self.pending.get("run") == self._move_run] + [(truck.id, pick, team) for _, _, pick in self._picks_for(names, n)]
+        saved, seq, ids, jobs = {t.id: (t.needed, t.rank) for t in s.trucks.values()}, s._seq, [], {}
+        try:
+            if rank is not None and not truck.pinned and not truck.late:
+                truck.rank = rank
+            if orders and self.pending and self.pending.get("run") == self._move_run:
+                for tr, r in self.pending.get("ranks", {}).items():      # where those trucks will stand once agreed
+                    if tr != truck.id and not s.trucks[tr].pinned and not s.trucks[tr].late:
+                        s.trucks[tr].rank = r
+            for tr, pick, k in orders:
+                if (tr, k) not in jobs:
+                    job = jobs[(tr, k)] = Job(s.next_id("try-"), tr, "", 0, k if k and k < len(s.robots) else None, False, created=s.tick)
+                    s.jobs[job.id] = job
+                tid = s.next_id("try-T")
+                s.tasks[tid] = Task(tid, jobs[(tr, k)].id, tr, "", pick, pick, created=s.tick)
+                ids.append(tid)
+                s.trucks[tr].needed += 1
+            played = self.planner.whatif(commit=True, limit_ms=max(60, s.rules["whatif_ms"]))
+            queue = self.planner.forecast()
+        finally:
+            for tid in ids:
+                s.tasks.pop(tid, None)
+            for job in jobs.values():
+                s.jobs.pop(job.id, None)
+            for t in s.trucks.values():
+                t.needed, t.rank = saved[t.id]
+            s._seq = seq
+        out = dict(queue)
+        for tid, v in played.items():
+            if v is not None and tid in out:
+                # more pallets than one plan holds, or a wait at the charger: only the queueing model covers those
+                out[tid] = max(out[tid], math.ceil(v * self.planner.TRAFFIC))
+        return out
+
+    def _nearest_time(self, finish: int) -> str | None:
+        """The first round clock time a truck loaded at `finish` can safely leave (a little slack, then
+        up to the next five minutes). None when it is too far off to be named as a clock time."""
+        s = self.s
+        step = 60 / s.phys.tick_s
+        slack = max(2 * step, 0.05 * (finish - s.tick))
+        if finish + slack - s.tick > 20 * 60 * step:
+            return None
+        tick = math.ceil(finish + slack)
+        while int(s.clock.at(tick)[-2:]) % 5:
+            tick += 1
+        return s.clock.at(tick)
+
+    def _fits_by(self, truck, names: list[str], n: int, team: int | None) -> int:
+        """The most pallets of this order that are loaded a minute before the truck leaves."""
+        s = self.s
+        k = team or len(s.robots)
+        limit = truck.departs_tick - s.tick - round(60 / s.phys.tick_s)
+        lo, hi = 0, n - 1
+        while lo < hi:
+            mid = (lo + hi + 1) // 2
+            if self._order_ticks(truck, names, mid, k) <= limit:
+                lo = mid
+            else:
+                hi = mid - 1
+        for _ in range(4):                                 # the quick forecast is a little hopeful: check the answer
+            if not lo:
+                break
+            took = self._try_order(truck, names, lo, team).get(truck.id, 0)
+            if took <= limit:
+                break
+            lo = min(lo - 1, int(lo * limit / took))
+        return max(0, lo)
+
+    def _offer_nearest(self, i: dict, truck, names: list[str], n: int, where: str, late, before, out: Run, run: int) -> None:
+        """Say that the order cannot be done as asked, and offer the closest plan that can. Nothing changes
+        until the supervisor agrees: "yes" runs exactly the plan in the question."""
+        s = self.s
+        asked, what = truck.departs, f"{plural(n, 'pallet')} from {where}"
+        no_one, fits, when = self._nobody_works(), 0, None
+        yes = "Yes"
+        i = {**i, "_nearest": True}
+        if no_one:
+            i.pop("_nearest")
+            text = (f"I can't load {what} on {truck.id} now: {no_one}, so nobody can carry a pallet. Nearest plan that works: "
+                    "I keep the order and start it when a forklift is back. Go ahead? (yes / no)")
+            yes = "Yes, keep it waiting"
+        else:
+            _, k = late
+            alone = {t.id: t.departs_tick for t in s.active_trucks() if t.id != truck.id and t.eta and t.eta <= t.departs_tick}
+            # a second order of the same message is offered after the first: they share the forklifts
+            earlier = self.pending.get("ranks", {}) if self.pending and self.pending.get("run") == run else {}
+            when, rank, done = None, (max(earlier.values()) + 1 if earlier else None), {}
+            for _ in range(3):                             # a later departure can move the truck back in the queue
+                done = self._try_order(truck, names, n, i.get("forklifts"), rank)
+                ticks = done.get(truck.id, 0)
+                got = self._nearest_time(s.tick + ticks)
+                if got is None or (when and s.clock.tick_of(got) <= s.clock.tick_of(when)):
+                    when = when if got else None
+                    break
+                when, rank = got, max(float(s.clock.tick_of(got)), rank or 0.0)
+            charge = self.advisor.charge_reason(truck)     # from the forecast just made
+            hurt = [(tid, s.clock.minutes(s.tick + done[tid] - dep)) for tid, dep in alone.items()
+                    if tid in done and s.tick + done[tid] > dep]
+            text = f"I can't load {what} on {truck.id} by {asked}" + (
+                f": {charge}." if charge else
+                f". With {'all ' if 1 < k == len(s.robots) else ''}{plural(k, 'forklift')} it takes about "
+                f"{self.advisor.span(s.clock.minutes(ticks))}.")
+            if when:
+                fits = 0 if earlier else self._fits_by(truck, names, n, i.get("forklifts"))
+                text += "" if earlier else (f" If it must leave at {asked}, only {plural(fits, 'pallet')} can be on it."
+                         if fits else f" Not even one pallet can be on it by {asked}.")
+                text += f" Nearest plan that works: all {n}, and {truck.id} leaves at {when}." if n > 1 else \
+                        f" Nearest plan that works: {truck.id} leaves at {when}."
+                if hurt:
+                    text += " It makes " + self.reporter.join([f"{tid} about {self.advisor.span(m)} late" for tid, m in hurt]) + "."
+                i["departs"], yes = when, f"Yes, leave at {when}"
+            else:
+                i.pop("_nearest")
+                text += f" Nearest plan that works: I load it anyway and {truck.id} waits."
+            text += " Go ahead? (yes / no)"
+        truck.departs, truck.departs_tick, truck.risk_warned, truck.rank = before
+        choices = [{"label": yes, "text": "yes"}]
+        if fits:
+            shelf = f"shelf {names[0]}" if len(names) == 1 else "shelves " + ", ".join(names)
+            team = f" with {plural(i['forklifts'], 'forklift')}" if i.get("forklifts") else ""
+            choices.append({"label": f"Only {fits} by {asked}",
+                            "text": f"Load {plural(fits, 'pallet')} from {shelf} onto {truck.id}{team}, it leaves at {asked}"})
+        choices.append({"label": "No", "text": "no"})
+        self._ask("confirm", i, text, out, run)
+        extra = [(truck.id, pick, i.get("forklifts")) for _, _, pick in self._picks_for(names, n)]
+        self.pending.setdefault("extra", []).extend(extra)
+        if when:
+            self.pending.setdefault("ranks", {})[truck.id] = float(s.clock.tick_of(when))
+        # one answer covers every order of the message, so the buttons do too
+        out["choices"] = choices if not self.pending["more"] else [{"label": "Yes to all", "text": "yes"}, {"label": "No", "text": "no"}]
+
+    def _refresh_nearest(self, i: dict, truck, names: list[str], n: int) -> None:
+        """The floor kept moving while the question waited: if the offered time is no longer safe, move it."""
+        s = self.s
+        usable = sum(1 for r in s.robots.values() if r.usable)
+        if not usable:
+            return
+        finish = s.tick + self._try_order(truck, names, n, i.get("forklifts"), float(s.clock.tick_of(i["departs"]))).get(truck.id, 0)
+        if finish > s.clock.tick_of(i["departs"]) or s.clock.tick_of(i["departs"]) <= s.tick:
+            when = self._nearest_time(finish)
+            if when and when != i["departs"]:
+                i["_team_note"] = f"Things moved while I waited for your answer, so it is {when} and not {i['departs']}."
+                i["departs"] = when
 
     def _refresh_ticks(self) -> int:
         """Re-plan at least once per pallet cycle: two handlings and a crossing of the site."""
@@ -973,6 +1131,8 @@ class Orchestrator:
         usable = sum(1 for r in self.s.robots.values() if r.usable)
         team = k if k < usable else None
         extra = [(truck.id, pick, team) for _, _, pick in self._picks_for(shelves, n)]
+        if self.pending and self.pending.get("run") == getattr(self, "_move_run", None):
+            extra = self.pending.get("extra", []) + extra      # earlier orders of the same message, not agreed yet
         return self.planner.forecast(extra).get(truck.id, 0)
 
     def _widen_team(self, truck, shelf, n: int, team: int | None):
@@ -1004,6 +1164,9 @@ class Orchestrator:
         if k < 1:
             return None
         finish = s.tick + self._order_ticks(truck, shelf, n, k)
+        if finish <= truck.departs_tick and truck.departs_tick > s.tick and n > 1 \
+                and (finish - s.tick) * 1.6 > truck.departs_tick - s.tick:
+            finish = s.tick + self._try_order(truck, shelf, n, team).get(truck.id, 0)     # close: play the plan out
         if finish <= truck.departs_tick:
             return None
         return s.clock.minutes(finish - truck.departs_tick), k
@@ -1035,7 +1198,7 @@ class Orchestrator:
         out["post"] += [("switch", truck.id), ("eta", None)]
         out.update(replan=True, commit=False)
 
-    def _set_departure(self, truck, text, run: int | None = None) -> str | None:
+    def _set_departure(self, truck, text, run: int | None = None, quiet: bool = False) -> str | None:
         """Set when a truck leaves. Returns a sentence about it, or None if the time was not usable."""
         s = self.s
         when = clock_time(str(text))
@@ -1048,6 +1211,8 @@ class Orchestrator:
         reorder = not truck.pinned and not truck.late
         if reorder:
             truck.rank = float(tick)                 # trucks are loaded in order of departure
+        if quiet:
+            return None
         s.log("orchestrator", "Departure set", f"{truck.id} leaves at {when}", "action", run,
               thought=th("orchestrator", "decide", f"{truck.id} now leaves at {when}.",
                          "Trucks load in order of departure, so its place in the queue follows." if reorder else

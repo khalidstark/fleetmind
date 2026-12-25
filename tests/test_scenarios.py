@@ -350,8 +350,9 @@ def test_one_sentence_orders_two_trucks_from_several_shelves_with_a_relative_dep
             await s.say("yes")
         t2, t4 = f.find_truck("Truck 2"), f.find_truck("Truck 4")
         assert (t2.needed, t4.needed) == (150, 150)
-        want = "15:00"                                  # the clock starts at 13:30
-        assert t2.departs == want and t4.departs == want, (t2.departs, t4.departs, want)
+        # the clock starts at 13:30: 15:00 as asked, or the nearest time that works, which was agreed to
+        for t in (t2, t4):
+            assert t.departs >= "15:00" and t.eta <= t.departs_tick, (t.id, t.departs, t.eta, t.departs_tick)
         by_shelf = {}
         for t in f.tasks.values():
             by_shelf[t.shelf] = by_shelf.get(t.shelf, 0) + 1

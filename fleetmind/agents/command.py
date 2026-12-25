@@ -65,7 +65,8 @@ late or able to wait, put it in late_truck.
 - depart: the supervisor sets the time a truck leaves ("Truck 2 leaves at 4 pm"). truck and departs. \
 departs is always 24-hour "HH:MM". If the time is given as a duration from now ("leaves in 1.5 hours", \
 "in 90 minutes"), leave departs empty and set departs_in_minutes (90). A move that also states when the \
-truck leaves carries departs or departs_in_minutes too.
+truck leaves carries departs or departs_in_minutes too. A time limit on the loading itself ("load 100 pallets \
+in 5 minutes", "within the hour", "before 14:00") is that same deadline: never drop it, even if it looks impossible.
 - hold / resume: stop or continue loading one truck.
 - cancel: drop the remaining work for a truck.
 - eta: asks when a truck (or everything) will be finished. status: asks what the fleet is doing.
@@ -301,7 +302,7 @@ def _departure(t: str) -> str | None:
         if hour and int(hour.group(1)) < 24:
             return f"{int(hour.group(1)):02d}:00"   # "leaves at 16"
         return None
-    m = re.search(r"\bby\s+(\d{1,2}[:.h]\d{2}\s*(?:am|pm)?|\d{1,2}\s*(?:am|pm))", t)
+    m = re.search(r"\b(?:by|before)\s+(\d{1,2}[:.h]\d{2}\s*(?:am|pm)?|\d{1,2}\s*(?:am|pm))", t)
     return clock_time(m.group(1)) if m else None
 
 
@@ -331,6 +332,20 @@ def _leaves_in(t: str) -> int | None:
     return round(n * 60) if m.group(2).startswith("h") else round(n)
 
 
+def _within(t: str) -> int | None:
+    """A time limit on the loading itself, in minutes: "in 5 minutes", "within half an hour". It is the truck's
+    deadline too, so it must never be dropped: the orchestrator checks that it can be met."""
+    words = "|".join(k for k in NUMBER_WORDS if " " not in k)
+    m = re.search(r"\b(?:in|within|under|(?:in )?(?:less|no more) than|at most|max(?:imum)?)\s+(?:the next\s+)?(?:"
+                  rf"(\d+(?:\.\d+)?|{words})\s*(hours?|hrs?|h|minutes?|mins?|min)\b|(half an hour)|(an hour)|(a minute))", t)
+    if not m:
+        return None
+    if m.group(3) or m.group(4) or m.group(5):
+        return 30 if m.group(3) else 60 if m.group(4) else 1
+    n = float(NUMBER_WORDS.get(m.group(1), 0) or m.group(1))
+    return max(1, round(n * 60 if m.group(2).startswith("h") else n))
+
+
 def _split_moves(t: str) -> list[dict] | None:
     """"300 pallets, 150 to truck 2 and 150 to truck 4 ...": one move per truck."""
     parts = re.findall(r"\b(\d+)\s*(?:pallets?\s*)?(?:to|for|onto|on|into)\s+(?:the\s+)?(?:truck|door|dock)\s*#?\s*(\d+)", t)
@@ -342,7 +357,7 @@ def _split_moves(t: str) -> list[dict] | None:
         shared["shelves"] = many
     elif one:
         shared["shelf"] = one
-    for k, v in (("forklifts", _forklift_count(t)), ("departs", _departure(t)), ("departs_in_minutes", _leaves_in(t))):
+    for k, v in (("forklifts", _forklift_count(t)), ("departs", _departure(t)), ("departs_in_minutes", _leaves_in(t) or _within(t))):
         if v is not None:
             shared[k] = v
     if _has(t, "urgent", "rush", "asap", "immediately", "right now", "emergency"):
@@ -485,8 +500,8 @@ def _clause(t: str, ctx: dict) -> dict | None:
             out["urgent"] = True
         if leaves:
             out["departs"] = leaves
-        elif leaves_in:
-            out["departs_in_minutes"] = leaves_in
+        elif leaves_in or _within(t):
+            out["departs_in_minutes"] = leaves_in or _within(t)
         many = _shelves(t)
         if many:
             out["shelves"] = many

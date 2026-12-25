@@ -91,17 +91,18 @@ export function robotJob(f, w, tasks) {
 }
 const battClass = (b) => (b < 20 ? "low" : b < 40 ? "mid" : "");
 
-// A forklift in trouble stands first in the list until it is put right; the others keep their letters' order.
+// A forklift in trouble stands first in the list until it is put right: no signal and broken down, then low battery,
+// then stalled or blocked. Within each, and for the others, the letters keep their order.
 // Being on the charger is being put right. The order holds still under the pointer.
-const needsHelp = (f, w, status, b) => BAD.has(status) || !!f.broken || !!f.stalled || (b < 20 && status !== "charging");
+const trouble = (f, status, b) => (status === "offline" || status === "error" || f.broken ? 1 : b < 20 && status !== "charging" ? 2 : BAD.has(status) || f.stalled ? 3 : 0);
 let first = "";
 $("fleet").addEventListener("pointerleave", () => schedule("fleet"));
 renderer("fleet", () => {
   const m = app.st.snap; if (!m) return;
   const truth = Object.fromEntries(m.world.robots.map((r) => [r.id, r])), tasks = Object.fromEntries(m.fleet.tasks.map((t) => [t.id, t])), view = app.view;
-  const help = m.fleet.robots.filter((f) => { const w = truth[f.id] || {}; return needsHelp(f, w, !f.online ? "offline" : w.status || f.status, Math.round(w.battery ?? f.battery)); }).map((f) => f.id).join();
+  const help = m.fleet.robots.map((f) => { const w = truth[f.id] || {}; return [f.id, trouble(f, !f.online ? "offline" : w.status || f.status, Math.round(w.battery ?? f.battery))]; }).filter((x) => x[1]).sort((a, b) => a[1] - b[1]).map((x) => x[0]).join();
   const moved = help !== first && !$("fleet").matches(":hover"); if (moved) first = help;
-  const top = first.split(","), rank = (f) => (top.includes(f.id) ? 0 : 1), list = [...m.fleet.robots].sort((a, b) => rank(a) - rank(b));
+  const top = first.split(","), rank = (f) => (top.indexOf(f.id) + 1 || 99), list = [...m.fleet.robots].sort((a, b) => rank(a) - rank(b));
   setHtml("fleet", list.map((f) => {
     const w = truth[f.id] || {}, status = !f.online ? "offline" : w.status || f.status, sel = view.selected === f.id, b = Math.round(w.battery ?? f.battery);
     const bad = BAD.has(status) || f.stalled, word = f.stalled ? "Stalled" : status === "idle" && f.job && !f.broken ? "Waiting for its route" : STATUS[status] || status, job = robotJob(f, w, tasks);

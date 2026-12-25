@@ -49,9 +49,12 @@ class SolveLog:
         for r in rows:
             if r["agent"] == "command":
                 said = (r["detail"] or "").split('"')
-                return clean(said[1] if len(said) > 2 else r["title"], 90)
+                text = said[1] if len(said) > 2 else r["title"]
+                if len(text) > 8:
+                    return clean(text, 90)
+                continue                       # "yes" says nothing: name what it agreed to
             if r["level"] != "routine":
-                return clean(r["title"], 90)
+                return clean((r.get("thought") or {}).get("say") or r["title"], 90).rstrip(".")
         return "Routine check"
 
     def list(self) -> list[dict]:

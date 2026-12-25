@@ -89,11 +89,11 @@ function titleOf(n) {
   return `Round ${num(n.id)}: ${{ "new best": "the best plan so far", better: "better, kept", kept: "kept", dropped: "pruned", impossible: "impossible" }[n.outcome]}`;
 }
 function whyOf(n) {
-  const p = n.parent == null ? null : byId.get(n.parent), d = p && n.cost != null ? n.cost - p.cost : 0, from = p?.id ? `round ${num(p.id)}` : "the first plan";
+  const p = n.parent == null ? null : byId.get(n.parent), d = p && n.cost != null ? n.cost - p.cost : 0, from = p?.id ? `the plan from round ${num(p.id)}` : "the first plan";
   if (!p) return "Each pallet was put where it cost least, one after another. Every other plan grows from this one.";
   if (n.outcome === "impossible") return "Some pallet had nowhere to go, so there was no plan to compare.";
-  if (n.outcome === "dropped") return d > 0 ? `It cost ${num(d)} more than the plan from ${from}, so it was dropped.` : `It cost the same as the plan from ${from}, so nothing was gained and it was dropped.`;
-  return d < 0 ? `It cost ${num(-d)} less than the plan from ${from}, so the search went on from here.` : `It cost ${num(d)} more than the plan from ${from}, but was kept to look further.`;
+  if (n.outcome === "dropped") return d > 0 ? `It cost ${num(d)} more than ${from}, so it was dropped.` : `It cost the same as ${from}, so nothing was gained and it was dropped.`;
+  return d < 0 ? `It cost ${num(-d)} less than ${from}, so the search went on from here.` : `It cost ${num(d)} more than ${from}, but was kept to look further.`;
 }
 function detailHtml(n) {
   const one = n.took?.length === 1;
@@ -128,7 +128,7 @@ function routesHtml(plan) {
 
 // ------------------------------------------------------------------ the tree
 let fig = null, byId = new Map();
-const f1 = (n) => Math.round(n * 10) / 10, NICE = [1, 2, 5], { PI, cos, sin, log1p, min, max } = Math;
+const f1 = (n) => Math.round(n * 10) / 10, f2 = (n) => Math.round(n * 100) / 100, NICE = [1, 2, 5], { PI, cos, sin, log1p, min, max } = Math;
 const niceUpTo = (roof) => { const out = []; for (let e = 0; e < 9; e++) for (const m of NICE) if (m * 10 ** e <= roof) out.push(m * 10 ** e); return out; };
 const turn = (a) => Math.atan2(sin(a), cos(a));
 // A branch leaves its node towards where the trunk was going, then bends out to its own direction.
@@ -171,6 +171,7 @@ function lay(W, H, fit) {
       const up = Math.ceil(m / 2), tight = m > 3 ? 0.4 : 0.75;
       return j < up ? back + (start ? 0.2 : tight) + (PI - tight - (start ? 0.2 : tight)) * (j + 0.5) / up : fwd + tight + (PI - tight - (start ? 0.2 : tight)) * (j - up + 0.5) / (m - up);
     };
+    tuft += `<g opacity="${f2(0.58 * max(0.45, min(1, 4.9 * r0 / max(1, m) / 1.8)))}">`;      // the more hairs, the lighter each: grey, never a black ring
     K.forEach((c, j) => {
       const th = place(j), same = c.outcome === "dropped" && c.cost <= n.cost, imp = c.outcome === "impossible";
       const b = branch(cx, cy, th, imp ? R * 0.6 : size(same ? 0 : c.cost - n.cost), fwd, same || imp ? 0 : many ? 2.2 : 3.4);
@@ -179,6 +180,7 @@ function lay(W, H, fit) {
       if (same) tuft += `<path data-r="${c.id}" d="${b.d}"/>`; else hair += `<path data-r="${c.id}" d="${b.d}"/>`;
       pts.push({ n: c, x: b.x, y: b.y, hit: b.hit, d: b.d });
     });
+    tuft += "</g>";
     if (i) {
       const [px, py] = at.get(trunk[i - 1].id), d = across ? `C${f1((px + cx) / 2)} ${f1(py)} ${f1((px + cx) / 2)} ${f1(cy)} ${f1(cx)} ${f1(cy)}` : `C${f1(px)} ${f1((py + cy) / 2)} ${f1(cx)} ${f1((py + cy) / 2)} ${f1(cx)} ${f1(cy)}`;
       line += `<path data-r="${n.id}" class="${D.path.includes(n.id) ? "" : "thin"}" d="M${f1(px)} ${f1(py)}${d}"/>`;
@@ -199,7 +201,7 @@ function lay(W, H, fit) {
     bar = `<path d="M${x0} ${y}H${f1(x0 + R)}M${x0} ${y - 4}v8M${f1(x0 + r0)} ${y - 4}v8"/><text class="mid" x="${f1(x0 + r0)}" y="${y + 17}">same</text>`;
     for (const v of niceUpTo(top)) { const x = x0 + size(v); if (x - lastX >= 38) { bar += `<path d="M${f1(x)} ${y - 4}v8"/><text class="mid" x="${f1(x)}" y="${y + 17}">+${num(v)}</text>`; lastX = x; } }
   }
-  const svg = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" aria-hidden="true"><g class="tuft${many ? " many" : ""}">${tuft}</g><g class="hair${many ? " many" : ""}">${hair}</g><g class="trunk">${line}</g><g class="dots">${dots}</g><g class="lab">${labels}</g><g class="ax">${bar}</g><g id="svHot"></g></svg>`;
+  const svg = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" aria-hidden="true"><g class="tuft" style="stroke-width:${many ? 0.5 : 0.7}">${tuft}</g><g class="hair${many ? " many" : ""}">${hair}</g><g class="trunk">${line}</g><g class="dots">${dots}</g><g class="lab">${labels}</g><g class="ax">${bar}</g><g id="svHot"></g></svg>`;
   fig = { D, W, H, svg, pts, order: [...pts].sort((a, b) => a.n.id - b.n.id), at, els: null };
 }
 function drawHot() {
@@ -219,7 +221,7 @@ function chartSvg(W, H) {
   let a = "", b = "", ticks = `<text class="end strong" x="${L - 9}" y="${f1(y0 + 4)}">${num(best)}</text>`, up = y0;
   T.forEach((n, i) => { a += i ? `H${f1(x(n.id))}V${f1(y(n.cost))}` : `M${f1(x(0))} ${f1(y(n.cost))}`; }); if (T.length) a += `H${f1(x(rounds))}`;
   o.forEach((p, i) => { b += i ? `H${f1(ox(p.at))}V${f1(y(p.cost))}` : `M${f1(ox(p.at))} ${f1(y(p.cost))}`; }); if (o.length) b += `H${f1(ox0 + wo)}`;
-  for (const v of niceUpTo(roof)) { const ty = y(best + v); if (up - ty >= 19) { ticks += `<text class="end" x="${L - 9}" y="${f1(ty + 4)}">+${num(v)}</text><path d="M${L - 5} ${f1(ty)}h5"/>`; up = ty; } }
+  for (const v of full.some((c) => c > best) ? niceUpTo(roof) : []) { const ty = y(best + v); if (up - ty >= 19) { ticks += `<text class="end" x="${L - 9}" y="${f1(ty + 4)}">+${num(v)}</text><path d="M${L - 5} ${f1(ty)}h5"/>`; up = ty; } }
   const dot = (cx, cy) => `<circle cx="${f1(cx)}" cy="${f1(cy)}" r="4"/>`, w = D.solver === NAMES.ortools && o.length ? dot(ox(o.at(-1).at), y(o.at(-1).cost)) : D.solver === NAMES.fleetmind && T.length ? dot(x(D.path.at(-1)), y(D.cost)) : "";
   return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" aria-hidden="true"><g class="ax"><text x="0" y="11" class="strong">Cost during the search</text><path d="M${L} ${y1 - 4}V${y0 + 6}"/>${ticks}<path d="M${L - 5} ${f1(y0)}h5"/>
     ${T.length ? `<path d="M${L} ${y0 + 6}h${f1(wt)}"/><text x="${L}" y="${H - 14}">FleetMind LNS</text><text x="${L}" y="${H - 1}">${plural(D.rounds, "round")}</text>` : ""}${o.length ? `<path d="M${f1(ox0)} ${y0 + 6}h${f1(wo)}"/><text x="${f1(ox0)}" y="${H - 14}">OR-Tools</text><text x="${f1(ox0)}" y="${H - 1}">${msText(span)}</text>` : ""}</g>
@@ -240,11 +242,11 @@ function placesHtml(n) {
   if (g.none) return "";
   const was = new Map(); byId.get(n.parent).plan.forEach((seq, v) => seq.forEach((j, k) => was.set(j, [v, k])));
   return `<div class="places">${g.steps.map(({ pallet: j, places: P, chosen: c }) => {
-    const W = 178, H = 92, cx = W / 2, cy = H - 9, R = H - 26, low = c ? c[0] : 0, over = P.map((p) => p[0] - low).filter((d) => d > 0), top = max(1, ...over), k = max(1, top / 12);
+    const W = 156, H = 86, cx = W / 2, cy = H - 9, R = H - 26, low = c ? c[0] : 0, over = P.map((p) => p[0] - low).filter((d) => d > 0), top = max(1, ...over), k = max(1, top / 12);
     let cut = "", won = "", names = ""; const groups = new Map();
     P.forEach((p, i) => { const th = PI + 0.12 + (PI - 0.24) * (i + 0.5) / P.length, on = c && p[1] === c[1] && p[2] === c[2], len = R * (0.34 + 0.66 * log1p((p[0] - low) / k) / log1p(top / k)), b = branch(cx, cy, th, on ? R * 0.8 : len, -PI / 2, on ? 0 : 2.6);
       if (on) won = `<path class="won" d="${b.d}"/><circle cx="${f1(b.x)}" cy="${f1(b.y)}" r="3.4"/>`; else cut += b.d; (groups.get(p[1]) || groups.set(p[1], []).get(p[1])).push(th); });
-    for (const [v, t] of groups) { const th = (t[0] + t.at(-1)) / 2; names += `<text class="mid" x="${f1(cx + cos(th) * (R + 13) * 1.12)}" y="${f1(cy + 4 + sin(th) * (R + 9))}">${esc(letter(v))}</text>`; }
+    for (const [v, t] of groups) { const th = (t[0] + t.at(-1)) / 2; names += `<text class="mid" x="${f1(cx + cos(th) * (R + 11))}" y="${f1(cy + 4 + sin(th) * (R + 9))}">${esc(letter(v))}</text>`; }
     const o = was.get(j), said = c ? `${o && o[0] === c[1] && o[1] === c[2] ? `back to ${esc(fork(c[1]).name)}, ${nth(c[2])}` : `to ${esc(fork(c[1]).name)}, ${nth(c[2])}${o ? `<br>was ${esc(fork(o[0]).name)}, ${nth(o[1])}` : ""}`}` : "no place was possible";
     return `<figure><svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" aria-hidden="true"><path class="cut" d="${cut}"/>${won}${names}</svg><figcaption><b>${nameOfPallet(j)}</b><br>${said}<br><span class="q">${plural(P.length, "place")} looked at${c ? `, this adds ${num(c[0])}` : ""}</span></figcaption></figure>`;
   }).join("")}</div>`;

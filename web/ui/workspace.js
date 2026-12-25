@@ -13,7 +13,7 @@ export const PANELS = {
   trucks: { name: "Trucks", min: [200, 96] }, forklifts: { name: "Forklifts", min: [210, 96] },
   chat: { name: "Chat", min: [270, 190] }, decided: { name: "How it decided", min: [270, 150] }, bus: { name: "Robot messages", min: [270, 150] },
   alerts: { name: "Alerts", min: [270, 150] }, figures: { name: "Figures", min: [240, 62] }, loop: { name: "Agent loop", min: [250, 44] },
-  logs: { name: "Logs", min: [320, 130] },
+  solver: { name: "Solver", min: [320, 230] }, logs: { name: "Logs", min: [320, 130] },
 };
 const IDS = Object.keys(PANELS);
 
@@ -23,15 +23,15 @@ const S = (w, dir, ...kids) => ({ t: "s", w, d: w, dir, kids });
 const DEFAULTS = {
   // a wide screen: the floor dominates, trucks and forklifts right under it, conversation and reasoning beside it
   wide: () => ({ root: S(1, "row",
-    S(73, "col", G(11, "figures"), S(72, "row", G(50, "floor3d"), G(50, "floor2d")), S(28, "row", G(58, "trucks"), G(42, "forklifts")), G(8, "loop"), G(38, "logs")),
+    S(73, "col", G(11, "figures"), S(72, "row", G(50, "floor3d"), G(50, "floor2d")), S(28, "row", G(58, "trucks"), G(42, "forklifts")), G(8, "loop"), G(100, "solver"), G(38, "logs")),
     S(27, "col", G(44, "alerts"), G(56, "chat", "decided", "bus"))),
     open: ["floor3d", "trucks", "forklifts", "chat", "decided", "bus"] }),
   // a tablet held upright
   tall: () => ({ root: S(1, "col", G(9, "figures"), S(46, "col", G(50, "floor3d"), G(50, "floor2d")), S(21, "row", G(56, "trucks"), G(44, "forklifts")), G(6, "loop"),
-    S(33, "row", G(50, "chat", "decided", "bus"), G(50, "alerts")), G(30, "logs")),
+    S(33, "row", G(50, "chat", "decided", "bus"), G(50, "alerts")), G(48, "solver"), G(30, "logs")),
     open: ["floor3d", "trucks", "forklifts", "chat", "decided", "bus"] }),
   // a phone: the floor above, one other panel under it; the bar at the bottom switches it
-  phone: () => ({ root: S(1, "col", G(44, "floor3d", "floor2d"), G(56, "trucks", "forklifts", "chat", "decided", "bus", "alerts", "figures", "loop", "logs")),
+  phone: () => ({ root: S(1, "col", G(44, "floor3d", "floor2d"), G(56, "trucks", "forklifts", "chat", "decided", "bus", "alerts", "figures", "loop", "solver", "logs")),
     open: ["floor2d", "trucks"] }),
 };
 const classOf = (w = innerWidth, h = innerHeight) => (w <= 640 ? "phone" : w < 900 || h > w * 1.1 ? "tall" : "wide");
@@ -56,6 +56,18 @@ export function shown(id) {
 app.shown = shown;
 
 function tag(n) { if (n.t === "g") n.id ||= `g${++seq}`; else { n.id ||= `s${++seq}`; n.kids.forEach(tag); } return n; }
+// A layout saved before a panel existed gets that panel, closed, next to Logs: nobody loses their arrangement.
+function addNew(s, c) {
+  try {
+    const has = JSON.stringify(s.root);
+    for (const id of IDS) {
+      if (has.includes(`"${id}"`)) continue;
+      const put = (n) => { const i = n.kids.findIndex((k) => k.t === "g" && k.tabs.includes("logs")); if (i < 0) return n.kids.some((k) => k.t === "s" && put(k)); const w = n.kids.reduce((a, k) => a + k.w, 0); if (c === "phone") n.kids[i].tabs.push(id); else n.kids.splice(i, 0, G(w * 0.5, id)); return true; };
+      if (s.root.t === "s") put(s.root); else s.root.tabs.push(id);
+    }
+  } catch {}
+  return s;
+}
 function valid(s) {
   try {
     const found = [];
@@ -70,7 +82,7 @@ function valid(s) {
 function load(c) {
   cls = c; max = null;
   let s = null; try { s = JSON.parse(store.get(KEY + c, "null")); } catch {}
-  if (!s || !valid(s)) s = DEFAULTS[c]();
+  if (!s || !valid(addNew(s, c))) s = DEFAULTS[c]();
   root = s.root; open = new Set(s.open); seq = 1000; for (const g of JSON.stringify(root).matchAll(/"id":"[gs](\d+)"/g)) seq = Math.max(seq, Number(g[1]));
   tag(root);
   if (s.max && groups().some((g) => g.id === s.max && showing(g))) max = s.max;

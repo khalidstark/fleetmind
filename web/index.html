@@ -16,6 +16,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@500;700&family=Silkscreen&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="solver.css">
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
 </head>
 <body>
@@ -184,6 +185,19 @@
   <footer class="ac-foot"><label class="check"><input type="checkbox" id="acSound"> Sound for critical alerts</label><label class="check"><input type="checkbox" id="acNotify"> Browser notifications</label></footer>
   <div id="tools-alerts" class="tools" hidden><span id="acCount"></span><button id="acAckAll">Acknowledge all</button></div>
 </section>
+<section class="panel solver" id="p-solver" aria-label="Solver" hidden>
+  <div class="svtop"><select id="svPick" aria-label="Which solve"></select>
+    <div class="svtabs" role="group" aria-label="View"><button data-sview="tree">Tree</button><button data-sview="output">Output</button></div>
+    <div class="svact"><button id="svMore" class="small" data-only="tree" aria-pressed="false">Details</button><button id="svReplay" class="small" data-only="tree" title="Watch the search again, slowly">Replay</button><button id="svCopy" class="small" data-only="output">Copy JSON</button><button id="svSave" class="small" data-only="output">Download JSON</button></div></div>
+  <div id="svEmpty" class="svempty" role="status"></div>
+  <div id="svTree" class="svtree" hidden>
+    <div id="svFig" class="svfig" tabindex="0" role="application" aria-label="Search tree"></div>
+    <div id="svBar" class="svbar" hidden><button id="svPlay" class="small">Play</button><input id="svSeek" type="range" min="0" max="1000" value="0" aria-label="Progress of the search"><span id="svNow"></span></div>
+    <p id="svLine" class="svline"></p>
+    <div id="svAbout" class="svabout" hidden><div id="svChart" class="svchart"></div><div id="svSide" class="svside" tabindex="0" aria-label="About the search"></div></div>
+  </div>
+  <div id="svOut" class="svout" tabindex="0" aria-label="Solver output" hidden></div>
+</section>
 <section class="panel logs" id="p-logs" aria-label="Logs" hidden>
   <div class="logbar">
     <input id="logFilter" type="text" placeholder="Filter: planner, run 12, level warn" aria-label="Filter the lines. It only filters: it cannot run anything." autocomplete="off" spellcheck="false">
@@ -226,6 +240,7 @@
     <button data-dock="decided" aria-pressed="false">How it decided<b class="count" data-count="decided"></b></button>
     <button data-dock="alerts" aria-pressed="false">Alerts<b class="count" data-count="alerts"></b></button>
     <button data-dock="bus" aria-pressed="false">Robot messages<b class="count" data-count="bus"></b></button>
+    <button data-dock="solver" aria-pressed="false">Solver<b class="count" data-count="solver"></b></button>
     <button data-dock="figures" aria-pressed="false">Figures<b class="count" data-count="figures"></b></button>
     <button data-dock="loop" aria-pressed="false">Agent loop<b class="count" data-count="loop"></b></button>
   </div>

@@ -21,6 +21,7 @@ from ..agents import settings
 from ..agents.handover import Handover
 from ..layout import list_layouts
 from ..simulation import Simulation
+from .solves_api import solves_router
 
 WEB = Path(__file__).resolve().parent.parent.parent / "web"
 FASTEST = 60.0    # 1x is real time: a step takes as long as a real forklift needs for one square (physics.tick_s)
@@ -390,4 +391,5 @@ async def ws_endpoint(ws: WebSocket):
         runtime.clients.pop(ws, None)
 
 
+app.include_router(solves_router(lambda: runtime.sim))
 app.mount("/", StaticFiles(directory=WEB), name="web")

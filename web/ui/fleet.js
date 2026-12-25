@@ -96,6 +96,25 @@ const battClass = (b) => (b < 20 ? "low" : b < 40 ? "mid" : "");
 // Being on the charger is being put right. The order holds still under the pointer.
 const trouble = (f, status, b) => (status === "offline" || status === "error" || f.broken ? 1 : b < 20 && status !== "charging" ? 2 : BAD.has(status) || f.stalled ? 3 : 0);
 let first = "";
+// What a forklift is doing, for the list and its card. A routine status is said once it has lasted a second, so one that only
+// passes ("Waiting for its route") is not flashed; trouble, and its end, is said at once. When nothing lasts, as at 20x, the
+// newest is said every three seconds.
+const HOLD = 1000, said = new Map();
+let saidFor = null, recheck = 0;
+function doing(f, w, tasks) {
+  if (saidFor !== app.st.generation) { said.clear(); saidFor = app.st.generation; }
+  const status = !f.online ? "offline" : w.status || f.status, bad = trouble(f, status, Math.round(w.battery ?? f.battery)) > 0, now = performance.now();
+  const word = f.stalled ? "Stalled" : status === "idle" && f.job && !f.broken ? "Waiting for its route" : STATUS[status] || status, job = robotJob(f, w, tasks), key = `${word}|${job}`;
+  let s = said.get(f.id); if (!s) said.set(f.id, s = { word, job, key, next: key, since: now, behind: 0, bad });
+  if (key !== s.next) { s.next = key; s.since = now; }
+  if (key === s.key) s.behind = 0;
+  else {
+    s.behind ||= now;
+    if (bad || s.bad || now - s.since >= HOLD || now - s.behind >= 3 * HOLD) Object.assign(s, { word, job, key, behind: 0 });
+    else recheck ||= setTimeout(() => { recheck = 0; schedule("fleet"); }, HOLD + 20 - (now - s.since));      // one timer for all: the next look
+  }
+  s.bad = bad; return s;
+}
 $("fleet").addEventListener("pointerleave", () => schedule("fleet"));
 renderer("fleet", () => {
   const m = app.st.snap; if (!m) return;
@@ -105,7 +124,7 @@ renderer("fleet", () => {
   const top = first.split(","), rank = (f) => (top.indexOf(f.id) + 1 || 99), list = [...m.fleet.robots].sort((a, b) => rank(a) - rank(b));
   setHtml("fleet", list.map((f) => {
     const w = truth[f.id] || {}, status = !f.online ? "offline" : w.status || f.status, sel = view.selected === f.id, b = Math.round(w.battery ?? f.battery);
-    const bad = BAD.has(status) || f.stalled, word = f.stalled ? "Stalled" : status === "idle" && f.job && !f.broken ? "Waiting for its route" : STATUS[status] || status, job = robotJob(f, w, tasks);
+    const bad = BAD.has(status) || f.stalled, { word, job } = doing(f, w, tasks);
     return `<button class="fork${sel ? " sel" : ""}${bad ? " bad" : ""}${bad && frontAlert()?.entity?.id === f.id ? " said" : ""}" data-id="${f.id}" aria-pressed="${sel}" aria-label="${esc(`${f.name}: ${word}, battery ${b}%. ${job}`)}">
       <span class="dot" style="background:${view.colours?.[f.id] || "#ccc"}" aria-hidden="true">${esc(f.name.split(" ").pop())}</span>
       <span class="fs">${word}</span><span class="fj">${esc(job)}</span><span class="fb ${battClass(b)}">${b}%</span></button>`;
@@ -153,9 +172,10 @@ function renderCard(m, truth, tasks) {
   }
   const status = !f.online ? "offline" : w.status || f.status;
   const b = Math.round(w.battery ?? f.battery);
-  setText(refs.status, f.stalled ? "Stalled" : STATUS[status] || status);
+  const now = doing(f, w, tasks);
+  setText(refs.status, now.word);
   refs.status.className = "rc-status" + (BAD.has(status) || f.stalled ? " bad" : "");
-  setText(refs.job, robotJob(f, w, tasks));
+  setText(refs.job, now.job);
   const len = f.route_len ?? (f.route ? f.route.length : 0);
   setText(refs.route, len ? `${len} squares` : "None");
   setText(refs.eta, f.eta_drop || (f.load ? "soon" : "None"));

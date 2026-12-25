@@ -133,6 +133,7 @@ h1.brand { margin: 0 12px 0 0; } .brand { font: 700 var(--t2)/1 var(--mono); let
 .ptab span { overflow: hidden; text-overflow: ellipsis; } .ptab:hover { background: none; color: var(--ink); } .ptab.on { color: var(--ink); font-weight: 700; } .ptab:focus-visible { outline-offset: -3px; }
 .phead.single .line { display: none; }
 .phead.single .ptab.on { flex-shrink: 1; } .phead.single .pslot { flex: 1 0 auto; max-width: calc(100% - 110px); }      /* one window in a narrow head: its name gives way before its tools do */
+.phead { container: phead / inline-size; } @container phead (max-width: 320px) { #acCount { display: none; } }      /* a narrow head keeps the window's name; its number already says how many are new */
 .pslot { flex: 1; min-width: 0; display: flex; justify-content: flex-end; align-items: center; overflow: hidden; }
 .tools { display: flex; align-items: center; color: var(--ink-2); font-size: var(--t1); white-space: nowrap; min-width: 0; } .tools > span { padding: 0 6px; min-width: 0; overflow: hidden; text-overflow: ellipsis; } .tools > button { flex: none; } .tools button { min-height: 26px; padding: 1px 7px; font-size: var(--t1); color: var(--ink-2); } .tools button:hover { color: var(--ink); }
 .phead > .pbtn { width: 28px; min-height: 0; padding: 0; border-radius: 0; color: var(--ink-3); } .phead > .pbtn:hover { color: var(--on-ink); background: var(--ink); } .phead > .pbtn:focus-visible { outline-offset: -3px; } .phead .ico { width: 14px; height: 14px; }

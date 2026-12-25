@@ -11,7 +11,7 @@
 <style>
 /* FleetMind: a drawing-office sheet. White paper with a faint square grid on the cover, black ink, plain grotesk at regular weight,
    thin black rules under headings, a bold lowercase monospace wordmark, one solid black footer band.
-   No gradients, no shadows, no accent colour, no icons in boxes. Cards and media are squircles. */
+   No gradients, no accent colour, no icons in boxes; the only soft shadow is under the card in view, 8% black at most. Cards and media are squircles. */
 :root{--paper:#fff;--paper2:#fff;--card:#fff;--floor:#c6c3bc;--ink:#000;--ink2:#262626;--line:rgba(0,0,0,.26);--brand:#000;--warn:#b81d14;--green:#14683a;--yellow:#111;
   --deep:#fff;--on-deep:#000;--on-deep2:#262626;--foot:#000;--on-foot:#fff;--on-foot2:#e8e8e8;--grid:rgba(17,17,17,.075);
   --font:"Helvetica Neue",Helvetica,Arial,"Liberation Sans",sans-serif;--mono:"Geist Mono",ui-monospace,Menlo,Consolas,monospace;--display:var(--font);
@@ -208,12 +208,12 @@ nav .wrap{padding-left:48px;padding-right:48px}
 .hero,.statband,section,footer{margin:0 24px 20px;border-radius:26px;border-top:0;background:var(--paper)}
 .hero{margin-top:16px}
 footer{background:var(--foot)}
-/* the card in view (nearest the middle of the screen) or under the pointer lifts, with a soft shadow spreading beneath it */
+/* the card in view (nearest the middle of the screen) or under the pointer lifts, with a soft shadow beneath it: one layer, 8% black, never more */
 .hero,.statband,section,footer{position:relative;transition:transform .6s var(--ease),box-shadow .6s var(--ease)}
 .hero.lift,.statband.lift,section.lift,footer.lift,.hero:hover,.statband:hover,section:hover,footer:hover{z-index:1;transform:translateY(-6px);
-  box-shadow:0 2px 4px rgba(0,0,0,.04),0 18px 36px -12px rgba(0,0,0,.16),0 46px 80px -36px rgba(0,0,0,.28)}
-:root[data-theme=dark] :is(.hero,.statband,section,footer):is(.lift,:hover){box-shadow:0 0 0 1px rgba(255,255,255,.07),0 24px 50px -16px rgba(0,0,0,.9),0 50px 90px -30px rgba(0,0,0,.95)}
-@media (prefers-color-scheme:dark){:root:not([data-theme=light]) :is(.hero,.statband,section,footer):is(.lift,:hover){box-shadow:0 0 0 1px rgba(255,255,255,.07),0 24px 50px -16px rgba(0,0,0,.9),0 50px 90px -30px rgba(0,0,0,.95)}}
+  box-shadow:0 18px 40px rgba(0,0,0,.08)}
+:root[data-theme=dark] :is(.hero,.statband,section,footer):is(.lift,:hover){box-shadow:0 0 0 1px rgba(255,255,255,.07),0 18px 40px rgba(0,0,0,.08)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) :is(.hero,.statband,section,footer):is(.lift,:hover){box-shadow:0 0 0 1px rgba(255,255,255,.07),0 18px 40px rgba(0,0,0,.08)}}
 @media (prefers-reduced-motion:reduce){.hero,.statband,section,footer{transform:none!important}}
 /* a squircle reads smaller than a circular arc of the same radius, so the cards get a larger one */
 @supports (corner-shape:squircle){.hero,.statband,section,footer{corner-shape:squircle;border-radius:44px}

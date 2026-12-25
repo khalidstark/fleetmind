@@ -7,7 +7,8 @@
      3  what is happening        the floor, minutes to spare in large figures, the agents' reasoning on paper
      4  everything else          plain words without a box
    So nothing routine has a fill, a border of its own or a saturated colour, and state is never colour alone.
-   No gradients, no shadows, no status dots, no separator glyphs, no uppercase labels. */
+   Windows and cards sit on one soft shadow, 8% black and never more (--sh-window, --sh-card); it is not used to rank anything.
+   No gradients, no status dots, no separator glyphs, no uppercase labels. */
 :root {
   color-scheme: light;
   --page: #fff; --panel: #fff; --sunk: #f1f1ef; --ink: #000; --ink-2: #3d3d3d; --ink-3: #595959; --on-ink: #fff;
@@ -21,6 +22,8 @@
   /* the only text sizes: small print, reading, what matters, a headline, the alert. A truck's figure is the one size above them */
   --t1: 13px; --t2: 15px; --t3: 18px; --t4: 24px; --t5: 31px;
   --r-window: 14px; --r-card: 12px; --r-ctl: 8px;
+  /* one layer each, because layers add up: 8% black is the ceiling. A window's stays inside the gap between windows */
+  --shade: rgb(0 0 0 / .08); --sh-window: 0 2px 4px var(--shade); --sh-card: 0 8px 24px var(--shade);
 }
 /* a squircle hugs its corner, so it needs a longer reach to look as round as a 14px arc */
 @supports (corner-shape: squircle) { :root { --r-window: 24px; --r-card: 18px; } }
@@ -107,7 +110,7 @@ h1.brand { margin: 0 12px 0 0; } .brand { font: 700 var(--t2)/1 var(--mono); let
 #themeBtn .moon { display: none; } :root[data-theme="dark"] #themeBtn .sun { display: none; } :root[data-theme="dark"] #themeBtn .moon { display: block; }
 
 .menu { position: relative; }
-.menu-list { position: absolute; top: calc(100% + 4px); left: 0; z-index: 90; min-width: 250px; background: var(--panel); border: 1px solid var(--frame); border-radius: var(--r-card); padding: 5px; display: flex; flex-direction: column; animation: fade .1s both; }
+.menu-list { position: absolute; top: calc(100% + 4px); left: 0; z-index: 90; min-width: 250px; background: var(--panel); border: 1px solid var(--frame); border-radius: var(--r-card); padding: 5px; display: flex; flex-direction: column; box-shadow: var(--sh-card); animation: fade .1s both; }
 .menu-list.right { left: auto; right: 0; }
 .bar .menu-list > button, .menu-list > a { display: flex; flex-wrap: wrap; justify-content: flex-start; min-height: 34px; padding: 6px 10px; border-radius: 6px; text-align: left; white-space: normal; color: var(--ink); text-decoration: none; font-size: var(--t2); align-items: center; }
 .menu-list > button:hover, .menu-list > a:hover, .menu-list > button:focus-visible, .menu-list > a:focus-visible { background: var(--sunk); outline-offset: -2px; }
@@ -125,8 +128,8 @@ h1.brand { margin: 0 12px 0 0; } .brand { font: 700 var(--t2)/1 var(--mono); let
 
 /* ------------------------------------------------ the workspace: windows parted by one even gap of page, which is also the handle */
 .ws { position: relative; flex: 1; min-height: 0; background: var(--page); }
-.panel { position: absolute; overflow: hidden; background: var(--panel); border: 1px solid var(--rule); border-top: 0; border-radius: 0 0 var(--r-window) var(--r-window); container: panel / size; }
-.phead { position: absolute; height: 32px; border: 1px solid var(--rule); border-bottom: 0; border-radius: var(--r-window) var(--r-window) 0 0; padding: 0 5px; display: flex; align-items: stretch; background: var(--panel); z-index: 2; user-select: none; overflow: hidden; }
+.panel { position: absolute; overflow: hidden; background: var(--panel); border: 1px solid var(--rule); border-top: 0; border-radius: 0 0 var(--r-window) var(--r-window); container: panel / size; box-shadow: var(--sh-window); }
+.phead { position: absolute; height: 32px; border: 1px solid var(--rule); border-bottom: 0; border-radius: var(--r-window) var(--r-window) 0 0; padding: 0 5px; display: flex; align-items: stretch; background: var(--panel); z-index: 2; user-select: none; overflow: hidden; box-shadow: var(--sh-window); clip-path: inset(-8px -8px 0); }      /* the clip keeps the head's shadow off its own window */
 .ptabs { display: flex; min-width: 0; }
 .ptab.on { flex-shrink: 0; }
 .ptab { border: 0; border-radius: 0; background: none; min-height: 0; padding: 0 8px; font-size: var(--t1); color: var(--ink-2); touch-action: none; min-width: 0; }
@@ -171,22 +174,22 @@ h1.brand { margin: 0 12px 0 0; } .brand { font: 700 var(--t2)/1 var(--mono); let
 .is-offline .floor canvas { filter: grayscale(.8) brightness(.92); }
 .tie { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; }
 .veil { fill: #000; opacity: var(--veil); } .ring { fill: none; stroke-width: 4; } .cord { fill: none; stroke-width: 3; }
-.floatcard { position: absolute; left: 10px; bottom: 10px; } .floatcard .robotcard { width: 300px; border: 1px solid var(--frame); }
+.floatcard { position: absolute; left: 10px; bottom: 10px; } .floatcard .robotcard { width: 300px; border: 1px solid var(--frame); box-shadow: var(--sh-card); }
 #floorLayer:has(.caption:not([hidden])) .sourcenote { display: none; } .sourcenote { position: absolute; right: 10px; bottom: 10px; max-width: 44%; background: var(--panel); color: var(--ink-2); padding: 4px 8px; font-size: var(--t1); line-height: 1.4; border-radius: 4px; transition: opacity .5s; } .sourcenote a { color: var(--ink); } .sourcenote.gone { opacity: 0; pointer-events: none !important; } .tight .sourcenote:not(.asked) { display: none; } .tight .sourcenote { max-width: calc(100% - 20px); } .no3d .howto { display: none; }
 .both3d2d #tools-floor2d [data-about] { display: none; } .tools [data-about] { display: inline-block; } [data-about][aria-expanded="true"] { color: var(--ink); text-decoration: underline; text-underline-offset: 4px; }
 /* the scale is data: never picked, to picked most often */
 .sourcenote i { display: inline-block; width: 46px; height: 7px; vertical-align: middle; margin: 0 4px; background: linear-gradient(90deg, #8a929c 0 14%, #4f86cf 14%, #e8770e 57%, #d63a2f); }
-.caption { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); width: max-content; max-width: min(620px, 86%); background: var(--ink); color: var(--on-ink); padding: 11px 17px; border-radius: var(--r-card); font-size: var(--t3); line-height: 1.32; }
+.caption { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); width: max-content; max-width: min(620px, 86%); background: var(--ink); color: var(--on-ink); padding: 11px 17px; border-radius: var(--r-card); box-shadow: var(--sh-card); font-size: var(--t3); line-height: 1.32; }
 .caption small { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .hint { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 6; background: var(--ink); color: var(--on-ink); border-radius: var(--r-ctl); padding: 8px 14px; font-size: var(--t2); display: none; pointer-events: none !important; } .hint.show { display: block; }
 .errs { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 7; } .err { display: flex; align-items: center; gap: 12px; background: var(--red); color: var(--on-red); padding: 8px 8px 8px 14px; border-radius: var(--r-ctl); font-size: var(--t2); } .err button { background: none; color: inherit; border-color: currentColor; }
 .lostbar { position: absolute; left: 0; right: 0; top: 0; z-index: 50; display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 11px 16px; background: var(--red); color: var(--on-red); font-size: var(--t3); } .lostbar button { background: none; color: inherit; border-color: currentColor; }
 .connecting { position: absolute; inset: 0; z-index: 60; background: var(--page); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center; padding: 20px; } .connecting b { font: 400 var(--t4)/1.15 var(--font); letter-spacing: -.02em; } .connecting span { color: var(--ink-2); }
-.shiftdone { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(460px, 94%); background: var(--panel); border: 1px solid var(--frame); border-radius: var(--r-window); padding: 20px 22px; }
+.shiftdone { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(460px, 94%); background: var(--panel); border: 1px solid var(--frame); border-radius: var(--r-window); box-shadow: var(--sh-card); padding: 20px 22px; }
 .shiftdone h3 { font: 400 var(--t4)/1.05 var(--font); letter-spacing: -.03em; margin: 0 0 4px; } .shiftdone p { color: var(--ink-2); padding-bottom: 12px; } .sumgrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 16px; } .sumgrid b { display: block; font: 400 var(--t5)/1.05 var(--font); letter-spacing: -.04em; } .sumgrid span { font-size: var(--t1); color: var(--ink-2); } .shiftdone .row { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
 
 /* ------------------------------------------------ the briefing: problem, reasoning, decision, in one element */
-.brief { position: absolute; z-index: 5; display: flex; background: var(--panel); border: 2px solid var(--ink); border-radius: var(--r-window); overflow: hidden; }
+.brief { position: absolute; z-index: 5; display: flex; background: var(--panel); border: 2px solid var(--ink); border-radius: var(--r-window); box-shadow: var(--sh-card); overflow: hidden; }
 .brief.critical { background: var(--red); } .brief.warning { background: var(--orange); } .brief:is(.critical, .warning) .briefin { position: relative; isolation: isolate; } .brief:is(.critical, .warning) .briefin::before { content: ""; position: absolute; inset: 40px 0 0; background: var(--panel); z-index: -1; } .brief:is(.critical, .warning) .briefin > :not(.bh) { background: var(--panel); } .briefin { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; } .brief.in { animation: fade .12s; }
 .bh { flex: none; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0 6px; padding: 11px 6px 8px 16px; } .bt { flex: 1; min-width: 0; } .bh h2 { font-size: var(--t3); line-height: 1.3; display: flex; gap: 10px; overflow-wrap: anywhere; } .bctl { display: flex; margin-top: -4px; } .bctl .pbtn { min-height: 28px; padding: 2px 7px; font-size: var(--t1); color: inherit; }
 /* a problem: solid, and the largest words on the page */
@@ -340,7 +343,7 @@ h1.brand { margin: 0 12px 0 0; } .brand { font: 700 var(--t2)/1 var(--mono); let
 /* ------------------------------------------------ dialogs */
 .dlg {
   border: 1px solid var(--frame); border-radius: var(--r-window); background: var(--panel); color: var(--ink); padding: 20px 24px 22px;
-  max-width: min(760px, 94vw); max-height: 88dvh;
+  max-width: min(760px, 94vw); max-height: 88dvh; box-shadow: var(--sh-card);
 }
 .dlg::backdrop { background: rgba(5, 6, 8, .42); }
 .dlg[open] { animation: fade .12s both; }

@@ -193,7 +193,7 @@ export class Labels {
       const clash = covered && rank === 0 && (ring ? [ring, ...firm] : firm).some((t) => bx < t[2] + 3 && bx + w > t[0] - 3 && by < t[3] + 3 && by + h > t[1] - 3);
       const onScreen = (!covered || clash) && ax > -20 && ay > -20 && ax < W + 20 && ay < H + 20;
       const at = (s) => {
-        let x = bx + s[0] * w, y = by + s[1];
+        let x = bx + s[0] * (kind === "tag" ? Math.max(w, 60) : w), y = by + s[1];      // a bare letter tile is narrow: its steps still clear a wide alert
         if (onScreen && kind !== "rack") { x = Math.min(Math.max(x, 5), W - w - 5); y = Math.min(Math.max(y, 5), H - h - 5); }
         return [x, y, x + w, y + h];
       };

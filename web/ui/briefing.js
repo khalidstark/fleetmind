@@ -9,12 +9,12 @@ import { $, cap, esc, setHtml, store, sevIcon, ICONS } from "./util.js";
 import { problems, whereWhen } from "./alerts.js";
 import { suggestionState } from "./suggest.js";
 import { runOf, chainHtml, outcomeOf, causeOf, kindOf, stepCount, subjectOf } from "./chain.js";
-import { homeOf, rectOf, floorMode, wsClass, calmMotion, openPanel } from "./workspace.js";
+import { homeOf, rectOf, floorMode, wsClass, calmMotion, openPanel, PANELS } from "./workspace.js";
 
 const box = $("brief"), over = $("over"), svg = $("tie");
 export const MODES = { all: "Every decision", problems: "Only when something goes wrong", off: "Never" };
 let mode = store.get("fleetmind.brief.mode", "all"); if (!MODES[mode]) mode = "all";
-let size = { w: 364, h: 0 }; try { size = { ...size, ...JSON.parse(store.get("fleetmind.brief.size", "{}")) }; } catch {}
+let size = { w: 400, h: 0 }; try { size = { ...size, ...JSON.parse(store.get("fleetmind.brief.size", "{}")) }; } catch {}
 
 let front = null;             // { kind: "problem", alert, run } or { kind: "run", run }
 let shownSteps = 0, nextAt = 0, holdUntil = Infinity, lastRowAt = 0, pinned = false, hover = false;
@@ -130,15 +130,17 @@ function draw() {
   if (!front) return;
   const a = front.kind === "problem" ? front.alert : null, r = front.run != null ? runOf(front.run) : null;
   const all = r && shownSteps >= r.steps.length, o = r && outcomeOf(r), urgent = a?.severity === "critical";
-  box.className = `brief ${a ? a.severity : "think"}${["in", "tight", "sheet", "sized"].filter((c) => box.classList.contains(c)).map((c) => " " + c).join("")}${pinned ? " pinned" : ""}`;
+  box.className = `brief ${a ? a.severity : "think"}${["in", "tight", "sheet", "sized", "oncol"].filter((c) => box.classList.contains(c)).map((c) => " " + c).join("")}${pinned ? " pinned" : ""}`;
   box.setAttribute("aria-label", a ? `Problem: ${a.title}` : "What FleetMind is deciding");
   const others = a ? waiting().filter((x) => x.id !== a.id) : [], s = a?.suggestion && { ...a.suggestion, state: suggestionState(a.suggestion) };
   const outcome = o && (all || a) ? `<p class="outcome ${esc(o.level)}">${esc(o.text)}</p>` : "";
-  const chain = r ? chainHtml(a && r.steps[0]?.why ? [{ ...r.steps[0], say: r.steps[0].why, why: null }, ...r.steps.slice(1)] : r.steps, { upto: shownSteps, active: all ? -1 : shownSteps - 1, link: true, full: false }) : "";
+  const chain = r ? chainHtml(a && r.steps[0]?.why ? [{ ...r.steps[0], say: r.steps[0].why, why: null }, ...r.steps.slice(1)] : r.steps, { upto: shownSteps, active: all ? -1 : shownSteps - 1, link: true, full: false, compact: true }) : "";
   let act = "";
   if (a) {
     const ask = s && (s.state === "open" || /ing$/.test(s.state)), busy = s && /ing$/.test(s.state);
-    act = `${ask && s.text ? `<p class="ask">${esc(s.text)}</p>` : ""}<div class="bacts${ask ? " ask3" : ""}">
+    // the heading already names the problem: the question is what is left to ask
+    const q = s?.text && /(?:^|[.!]\s+)([^.!?]+\?)\s*$/.exec(s.text)?.[1];
+    act = `${ask && s.text ? `<p class="ask">${esc(q || s.text)}</p>` : ""}<div class="bacts${ask ? " ask3" : ""}">
       ${ask ? `<button class="go" data-accept="${esc(s.id)}" ${busy ? "disabled" : ""}>${s.state === "accepting" ? "Sending" : esc(s.accept || s.label || "Accept")}</button>` : `<button class="go" data-alert-act="ack" data-id="${esc(a.id)}">Acknowledge</button>`}
       ${a.entity && a.entity.kind !== "system" ? `<button data-alert-act="show" data-id="${esc(a.id)}">Show me</button>` : ""}
       ${ask ? `<button data-ignore="${esc(s.id)}" ${busy ? "disabled" : ""}>Ignore</button><button data-alert-act="ack" data-id="${esc(a.id)}">Acknowledge</button>` : ""}</div>`;
@@ -190,6 +192,14 @@ export function ringOn3d() {
   const o = over.getBoundingClientRect(), x = o.x + f[1].x + s.x, y = o.y + f[1].y + s.y, r = s.r;
   return { left: x - r, right: x + r, top: y - r, bottom: y + r };
 }
+// No floor is big enough to stand on: it covers the right-hand column of panels whole, from under that column's
+// first head, rather than the edges of three panels at once.
+function column() {
+  const rs = Object.keys(PANELS).map(rectOf).filter(Boolean); if (!rs.length) return null;
+  const right = Math.max(...rs.map((r) => r.x + r.w)), col = rs.filter((r) => Math.abs(r.x + r.w - right) < 3), x = Math.min(...col.map((r) => r.x)), y = Math.min(...col.map((r) => r.y));
+  if (rs.some((r) => r.x < x - 3 && r.x + r.w > x + 3) || right - x < 268 || x < over.clientWidth / 3) return null;      // a panel reaches into it; too narrow; or not a side column at all
+  return { x: x - 12, y: y - 12, w: right - x + 24, h: over.clientHeight - y + 6, v: "page", col: true };      // the briefing's own 12 px margin lands on the column's edges
+}
 function floors() { return [["3d", rectOf("floor3d")], ["2d", rectOf("floor2d")]].filter(([, r]) => r && r.w > 40 && r.h > 40); }
 // A problem's steps end at a whole step, never through a line of text. The rest is a scroll, or one press, away.
 function whole(on) {
@@ -202,7 +212,7 @@ function put() {
   if (!front || box.hidden) return;
   const W = over.clientWidth, H = over.clientHeight, fl = floors(), M = 12;
   const main = fl.slice().sort((a, b) => b[1].w * b[1].h - a[1].w * a[1].h)[0], small = wsClass() === "phone" || W < 700;
-  box.classList.toggle("sheet", small);
+  box.classList.toggle("sheet", small); if (small) box.classList.remove("oncol");
   if (small) {      // no room beside the spot: it stands under the floor instead, across the whole width
     const top = main ? main[1].y + main[1].h + 7 : H * 0.35, h = Math.max(H - top, H * 0.42) - 6;
     box.style.cssText = `left:6px;right:6px;bottom:6px;width:auto;max-height:${Math.round(h)}px`; whole(true);
@@ -211,11 +221,14 @@ function put() {
   }
   // Where it can stand: a corner of any floor in view that is big enough, else the page below the panel heads.
   const areas = fl.filter(([, r]) => r.w > 324 && r.h > 230).map(([v, r]) => ({ ...r, v })).sort((a, b) => b.w * b.h - a.w * a.h);
-  if (!areas.length) areas.push({ x: 0, y: 72, w: W, h: H - 72, v: "page" });
+  if (!areas.length) areas.push(column() || { x: 0, y: 72, w: W, h: H - 72, v: "page" });
+  // the site's credit at the foot of the floor stays readable: the briefing stops above it
+  const note = $("sourceNote"), o = over.getBoundingClientRect(), n = !note.hidden && !note.classList.contains("gone") && note.offsetParent && note.getBoundingClientRect();
+  if (n) for (const a of areas) { const top = n.top - o.top; if (n.left - o.left < a.x + a.w && n.right - o.left > a.x && top > a.y + a.h / 2 && top < a.y + a.h) a.h = top - a.y + M - 6; }
   const spots = fl.map(([v, r]) => { const s = spotIn(v, subject()); return s && s.x > 0 && s.y > 0 && s.x < r.w && s.y < r.h ? { x: r.x + s.x, y: r.y + s.y, r: s.r + 8, v } : null; }).filter(Boolean);
   const size1 = (a, want) => {      // give it this width and see how tall it gets there
     const w = Math.min(want, a.w - 2 * M), maxH = Math.min(size.h || 1e4, a.h - 2 * M);
-    box.classList.toggle("tight", a.h < 480); box.classList.toggle("sized", !!size.h);
+    box.classList.toggle("tight", a.h < 480 || !!a.col); box.classList.toggle("sized", !!size.h);
     box.style.width = `${Math.round(w)}px`; box.style.maxHeight = `${Math.round(maxH)}px`; box.style.height = size.h ? `${Math.round(maxH)}px` : "";
     // a height chosen by hand never cuts off the buttons or the way into the run
     if (size.h) { const need = 78 + [...$("briefIn").children].reduce((n, e) => n + (e.classList.contains("bmid") ? 0 : e.offsetHeight), 0); if (need > maxH) box.style.height = box.style.maxHeight = `${Math.round(Math.min(need, a.h - 2 * M))}px`; }
@@ -240,7 +253,7 @@ function put() {
     if (!pick) { const a = areas[0], [w, h] = size1(a, size.w), at = places(a, w, h), s = spots.find((q) => q.v === a.v) || spots[0];      // none at all: the corner that leaves most of the spot in sight
       const far = ([x, y]) => (s ? Math.hypot(s.x - Math.max(x, Math.min(x + w, s.x)), s.y - Math.max(y, Math.min(y + h, s.y))) : 0), c = ["tr", "tl", "br", "bl"].sort((p, q) => far(at[q]) - far(at[p]))[0]; pick = { a, c, xy: at[c] }; }
   }
-  corner = pick.c; home = pick.a.v;
+  corner = pick.c; home = pick.a.v; box.classList.toggle("oncol", !!pick.a.col);
   box.style.cssText += `;left:${Math.round(pick.xy[0])}px;top:${Math.round(pick.xy[1])}px;right:auto;bottom:auto`; box.dataset.corner = corner;
 }
 // The line from the briefing to its spot, a ring round the spot, and, for a problem, the rest of the floor darkened.
@@ -304,8 +317,8 @@ grip.addEventListener("pointerdown", (e) => {
   const up = () => { grip.removeEventListener("pointermove", move); app.st.dragging = false; keepSize(); };
   grip.addEventListener("pointermove", move); grip.addEventListener("pointerup", up, { once: true }); grip.addEventListener("pointercancel", up, { once: true });
 });
-grip.addEventListener("dblclick", () => { limit(392, 0); keepSize(); });
+grip.addEventListener("dblclick", () => { limit(400, 0); keepSize(); });
 grip.addEventListener("keydown", (e) => { const d = { ArrowLeft: [-20, 0], ArrowRight: [20, 0], ArrowUp: [0, -20], ArrowDown: [0, 20] }[e.key]; if (!d) return; e.preventDefault(); e.stopPropagation(); limit(box.offsetWidth + d[0], d[1] || size.h ? box.offsetHeight + d[1] : 0); keepSize(); });
-app.on("ws-reset", () => { limit(392, 0); keepSize(); });
+app.on("ws-reset", () => { limit(400, 0); keepSize(); });
 setInterval(() => { if (!front) choose(); }, 700);          // something may have been waiting for a pause in typing
 export const briefingState = () => ({ front: front && { kind: front.kind, run: front.run, alert: front.alert?.id }, shownSteps, queue: [...queue], pinned, mode });

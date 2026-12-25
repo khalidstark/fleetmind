@@ -28,7 +28,7 @@ export function truckInfo(t) {
 
 // One truck on the board: the time it has left is the figure; everything else is small. A truck that will miss
 // its departure is a solid block, unless the briefing is announcing that very problem right now.
-const figure = (m) => { const a = Math.round(Math.abs(m)); return a < 60 ? `<b>${a}</b> min` : `<b>${Math.floor(a / 60)}</b> h${a % 60 ? ` <b>${a % 60}</b> min` : ""}`; };
+const figure = (m) => { const a = Math.round(Math.abs(m)); return `<span class="fig${a < 60 ? "" : " hours"}">${a < 60 ? `<b>${a}</b> min` : `<b>${Math.floor(a / 60)}</b> h${a % 60 ? ` <b>${a % 60}</b> min` : ""}`}</span>`; };
 function truckCell(t, first) {
   const { done, eta, margin, risk } = truckInfo(t), sel = app.st.focusTruck === t.id ? " sel" : "", said = frontAlert()?.entity?.id === t.id ? ` said${frontAlert().severity === "critical" ? "" : " watch"}` : "";
   let fig, note = `departs ${esc(t.departs)}`;

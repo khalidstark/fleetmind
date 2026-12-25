@@ -29,34 +29,35 @@ export function traffic(W) {
     if (W.ch(x, y) === "c") sources.push({ x, y, dock: false });
     if (free(x, y) && (W.shelfAt(x + 1, y) || W.shelfAt(x - 1, y) || W.shelfAt(x, y + 1) || W.shelfAt(x, y - 1))) targets.push([x, y]);
   }
-  const paths = [], prev = new Int32Array(w * h), q = new Int32Array(w * h);
+  // breadth-first distances from each source; each path is then traced back from its target going
+  // straight wherever it can, so lanes are long straight runs with few turns, as forklifts drive
+  const paths = [], dist = new Int32Array(w * h), q = new Int32Array(w * h), D4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
   const per = Math.max(12, Math.floor(1400 / Math.max(1, sources.length)));
   sources.forEach((s, si) => {
-    prev.fill(-1); let head = 0, tail = 0; const s0 = s.y * w + s.x; prev[s0] = s0; q[tail++] = s0;
+    dist.fill(-1); let head = 0, tail = 0; const s0 = s.y * w + s.x; dist[s0] = 0; q[tail++] = s0;
     while (head < tail) {
       const c = q[head++], cx = c % w, cy = (c / w) | 0;
-      const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-      const k = Math.floor(hash(c * 0.37 + si, si * 1.7) * 4);           // vary the order: ties spread over lanes
-      for (let j = 0; j < 4; j++) {
-        const [dx, dy] = dirs[(j + k) % 4], nx = cx + dx, ny = cy + dy, n = ny * w + nx;
-        if (!free(nx, ny) || prev[n] >= 0) continue;
-        prev[n] = c; q[tail++] = n;
-      }
+      for (const [dx, dy] of D4) { const nx = cx + dx, ny = cy + dy, n = ny * w + nx; if (free(nx, ny) && dist[n] < 0) { dist[n] = dist[c] + 1; q[tail++] = n; } }
     }
     const step = Math.max(1, Math.floor(targets.length / per));
     for (let t = si % step; t < targets.length; t += step) {
       const [tx, ty] = targets[t]; let c = ty * w + tx;
-      if (prev[c] < 0) continue;
-      const p = [];
-      while (c !== s0) { p.push(c); heat[c] += 1; c = prev[c]; }
-      p.push(s0); heat[s0] += 1;
+      if (dist[c] < 0) continue;
+      const p = [c]; let dir = null;
+      while (c !== s0) {
+        const cx = c % w, cy = (c / w) | 0;
+        const opts = D4.filter(([dx, dy]) => free(cx + dx, cy + dy) && dist[(cy + dy) * w + cx + dx] === dist[c] - 1);
+        const k = opts.find((o) => dir && o[0] === dir[0] && o[1] === dir[1]) || opts[Math.floor(hash(c, si + t * 0.1) * opts.length)];
+        dir = k; c = (cy + k[1]) * w + cx + k[0]; p.push(c);
+      }
+      for (const c of p) heat[c] += 1;
       paths.push({ cells: p.reverse().map((c) => [c % w, (c / w) | 0]), dock: s.dock, dir: s.dir });
     }
   });
   let mx = 0; for (const v of heat) mx = Math.max(mx, v);
   for (let i = 0; i < heat.length; i++) heat[i] = mx ? Math.sqrt(heat[i] / mx) : 0;
   // keep a spread sample of paths for tyre marks
-  const keep = Math.min(paths.length, 260), out = [];
+  const keep = Math.min(paths.length, 420), out = [];
   for (let i = 0; i < keep; i++) out.push(paths[Math.floor((i / keep) * paths.length + hash(i, 4.4) * (paths.length / keep)) % paths.length]);
   return { heat, paths: out, sources, targets };
 }
@@ -98,13 +99,15 @@ export function drawFloor(W, { paint, after }) {
   // the slab: one tone per pour, soft clouds, power-float swirls
   c.fillStyle = th.floor; c.fillRect(T, T, iw * T, ih * T);
   r.fillStyle = grey(th.floorRough); r.fillRect(R, R, iw * R, ih * R);
+  for (let x = 1, n = 0; x < w - 1; x += JOINT * 3, n++) {             // pours: strips three panels wide
+    const k = hash(n * 2.3, 7.1) - 0.5;
+    c.fillStyle = `rgba(${k > 0 ? light : dirt},${(0.2 + Math.abs(k)) * (dark ? 0.06 : 0.09)})`; c.fillRect(x * T, T, JOINT * 3 * T, ih * T);
+  }
   for (let y = 1; y < h - 1; y += JOINT) for (let x = 1; x < w - 1; x += JOINT) {
     const k = hash(x * 0.71, y * 1.37) - 0.5;
-    c.fillStyle = `rgba(${k > 0 ? light : dirt},${Math.abs(k) * (dark ? 0.03 : 0.08)})`; c.fillRect(x * T, y * T, JOINT * T, JOINT * T);
+    c.fillStyle = `rgba(${k > 0 ? light : dirt},${Math.abs(k) * (dark ? 0.03 : 0.04)})`; c.fillRect(x * T, y * T, JOINT * T, JOINT * T);
     r.fillStyle = `rgba(${k > 0 ? "0,0,0" : light},${Math.abs(k) * 0.12})`; r.fillRect(x * R, y * R, JOINT * R, JOINT * R);
   }
-  clouds(c, T, w, h, 3, dark ? 0.02 : 0.09, dirt, light, 7);
-  clouds(r, R, w, h, 2, dark ? 0.05 : 0.12, "0,0,0", light, 13);
   for (let i = 0; i < iw * ih * 1.4; i++) {                   // trowel arcs: a lighter, smoother sheen
     const x = 1 + hash(i, 0.3) * iw, y = 1 + hash(0.7, i) * ih, rad = 0.3 + hash(i, 1.1) * 0.7, a0 = hash(i, 2.9) * 6.28, span = 0.6 + hash(i, 3.3) * 1.4;
     c.strokeStyle = `rgba(${light},${dark ? 0.012 : 0.03})`; c.lineWidth = T * (0.12 + hash(i, 4.1) * 0.25);
@@ -125,28 +128,15 @@ export function drawFloor(W, { paint, after }) {
   for (let x = 1; x < w - 1; x++) { edgeFade(c, x, 1, 0, -1, -0.3, T, `rgba(${dirt},${dark ? 0.14 : 0.09})`); edgeFade(c, x, h - 2, 0, 1, -0.3, T, `rgba(${dirt},${dark ? 0.14 : 0.09})`); }
   for (let y = 1; y < h - 1; y++) { edgeFade(c, 1, y, -1, 0, -0.3, T, `rgba(${dirt},${dark ? 0.14 : 0.09})`); edgeFade(c, w - 2, y, 1, 0, -0.3, T, `rgba(${dirt},${dark ? 0.14 : 0.09})`); }
 
-  // lanes: worn and polished where the traffic is
-  const hc = document.createElement("canvas"); hc.width = w; hc.height = h;
-  const hg = hc.getContext("2d"), hd = hg.createImageData(w, h);
-  traf.heat.forEach((v, i) => { hd.data[i * 4 + 3] = Math.round(v * 255); });
-  hg.putImageData(hd, 0, 0);
-  for (const [g, s, col, a] of [[c, T, dirt, dark ? 0.1 : 0.075], [r, R, "0,0,0", 0.22]]) {
-    const tmp = document.createElement("canvas"); tmp.width = iw * s; tmp.height = ih * s;
-    const tg = tmp.getContext("2d"); tg.filter = `blur(${s * 0.45}px)`; tg.drawImage(hc, 1, 1, iw, ih, 0, 0, iw * s, ih * s); tg.filter = "none";
-    tg.globalCompositeOperation = "source-in"; tg.fillStyle = `rgba(${col},1)`; tg.fillRect(0, 0, tmp.width, tmp.height);
-    g.save(); g.globalAlpha = a; g.drawImage(tmp, s, s); g.restore();
-    tmp.width = 0;
-  }
-
   // tyre marks on their own layer, so many passes darken the lane without ever going black
   const [tcv, t] = mk();
-  t.lineCap = "round"; t.lineJoin = "round"; t.strokeStyle = `rgba(${dark ? "0,0,0" : "22,24,27"},${dark ? 0.03 : 0.022})`;
+  t.lineCap = "round"; t.lineJoin = "round"; t.strokeStyle = `rgba(${dark ? "0,0,0" : "22,24,27"},${dark ? 0.06 : 0.05})`;
   const tracks = [];
   traf.paths.forEach((p, i) => {
     if (p.cells.length < 2) return;
     const sp = smoothPath(p.cells, [(hash(i, 1.9) - 0.5) * 0.3, (hash(2.3, i) - 0.5) * 0.3]);
     tracks.push(sp);
-    t.lineWidth = T * (0.05 + hash(i, 6.1) * 0.03);
+    t.lineWidth = T * (0.035 + hash(i, 6.1) * 0.025);                  // narrow, paired: two wheels
     for (const o of [-0.17, 0.17]) strokePath(t, offsetPath(sp, o), T);
   });
   // a forklift pivots at the rack face to pick: short arcs; and brakes in front of the dock door
@@ -163,7 +153,7 @@ export function drawFloor(W, { paint, after }) {
       for (const o of [-0.17, 0.17]) { t.beginPath(); t.moveTo((cx + (dy ? o : 0) + dx * 0.4) * T, (cy + (dx ? o : 0) + dy * 0.4) * T); t.lineTo((cx + (dy ? o : 0) - dx * len) * T, (cy + (dx ? o : 0) - dy * len) * T); t.stroke(); }
     }
   }
-  c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = dark ? 0.4 : 0.28; c.drawImage(tcv, 0, 0); c.restore();
+  c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = dark ? 0.55 : 0.5; c.drawImage(tcv, 0, 0); c.restore();
   tcv.width = 0;
 
   // hairline cracks from joint corners, and a few saw-cut repairs
@@ -224,20 +214,6 @@ export function drawFloor(W, { paint, after }) {
 
 const grey = (v) => { const k = Math.round(clamp(v, 0, 1) * 255); return `rgb(${k},${k},${k})`; };
 
-// Soft clouds of lighter and darker concrete: value noise at a few squares' scale, blurred up.
-function clouds(g, S, w, h, perCell, amt, dk, lt, seed) {
-  const cw = (w - 2) * perCell, chh = (h - 2) * perCell, cc = document.createElement("canvas"); cc.width = cw; cc.height = chh;
-  const cg = cc.getContext("2d"), img = cg.createImageData(cw, chh);
-  for (let y = 0; y < chh; y++) for (let x = 0; x < cw; x++) {
-    const v = (hash(x * 0.93 + seed, y * 1.07) + hash(Math.floor(x / 3) + seed, Math.floor(y / 3) * 1.3) + hash(Math.floor(x / 7) * 2.1, Math.floor(y / 7) + seed)) / 3 - 0.5;
-    const i = (y * cw + x) * 4, k = v > 0 ? 255 : 0;
-    img.data[i] = img.data[i + 1] = img.data[i + 2] = k; img.data[i + 3] = Math.min(255, Math.abs(v) * 2 * 255);
-  }
-  cg.putImageData(img, 0, 0);
-  g.save(); g.globalAlpha = amt; g.filter = `blur(${S / perCell * 0.8}px)`; g.imageSmoothingQuality = "high";
-  g.drawImage(cc, S, S, (w - 2) * S, (h - 2) * S); g.restore();
-  cc.width = 0;
-}
 // A strip of dirt along one edge of a square, fading away from it. d > 0 fades outward from the
 // square's edge; d < 0 lies inside the square along that edge (along walls).
 function edgeFade(g, x, y, dx, dy, d, T, col) {
@@ -256,7 +232,7 @@ function edgeFade(g, x, y, dx, dy, d, T, col) {
 // the whole yard fades out into the page.
 export function buildYard(W, group, downpipes) {
   const v = W.v, th = v.theme, dark = th.name === "dark", { w, h } = W.L, L = v.trailerL;
-  const M = Math.max(9, L + 6), X0 = -M, Z0 = -M, yw = w + 2 * M, yh = h + 2 * M;
+  const M = L + 2.4 + 12, X0 = -M, Z0 = -M, yw = w + 2 * M, yh = h + 2 * M;
   const S = clamp(Math.floor(2400 / Math.max(yw, yh)), 12, 40);
   const cv = document.createElement("canvas"); cv.width = yw * S; cv.height = yh * S;
   const g = cv.getContext("2d"); g.translate(-X0 * S, -Z0 * S);
@@ -282,7 +258,6 @@ export function buildYard(W, group, downpipes) {
   for (let z = 1 - WT; z > az0; z -= 2) { g.moveTo(P(ax0), P(z)); g.lineTo(P(ax1), P(z)); }
   for (let z = 1 - WT + 2; z < az1; z += 2) { g.moveTo(P(ax0), P(z)); g.lineTo(P(ax1), P(z)); }
   g.stroke(); g.restore();
-  g.strokeStyle = `rgba(${dirt},${dark ? 0.5 : 0.28})`; g.lineWidth = Math.max(1, S * 0.05); g.strokeRect(P(ax0), P(az0), P(ax1 - ax0), P(az1 - az0));
 
   // trench drain across the dock apron, beyond the trailer ends
   const drain = (x0, z0, x1, z1) => {
@@ -307,14 +282,16 @@ export function buildYard(W, group, downpipes) {
     const wall = { b: h - 1 + WT, t: 1 - WT, r: w - 1 + WT, l: 1 - WT }[d.side];
     const rect = (a, b, s, e, fill) => { g.fillStyle = fill; const lo = Math.min(s, e), hi = Math.max(s, e); if (vert) g.fillRect(P(a), P(lo), P(b - a), P(hi - lo)); else g.fillRect(P(lo), P(a), P(hi - lo), P(b - a)); };
     for (const a of [a0 - 0.14, a1 + 0.06]) rect(a, a + 0.08, wall + o * 0.3, wall + o * (L + 1.0), th.bay);
-    g.save(); g.lineCap = "round"; g.strokeStyle = `rgba(${dirt},${dark ? 0.035 : 0.022})`;
-    for (let k = 0; k < 4; k++) for (const s of [-0.34, -0.22, 0.22, 0.34]) {
-      const off = mid + s + (hash(k, a0) - 0.5) * 0.12, sw = (hash(a0, k) - 0.5) * 3;
-      g.lineWidth = S * 0.08; g.beginPath();
-      const p0 = wall + o * 0.5, p1 = wall + o * (L + 2.2), p2 = wall + o * (M + L);
-      if (vert) { g.moveTo(P(off), P(p0)); g.lineTo(P(off), P(p1)); g.quadraticCurveTo(P(off), P(p2), P(off + sw), P(p2)); }
-      else { g.moveTo(P(p0), P(off)); g.lineTo(P(p1), P(off)); g.quadraticCurveTo(P(p2), P(off), P(p2), P(off + sw)); }
-      g.stroke();
+    g.save(); g.lineCap = "round"; g.strokeStyle = `rgba(${dark ? "0,0,0" : "20,21,23"},${dark ? 0.16 : 0.07})`;
+    for (let k = 0; k < 6; k++) {
+      const side = k % 2 ? 1 : -1, R0 = L * (0.9 + hash(k, a0) * 0.5);       // the cab swings round on a wide arc
+      for (const s of [-0.34, -0.22, 0.22, 0.34]) {
+        const off = mid + s + (hash(k, a0 + 1) - 0.5) * 0.1, p0 = wall + o * 0.4, p1 = wall + o * (L + 0.6);
+        g.lineWidth = S * 0.07; g.beginPath();
+        if (vert) { g.moveTo(P(off), P(p0)); g.lineTo(P(off), P(p1)); g.quadraticCurveTo(P(off), P(p1 + o * R0), P(off + side * R0), P(p1 + o * R0)); }
+        else { g.moveTo(P(p0), P(off)); g.lineTo(P(p1), P(off)); g.quadraticCurveTo(P(p1 + o * R0), P(off), P(p1 + o * R0), P(off + side * R0)); }
+        g.stroke();
+      }
     }
     g.restore();
     const oz = wall + o * (L + 0.7), gr = g.createRadialGradient(vert ? P(mid) : P(oz), vert ? P(oz) : P(mid), 0, vert ? P(mid) : P(oz), vert ? P(oz) : P(mid), P(0.45));
@@ -326,7 +303,7 @@ export function buildYard(W, group, downpipes) {
   }
   // fade to the page: keep the apron and a margin, feather beyond
   g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = "destination-in";
-  const fx0 = (ax0 - X0 - 1.5) * S, fz0 = (az0 - Z0 - 1.5) * S, fx1 = (ax1 - X0 + 1.5) * S, fz1 = (az1 - Z0 + 1.5) * S, f = 3.2 * S;
+  const fx0 = (ax0 - X0 - 1.5) * S, fz0 = (az0 - Z0 - 1.5) * S, fx1 = (ax1 - X0 + 1.5) * S, fz1 = (az1 - Z0 + 1.5) * S, f = 2.6 * S;
   g.filter = `blur(${f}px)`; g.fillStyle = "#000"; g.fillRect(fx0, fz0, fx1 - fx0, fz1 - fz0); g.filter = "none";
   g.globalCompositeOperation = "source-over";
 

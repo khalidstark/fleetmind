@@ -18,8 +18,10 @@ const FRAG = `uniform vec3 color; uniform vec3 ink; uniform float time, travelle
       a = body * dash * 0.6; c = vec3(0.55);
     } else {
       // a neutral lane; only the small chevrons streaming along it carry the forklift's colour
+      // the coloured core of each chevron has an ink rim, so it reads on any floor tone
+      float core = smoothstep(0.035, 0.07, t) * (1.0 - smoothstep(0.17, 0.205, t)) * (1.0 - smoothstep(0.62, 0.8, across));
       a = body * mix(0.26, 1.0, chev);
-      c = mix(ink, color, chev);
+      c = mix(ink, color, core);
       float behind = smoothstep(travelled + 0.15, travelled - 1.2, d);
       a *= 1.0 - behind;
       a *= smoothstep(total + 0.05, total - 0.35, d) * 0.6 + 0.4;

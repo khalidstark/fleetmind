@@ -164,7 +164,7 @@ export class Labels {
   }
 
   place(camera, now) {
-    const { W, H } = this, list = [], taken = this.controls.map((r) => [...r, 4]), ring = this.ringOf?.() || null;
+    const { W, H } = this, list = [], taken = this.controls.map((r) => [...r, 4]), ring = this.ringOf?.() || null, firm = [];
     const k = 1 - Math.exp(-Math.min(0.1, (now - this.last) / 1000) / 0.07); this.last = now;
     for (const o of this.all) {
       const el = o.element, u = o.userData;
@@ -212,13 +212,15 @@ export class Labels {
       u.spot = i;
       u.away = away; setClass(el, "away", away);
       const r = at(spots[i]), tx = r[0] - bx, ty = r[1] - by;
-      if (u.fresh || away) { u.ox = tx; u.oy = ty; u.fresh = false; }
+      // a label still sliding never crosses an alert on its way: it jumps clear instead
+      const cross = firm.some((t) => bx + u.ox < t[2] + 2 && bx + u.ox + w > t[0] - 2 && by + u.oy < t[3] + 2 && by + u.oy + h > t[1] - 2);
+      if (u.fresh || away || cross) { u.ox = tx; u.oy = ty; u.fresh = false; }
       else { u.ox += (tx - u.ox) * k; u.oy += (ty - u.oy) * k; if (Math.abs(tx - u.ox) + Math.abs(ty - u.oy) > 0.5) moving = true; else { u.ox = tx; u.oy = ty; } }
       // whole pixels: hairlines and small type stay sharp
       const x = Math.round(bx + u.ox), y = Math.round(by + u.oy);
       el.style.transform = `translate(${x}px,${y}px)`;
       if (away) continue;
-      if (onScreen) taken.push(r);
+      if (onScreen) { taken.push(r); if (rank <= 0) firm.push(r); }
       const led = onScreen && kind !== "rack" && kind !== "dim" && Math.hypot(u.ox, u.oy) > 5;
       setClass(el, "led", led);
       if (led) {

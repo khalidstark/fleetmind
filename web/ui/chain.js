@@ -90,21 +90,23 @@ export function optionsHtml(list, full = true) {
 }
 // Steps read as a relay: each hand-off is a rule that leaves one agent's name and arrives at the next one's,
 // one indent further in. An agent that keeps the work keeps its place.
-export function chainHtml(steps, { upto = steps.length, active = -1, link = false, full = true } = {}) {
+// compact (the briefing): one line per step with the agent's name in a column of its own, so four or five steps
+// fit in the space the relay gives two; a new name in that column is the hand-off.
+export function chainHtml(steps, { upto = steps.length, active = -1, link = false, full = true, compact = false } = {}) {
   let depth = -1, last = null, html = "";
   for (let i = 0; i < Math.min(upto, steps.length); i++) {
     const s = steps[i], same = s.from === last, next = steps[i + 1], hand = next && i + 1 < upto && next.from !== s.from;
     if (!same) depth = Math.min(depth + 1, 5);
     last = s.from;
     const open = full || i === active;
-    html += `<li class="st${same ? " same" : ""}${i === active ? " now" : ""}${hand && depth < 5 ? " hand" : ""}${s.level === "alert" ? " bad" : ""}" style="--d:${depth}" data-step="${esc(s.id)}"${link ? ' role="button" tabindex="0"' : ""}>
+    html += `<li class="st${same ? " same" : ""}${i === active ? " now" : ""}${hand && depth < 5 && !compact ? " hand" : ""}${s.level === "alert" ? " bad" : ""}" style="--d:${depth}" data-step="${esc(s.id)}"${link ? ' role="button" tabindex="0"' : ""}>
       <div class="sh">${same ? "" : `<span class="who">${esc(nameOf(s.from))}</span>`}${s.ms != null ? `<span class="ms">${msText(s.ms)}</span>` : ""}</div>
       <div class="say">${esc(s.say)}</div>
       ${open && s.why ? `<div class="why">${esc(s.why)}</div>` : ""}
       ${optionsHtml(s.options, full)}
       ${full && s.facts?.length ? `<dl class="facts">${s.facts.map((f) => `<div><dt>${esc(f.label)}</dt><dd>${esc(f.value)}</dd></div>`).join("")}</dl>` : ""}</li>`;
   }
-  return html ? `<ol class="chain">${html}</ol>` : "";
+  return html ? `<ol class="chain${compact ? " compact" : ""}">${html}</ol>` : "";
 }
 export function outcomeHtml(r, cls = "") {
   const o = outcomeOf(r); if (!o) return "";

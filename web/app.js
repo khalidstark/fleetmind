@@ -69,7 +69,7 @@ $("camSeg").addEventListener("click", (e) => { const b = e.target.closest("[data
 $("tools-floor2d").addEventListener("click", (e) => { const b = e.target.closest("[data-zoom]"), v = app.views["2d"]; if (!b) return; if (b.dataset.zoom === "fit") v.fit(); else v.zoomAt(b.dataset.zoom === "in" ? 1.3 : 1 / 1.3); });
 const v3 = app.views["3d"];
 if (v3?.labels) {      // what stands over the floor, for the 3D labels to stay clear of
-  v3.labels.over = "#brief, #floatCard > *, .sourcenote, .caption, .hint:not(:empty), .viewhint:not(.gone), .err";
+  v3.labels.over = "#brief, #floatCard > *, .sourcenote:not(.gone), .caption, .hint:not(:empty), .viewhint:not(.gone), .err";
   v3.labels.ringOf = () => { const r = ringOn3d(); if (!r) return null; const o = v3.canvas.getBoundingClientRect(); return [r.left - o.left, r.top - o.top, r.right - o.left, r.bottom - o.top]; };
 }
 if (v3?.setQuality) {
@@ -112,6 +112,7 @@ function onAck(m) {
   if (m.ok === false && !handled.includes(m.for)) errorToast(m.error || "That did not work.");
 }
 
+let noteTimer = 0;
 function applyInit(init) {
   app.st.init = init; app.st.generation = init.generation;
   clearChat(); clearTimeline(); clearBus(); resetLoop(); resetAlerts();
@@ -122,8 +123,11 @@ function applyInit(init) {
   sel.innerHTML = init.layouts.map((l) => `<option value="${esc(l.id)}" ${l.id === init.id ? "selected" : ""}>${esc(l.name)}</option>`).join("");
   sel.title = init.description;
   const src = init.source, note = $("sourceNote");
-  note.hidden = !src && !init.size_m;
-  if (!src && init.size_m) note.innerHTML = `Drawn site, about ${init.size_m.x} m × ${init.size_m.y} m, at the real site's square size.`;
+  note.hidden = !src && !init.size_m; note.classList.remove("gone"); clearTimeout(noteTimer);
+  if (!src && init.size_m) {      // a drawn site's size is on the floor's own dimension lines: the note says it once, then steps back
+    note.textContent = `Drawn site, about ${init.size_m.x} m × ${init.size_m.y} m, at the real site's square size.`;
+    sel.title = `${init.description} ${note.textContent}`; noteTimer = setTimeout(() => note.classList.add("gone"), 9000);
+  }
   if (src) {
     const [bw, bh] = init.scale.building_m;
     note.innerHTML = `Real site, ${bw} m × ${bh} m: racks, aisles and pick rates from <a href="${esc(src.url)}" target="_blank" rel="noopener">`

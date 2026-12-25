@@ -11,13 +11,10 @@ the person who watches the fleet, decides and re-plans: **Understand → Plan �
 The screenshot is the **Footwear DC** warehouse: its rack rows, aisles and pick rates come from a
 published survey of a real footwear manufacturer's site (see [A real site](#a-real-site)).
 
-The warehouse is shown in 3D (drag to turn, scroll to zoom) with a 2D top-down view one click away.
-[`docs/fleetmind-3d-demo.mp4`](docs/fleetmind-3d-demo.mp4) is a recording of the guided demo in the
-3D view, as a backup if the live demo cannot run. [`docs/fleetmind-explained.mp4`](docs/fleetmind-explained.mp4) is a 2-minute explainer that pauses the
-warehouse between steps and shows, with times measured in that run, when the language model,
-OR-Tools and the path-finder each finish and when the orders go out
-(`tools/record_explainer.mjs` re-records it; it needs `puppeteer-core`). The two older recordings in `docs/` show the
-earlier 2D screen.
+The warehouse is shown in 3D (drag to turn, scroll to zoom), from above in 2D, or both side by side.
+[`docs/fleetmind-tour.mp4`](docs/fleetmind-tour.mp4) is a 90-second tour of the screen as it is now;
+`tools/record_tour.mjs` records it again (it needs `playwright-core`, Chrome and ffmpeg). The other
+recordings in `docs/` and `tools/record_explainer.mjs` show earlier versions of the screen.
 
 ## Run it
 
@@ -53,8 +50,28 @@ Press **Play guided demo** and it runs by itself, or do it by hand:
 7. **Edit map** lets a click add a shelf, remove one, or drop an obstacle.
 8. **More → Where else it works** shows the use-case card; the guided demo ends on it.
 
-The side panel has three tabs: **Chat**, **How it decided** (every agent step, with the numbers)
-and **Robot messages** (the live MQTT traffic).
+### The screen
+
+Every window can be moved, resized, made full size or closed. The bar at the bottom opens them:
+
+| Window | What it shows |
+|---|---|
+| **3D floor**, **2D top view** | The warehouse, live. The top bar switches between them or shows both |
+| **Trucks**, **Forklifts** | When each truck is ready and how much time it has to spare; what each forklift does, those in trouble first |
+| **Chat** | Orders and questions in plain words |
+| **How it decided** | Every agent step, with the numbers |
+| **Solver** | The plans that were tried: the kept ones form the trunk, a pruned one is a cut branch as long as the cost it added. **Output** has each solver's result, cost and routes |
+| **Alerts** | What needs attention. Sound and browser notifications are off until switched on |
+| **Robot messages**, **Logs** | The message bus, and the exact lines each agent wrote, with a filter |
+| **Figures**, **Agent loop** | Pallets loaded, tasks, use of the fleet; which step the agents are on |
+
+When something goes wrong, a card says what happened, what it does to each truck, and what each agent
+did about it. **Autonomy** decides whether FleetMind makes deadline and charging moves itself or
+suggests them first (the default). **Handover** opens one printable page with open trucks, closed
+aisles, broken forklifts and notes for the next shift.
+
+Speed **1×** is real time: a forklift takes as long on screen as a real one would. **5×** and **20×**
+are faster (keys 1, 2 and 3).
 
 In Chrome, **Speak** lets the supervisor talk instead of typing. **More → Download the decision
 log** saves every agent decision, the conversation and the recent robot messages as JSON for audit.
@@ -161,7 +178,7 @@ value with its reference, and `fleetmind/physics.py` derives the rest by formula
 
 Solver settings are not physics; they were chosen by experiment and are listed with the experiment
 that chose each in `data/solver_tuning.json`. Still by hand: the three drawn demo sites (their
-forklifts and trucks), truck departure times in the scenarios, and the screen playback speed.
+forklifts and trucks), and truck departure times in the scenarios.
 
 ### Messages (shaped after VDA 5050)
 
@@ -192,7 +209,7 @@ warehouse management system.
 | From the dataset | Added by us |
 |---|---|
 | The position of all 2,292 storage positions, so every rack row and all 16 aisles | Four truck doors, ten chargers and ten forklifts, placed in the floor area the real drawing leaves open. Ten is the industry rule of thumb for this floor area: 80 to 100 forklifts per million square feet (Yale, *A practical approach to implementing automated lift trucks*); 150 m × 70 m is about 113,000 sq ft, so 9 to 11 |
-| The shape of the building: two rack blocks, three cross aisles, about 150 m by 70 m | The grid: one square is about 3.0 m by 2.5 m, and one tick is 2 s, so a forklift drives at about 5 km/h |
+| The shape of the building: two rack blocks, three cross aisles, about 150 m by 70 m | The grid: one square is about 3.0 m by 2.5 m, and one step is 1.49 s, so a forklift drives at about 6.7 km/h |
 | How often each rack was picked from in 2023 (215,192 pick lines), shown as the coloured bar on each rack | Pallets and trucks: the real site picks shoe boxes by hand, so its picks stand in for pallet moves |
 
 Urgent orders and the soak test draw their racks in proportion to the real pick counts, and the
@@ -204,7 +221,7 @@ spacing only makes sense as decimetres, so that is how they are read. The files 
 
 Battery drains and forklifts go to charge; loading takes a variable time and wheels occasionally
 slip, so plans drift and get corrected; a forklift can go silent; narrow aisles force traffic
-management; one clock tick is 10 seconds of warehouse time.
+management; one step is 1.49 seconds of warehouse time.
 
 ## Tests
 
@@ -212,7 +229,7 @@ management; one clock tick is 10 seconds of warehouse time.
 .venv/bin/python -m pytest
 ```
 
-56 tests: the robot loop, routing, both assignment solvers and the portfolio, the rule parser, and full scenarios
+337 tests: the robot loop, alerts and suggestions, the handover page, the decision trace, odd input, routing, both assignment solvers and the portfolio, the rule parser, and full scenarios
 (re-prioritise, blocked aisle, breakdown, silent robot, low battery, urgent order, fleet stop,
 truck hold, map edit, all four layouts)
 that assert every pallet is delivered and no two forklifts ever share a square. Two tests run
@@ -238,6 +255,8 @@ layout and reports any run that does not finish.
 
 ## Known limits
 
+- **There is no login.** Anyone who can open the page can control the fleet and use the language
+  model key it runs with. Keep it on your own machine or network, or put a login in front of it.
 - The Muse path is tested live. The Claude path was written against the current SDK but has not
   been run with a real key. If any model call fails, the rule parser answers and the activity
   feed says so.

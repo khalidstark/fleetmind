@@ -129,7 +129,7 @@ h1.brand { margin: 0 12px 0 0; } .brand { font: 700 var(--t2)/1 var(--mono); let
 /* ------------------------------------------------ the workspace: windows parted by one even gap of page, which is also the handle */
 .ws { position: relative; flex: 1; min-height: 0; background: var(--page); }
 .panel { position: absolute; overflow: hidden; background: var(--panel); border: 1px solid var(--rule); border-top: 0; border-radius: 0 0 var(--r-window) var(--r-window); container: panel / size; box-shadow: var(--sh-window); }
-.phead { position: absolute; height: 32px; border: 1px solid var(--rule); border-bottom: 0; border-radius: var(--r-window) var(--r-window) 0 0; padding: 0 5px; display: flex; align-items: stretch; background: var(--panel); z-index: 2; user-select: none; overflow: hidden; box-shadow: var(--sh-window); clip-path: inset(-8px -8px 0); }      /* the clip keeps the head's shadow off its own window */
+.phead { position: absolute; height: 32px; border: 1px solid var(--rule); border-bottom: 0; border-radius: var(--r-window) var(--r-window) 0 0; padding: 0 5px; display: flex; align-items: stretch; background: var(--panel); z-index: 2; user-select: none; overflow: hidden; box-shadow: var(--sh-window); clip-path: polygon(-8px -8px, calc(100% + 8px) -8px, calc(100% + 8px) calc(100% + 8px), 100% calc(100% + 8px), 100% 100%, 0 100%, 0 calc(100% + 8px), -8px calc(100% + 8px)); }      /* the clip keeps the head's shadow off its own window, but lets it run on beside it into the body's, so the two meet without a seam */
 .ptabs { display: flex; min-width: 0; }
 .ptab.on { flex-shrink: 0; }
 .ptab { border: 0; border-radius: 0; background: none; min-height: 0; padding: 0 8px; font-size: var(--t1); color: var(--ink-2); touch-action: none; min-width: 0; }

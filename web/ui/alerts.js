@@ -54,7 +54,10 @@ function recount() {
   app.emit("problems"); countUp(open); schedule("alerts");
 }
 // the count turns solid only for a critical problem the briefing is not already showing: loud once, not twice
-function countUp(open = problems()) { setCount("alerts", open.length, open.some((a) => a.severity === "critical" && a.id !== app.st.front), "waiting for you"); }
+function countUp(open = problems()) {
+  setCount("alerts", open.length, open.some((a) => a.severity === "critical" && a.id !== app.st.front), "waiting for you");
+  document.body.classList.toggle("alarm", open.some((a) => a.severity === "critical"));      // Logs steps back in the light theme
+}
 app.on("brief", () => countUp());
 
 // ------------------------------------------------------------------ actions

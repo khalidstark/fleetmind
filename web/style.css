@@ -14,7 +14,7 @@
   --line: #dcdcd9; --rule: #8c8c88; --edge: #6f6f6b; --frame: #000;
   --red: #a81810; --on-red: #fff; --red-ink: #a81810; --red-line: #a81810; --orange: #f08019; --on-orange: #000; --orange-ink: #944600;
   --ok-ink: #0a6f6f; --info-ink: #2559b3; --warn: var(--red-line); --caution: var(--orange); --ok: #0f8a8a; --line-2: var(--rule); --warn-ink: var(--red-ink); --caution-ink: var(--orange-ink);
-  --veil: .5; --map-bg: #f4f4f2; --log: #0d0e10; --log-ink: #ecebe6; --log-2: #b3b2ad; --log-line: #2d2f33;
+  --veil: .5; --map-bg: #f4f4f2; --log: #0d0e10; --log-ink: #ecebe6; --log-2: #b3b2ad; --log-line: #2d2f33; --log-dim: #666;
   --font: "Helvetica Neue", Helvetica, Arial, "Liberation Sans", sans-serif;
   --mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --ease: cubic-bezier(.22, 1, .36, 1); --tab: cubic-bezier(.65, 0, .35, 1);
@@ -321,6 +321,14 @@ h1.brand { margin: 0 12px 0 0; } .brand { font: 700 var(--t2)/1 var(--mono); let
 .logbar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 5px 8px; padding: 6px 10px; border-bottom: 1px solid var(--log-line); font-size: var(--t1); }
 .logs input[type="text"], .logs select, .logs button { font: 400 var(--t1)/1.3 var(--mono); background: var(--log); color: var(--log-ink); border-color: #74767b; min-height: 28px; border-radius: 5px; padding: 3px 8px; } .logs input::placeholder { color: var(--log-2); } #logFilter { flex: 1 1 210px; min-width: 140px; } #logFind { width: 110px; } .logs button:hover { background: var(--log-ink); color: var(--log); } .logs .on { background: var(--log-ink); color: var(--log); } .logs :focus-visible { outline-color: var(--log-ink); } .logs input[type="text"]:focus-visible { outline-color: var(--log-ink); } .logs .check { color: var(--log-ink); font-size: var(--t1); } .logs input[type="checkbox"] { accent-color: #ecebe6; } .logfind, .logacts { display: inline-flex; align-items: center; gap: 5px; } .logacts { margin-left: auto; } #logHits { min-width: 58px; color: var(--log-2); }
 .lognote:not(:empty) { padding: 5px 12px; color: #ffac5f; font-size: var(--t1); } .logbox { position: relative; flex: 1; min-height: 0; overflow: auto; font-size: var(--t1); color-scheme: dark; } .logbox:focus-visible { outline-offset: -2px; } #logWin { position: sticky; top: 0; height: 0; min-width: 100%; z-index: 1; } #logRows { position: absolute; left: 0; right: 0; top: 0; will-change: transform; } .ln { position: absolute; left: 0; width: 100%; background: var(--log); height: 20px; line-height: 20px; padding: 0 12px; white-space: pre; color: var(--log-2); cursor: default; } .ln .pre { position: sticky; left: 0; display: inline-block; height: 20px; padding-left: 12px; margin-left: -12px; background: inherit; } .ln.js .short { position: sticky; left: 12px; } .ln:hover { background: #1c1e21; } .ln.sel { background: #24272b; } .ln b { font-weight: 500; color: var(--log-ink); } .ln i { font-style: normal; } .ln u { text-decoration: none; color: var(--log-ink); } .ln.js { color: #d5d4cf; background: #151719; } .ln .l { color: var(--log-2); } .ln.warn .l { color: #ffac5f; font-weight: 700; } .ln.alert .l { color: #ff8175; font-weight: 700; } .ln.hot { background: #3a3d42; } .ln mark { background: var(--log-ink); color: var(--log); } .ln button { all: unset; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; color: var(--log-ink); } .ln button:hover, .ln button:focus-visible { background: var(--log-ink); color: var(--log); } .ln.routine b { color: var(--log-2); } .a-planner { color: #9cc2ff; } .a-monitor { color: #ffc187; } .a-reporter { color: #8adada; } .a-command { color: var(--log-ink); } .a-advisor { color: #d3c1ff; } .logbox { isolation: isolate; } .logs .logback { z-index: 3; position: absolute; right: 22px; bottom: 16px; background: var(--log-ink); color: var(--log); font-weight: 700; min-height: 32px; padding: 4px 13px; } .logback:hover { text-decoration: underline; }
+
+/* Light theme only: while a critical alert waits for an answer the black block steps back, so the alert is what a glance
+   finds. Every word stays at 4.5:1 or better, and the pointer or the keyboard in Logs brings it back at once. */
+:root:not([data-theme="dark"]) body.alarm .logs:not(:hover, :focus-within) {
+  --log: var(--log-dim); --log-ink: #fff; --log-2: #fff; --log-line: #8a8a8a;
+  .ln:is(.js, .sel, .hot) { background: var(--log-dim); color: #fff; } input, select, button { border-color: #c4c4c4; }
+  .a-planner { color: #dce8ff; } .a-reporter { color: #cdf3f3; } .a-advisor { color: #ece5ff; } .a-monitor, .lognote, .ln.warn .l { color: #ffe4ca; } .ln.alert .l { color: #ffdfdb; }
+}
 
 /* ------------------------------------------------ dialogs */
 .dlg {

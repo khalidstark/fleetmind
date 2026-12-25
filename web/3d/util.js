@@ -24,7 +24,7 @@ export function dispose(obj) {
     if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose();
     for (const m of [].concat(o.material || [])) {
       if (m.userData && m.userData.shared) continue;
-      for (const t of [m.map, m.emissiveMap]) if (t && !t.userData.shared) t.dispose();
+      for (const t of [m.map, m.emissiveMap, m.roughnessMap, m.normalMap]) if (t && !t.userData.shared) t.dispose();
       m.dispose();
     }
   });

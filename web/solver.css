@@ -45,4 +45,5 @@
   .svtop select { flex: 1 1 100%; max-width: none; } .svline { min-height: 50px; } .svabout { flex-direction: column; gap: 14px; } .svside { flex: none; overflow: visible; order: -1; }
 }
 /* the bar holds one more tab: the two status words at its end go a little earlier */
-@media (max-width: 1360px) { .status { display: none; } .dock .logsbtn { margin-left: auto; } }
+/* narrow: no room beside the tabs, so a system sentence, which only stands here when something is wrong, takes a line of its own */
+@media (max-width: 1360px) { .status:not(:has(.schip:not([hidden]))) { display: none; } .status { flex: 1 1 calc(100% - 100px); flex-wrap: wrap; gap: 4px 16px; margin: 0; padding: 6px 8px; } .dock:has(.schip:not([hidden])) { flex-wrap: wrap; height: auto; padding-bottom: 5px; } .dock .logsbtn { margin-left: auto; } }

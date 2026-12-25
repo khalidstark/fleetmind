@@ -156,6 +156,7 @@ h1.brand { margin: 0 12px 0 0; } .brand { font: 700 var(--t2)/1 var(--mono); let
 .dock button.on, .dock button.on:hover { color: var(--dock-on); font-weight: 700; } .dock button.on::before { clip-path: inset(0); }
 .dock .dtabs button.behind { box-shadow: inset 0 0 0 1.5px var(--dock-edge); color: #fff; }
 .ptab.left, .bar button.left { color: var(--ink); outline: 2px solid var(--ink); outline-offset: -4px; } .dock button.left:not(.on) { outline: 2px solid var(--dock-fill); outline-offset: -2px; color: #fff; } .dock button:focus-visible { outline: 2px solid var(--dock-fill); outline-offset: 1px; } .dock button.on:focus-visible { outline-color: var(--dock-on); outline-offset: -4px; }
+.sysrow p { margin: 2px 0 0; font-size: var(--t1); color: var(--ink-2); }
 .status { margin-left: auto; display: flex; align-items: center; gap: 16px; padding: 0 14px; font-size: var(--t1); color: var(--dock-ink); white-space: nowrap; overflow: hidden; }
 .schip.degraded { color: #ff962e; font-weight: 700; } .schip.bad { background: var(--red); color: var(--on-red); font-weight: 700; padding: 2px 8px; border-radius: 4px; }
 .dock .logsbtn { padding: 0 14px; font-family: var(--mono); font-weight: 500; box-shadow: inset 0 0 0 1.5px var(--dock-edge); } .dock .logsbtn.on { box-shadow: none; }
@@ -361,7 +362,7 @@ h1.brand { margin: 0 12px 0 0; } .brand { font: 700 var(--t2)/1 var(--mono); let
 
 /* ------------------------------------------------ narrower windows */
 @media (max-width: 1560px) { .demo:not(.on) { display: none; } } @media (min-width: 1561px) { #demoMenuBtn { display: none; } }
-@media (max-width: 1250px) { .status { display: none; } .dock .logsbtn { margin-left: auto; } #pauseBtn span { display: none; } #pauseBtn { min-width: 0; } .bar select { max-width: 160px; } }
+@media (max-width: 1250px) { .dock .logsbtn { margin-left: auto; } #pauseBtn span { display: none; } #pauseBtn { min-width: 0; } .bar select { max-width: 160px; } }
 @media (min-width: 1251px) { .menulink { display: none !important; } } @media (max-width: 1250px) { .barlink { display: none; } }
 @media (max-width: 1180px) { .bar select { max-width: 124px; text-overflow: ellipsis; } } @media (max-width: 1350px) { .floorseg .long, .tools .long { display: none; } .clock { padding: 0 6px 0 4px; } .floorseg button { padding: 0 8px; } .bar .menu > button { padding-left: 8px; padding-right: 8px; } h1.brand { margin-right: 8px; } } .bar > :not(.spacer) { flex-shrink: 0; }      /* one row down to 1024: "2D" beside "3D", a narrower site name */
 @media (max-width: 1060px) { #stepBtn { display: none; } } @media (max-width: 1010px) { .bar { flex-wrap: wrap; height: auto; padding-top: 5px; row-gap: 0; } .floorseg { height: 38px; } }

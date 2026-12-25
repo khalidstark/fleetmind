@@ -110,6 +110,7 @@
         <div class="choices row" role="radiogroup" aria-label="3D quality">
           <button role="radio" data-quality="high">High</button><button role="radio" data-quality="medium">Medium</button><button role="radio" data-quality="low">Light</button>
         </div></div>
+      <div class="menu-row sysrow"><span>Behind the scenes</span><p id="sysLlm"></p><p id="sysBus"></p></div>
       <hr>
       <button role="menuitem" id="layoutResetBtn">Reset the layout</button>
       <button role="menuitem" id="resetBtn" data-needs-conn>Restart this warehouse</button>
@@ -243,7 +244,7 @@
     <button data-dock="figures" aria-pressed="false">Figures<b class="count" data-count="figures"></b></button>
     <button data-dock="loop" aria-pressed="false">Agent loop<b class="count" data-count="loop"></b></button>
   </div>
-  <p class="status"><span class="schip" id="chipLlm" tabindex="0" role="status"><span class="schip-val">Reading orders</span></span><span class="schip" id="chipBus" tabindex="0" role="status"><span class="schip-val">Message bus</span></span></p>
+  <p class="status"><span class="schip" id="chipLlm" tabindex="0" role="status" hidden><span class="schip-val">Reading orders</span></span><span class="schip" id="chipBus" tabindex="0" role="status" hidden><span class="schip-val">Message bus</span></span></p>
   <button data-dock="logs" class="logsbtn" aria-pressed="false">Logs</button>
 </nav>
 <div id="sayNow" class="sr" aria-live="assertive"></div><div id="sayCalm" class="sr" aria-live="polite"></div>

@@ -1,6 +1,7 @@
 """Regression tests for the faults found when the merged build was tested as a whole."""
 import asyncio
 import json
+import re
 
 import pytest
 
@@ -436,4 +437,38 @@ def test_a_suggestion_does_not_repeat_the_title_of_its_alert():
         for title, sg in seen.values():
             assert title.split(" for ")[0].lower() not in sg["ask"].lower() and sg["ask"].count("?") == 1
             assert sg["text"].endswith(sg["ask"])                      # on its own (in the chat) it still says all of it
+    run(go())
+
+
+def test_closing_an_aisle_withdraws_the_offer_to_reopen_one_spot_in_it():
+    async def go():
+        s = make()
+        st = s.fleet.s
+        s.event("toggle_obstacle", cell=[7, 4])
+        await s.say("Move 8 pallets from shelf C to Truck 2")
+        for _ in range(900):
+            await s.step()
+            offer = [x for x in st.alerts.open_suggestions() if "checked and clear" in x["label"]]
+            if offer:
+                break
+        await s.say("Aisle 3 is blocked")
+        await s.step(1)
+        assert st.alerts.take(offer[0]["id"], True) is None
+    run(go())
+
+
+def test_a_reply_between_two_steps_names_the_ready_times_the_trucks_show():
+    """At 1x a step takes seconds, and on pause none comes: an order must not leave old times on the board."""
+    async def go():
+        s = make()
+        await s.step(2)
+        for order in ("Move 8 pallets from shelf A to Truck 2", "Load 9 pallets from shelf B onto Truck 1",
+                      "Truck 1 leaves at 13:33", "hold Truck 2", "undo", "Forklift A to charge"):
+            said = await s.say(order)
+            shown = {t["id"]: t for t in s.snapshot()["fleet"]["trucks"]}
+            named = re.findall(r"(Truck \d) will be fully loaded by (\d\d:\d\d)", said)
+            assert named or order.startswith("Forklift")
+            for truck, at in named:
+                assert shown[truck]["forecast_eta"] == at, (order, said)
+        assert shown["Truck 1"]["risk"] == "late" and shown["Truck 1"]["margin_min"] < 0
     run(go())

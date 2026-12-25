@@ -69,6 +69,15 @@ class AdvisorAgent:
         s = self.s
         self.bus_rule()
         if s.tick == self.last_tick:
+            if self.dirty:
+                # a new plan between two steps (at 1x a step takes seconds, on pause it never comes):
+                # Trucks must show the ready times the reply just named. The rules wait for the step.
+                self.forecast()
+                self.dirty = False
+                for t in s.trucks.values():
+                    s.update_risk(t)
+                self.robot_extras()
+                s.chips = self.chips()
             return
         self.last_tick = s.tick
         t0 = time.perf_counter()
@@ -461,6 +470,9 @@ class AdvisorAgent:
             if a is None:
                 continue
             if spec["data"]["closed"]:
+                sg = self.alerts.suggestions.get(a.suggestion or "")
+                if sg and sg.state == "open":
+                    sg.state = "expired"                    # "is it clear?" about one spot: a person closed all of it since
                 self._ask_still_closed(a, spec)
                 continue
             if s.tick - a.first_tick < long_:

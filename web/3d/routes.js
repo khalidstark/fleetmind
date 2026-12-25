@@ -5,7 +5,7 @@ import * as THREE from "three";
 import { OVERLAY, damp } from "./util.js";
 
 const VERT = `attribute vec2 rib; varying vec2 vRib; void main(){ vRib = rib; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
-const FRAG = `uniform vec3 color; uniform vec3 ink; uniform float time, travelled, opacity, ghost, total, speed;
+const FRAG = `uniform vec3 color; uniform vec3 ink; uniform vec3 bandCol; uniform float time, travelled, opacity, ghost, total, speed, bandA, edgeK;
   varying vec2 vRib;
   void main(){
     float d = vRib.x, across = abs(vRib.y - 0.5) * 2.0;
@@ -18,10 +18,12 @@ const FRAG = `uniform vec3 color; uniform vec3 ink; uniform float time, travelle
       a = body * dash * 0.6; c = vec3(0.55);
     } else {
       // a neutral lane; only the small chevrons streaming along it carry the forklift's colour
-      // the coloured core of each chevron has an ink rim, so it reads on any floor tone
-      float core = smoothstep(0.035, 0.07, t) * (1.0 - smoothstep(0.17, 0.205, t)) * (1.0 - smoothstep(0.62, 0.8, across));
-      a = body * mix(0.26, 1.0, chev);
-      c = mix(ink, color, core);
+      // a continuous band (white with an ink edge in the light theme) carrying chevrons whose
+      // coloured core has an ink rim, so the route reads as a line on any floor tone
+      float core = smoothstep(0.035, 0.07, t) * (1.0 - smoothstep(0.17, 0.205, t)) * (1.0 - smoothstep(0.55, 0.7, across));
+      float edge = smoothstep(0.66, 0.74, across) * edgeK, rim = chev * (1.0 - core);
+      a = body * mix(bandA, 1.0, max(chev, edge));
+      c = mix(mix(bandCol, ink, max(edge, rim)), color, core);
       float behind = smoothstep(travelled + 0.15, travelled - 1.2, d);
       a *= 1.0 - behind;
       a *= smoothstep(total + 0.05, total - 0.35, d) * 0.6 + 0.4;
@@ -87,7 +89,8 @@ export class Routes {
   material(colour, ghost) {
     return new THREE.ShaderMaterial({
       uniforms: { color: { value: new THREE.Color(colour) }, ink: { value: new THREE.Color(this.v.theme.ink) }, time: { value: 0 }, travelled: { value: 0 },
-        opacity: { value: 1 }, ghost: { value: ghost ? 1 : 0 }, total: { value: 1 }, speed: { value: 0.9 } },
+        opacity: { value: 1 }, ghost: { value: ghost ? 1 : 0 }, total: { value: 1 }, speed: { value: 0.9 },
+        bandCol: { value: new THREE.Color(this.v.theme.routeBand || this.v.theme.ink) }, bandA: { value: this.v.theme.routeBandA ?? 0.26 }, edgeK: { value: this.v.theme.routeBand ? 1 : 0 } },
       vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide,
       polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
     });

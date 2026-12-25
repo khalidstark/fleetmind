@@ -37,16 +37,16 @@ export class World {
     const paint = (p, e, T) => {
       const both = (fn) => { fn(p, false); if (e) fn(e, true); };
       // coloured paint gets a thin ink keyline, so it stands out from the concrete by its own edge
-      const key = (g, glow, w, draw) => { if (glow) return; g.save(); g.strokeStyle = th.keyline; g.lineWidth = w + T * 0.035; draw(); g.restore(); };
+      const key = (g, glow, w, draw, col = th.keyline) => { if (glow) return; g.save(); g.strokeStyle = col; g.lineWidth = w + T * 0.035; draw(); g.restore(); };
       for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
         const ch = this.ch(x, y), px = x * T, py = y * T;
         if (ch === "#" || isShelf(ch)) continue;
         if (ch === "c") {                                   // charger bay: turquoise box and a bolt
           both((g, glow) => {
-            g.fillStyle = glow ? "rgba(38,179,179,.06)" : th.chargerFloor; g.fillRect(px + T * 0.06, py + T * 0.06, T * 0.88, T * 0.88);
+            g.fillStyle = glow ? "rgba(38,179,179,.06)" : th.chargerPad || th.chargerFloor; g.fillRect(px + T * 0.06, py + T * 0.06, T * 0.88, T * 0.88);
             key(g, glow, T * 0.05, () => g.strokeRect(px + T * 0.08, py + T * 0.08, T * 0.84, T * 0.84));
             g.strokeStyle = glow ? "rgba(38,179,179,.4)" : th.charger; g.lineWidth = T * 0.05; g.strokeRect(px + T * 0.08, py + T * 0.08, T * 0.84, T * 0.84);
-            g.fillStyle = glow ? "rgba(38,179,179,.4)" : th.charger; g.beginPath();
+            g.fillStyle = glow ? "rgba(38,179,179,.4)" : th.chargerBolt || th.charger; g.beginPath();
             const u = T / 11, cx = px + T / 2, cy = py + T / 2;
             g.moveTo(cx + u, cy - 3 * u); g.lineTo(cx - 2 * u, cy + 0.5 * u); g.lineTo(cx - 0.2 * u, cy + 0.5 * u);
             g.lineTo(cx - u, cy + 3 * u); g.lineTo(cx + 2 * u, cy - 0.5 * u); g.lineTo(cx + 0.2 * u, cy - 0.5 * u); g.closePath(); g.fill();
@@ -83,6 +83,7 @@ export class World {
         const band = this.doorBand(d, 0.22, 0.3);
         both((g, glow) => {
           const [bx, by, bw, bh] = band.map((v) => v * T);
+          if (!glow && th.hazardKey) { g.strokeStyle = th.hazardKey; g.lineWidth = T * 0.04; g.strokeRect(bx, by, bw, bh); }
           g.fillStyle = glow ? "#000" : th.hazardBase; g.fillRect(bx, by, bw, bh);
           g.save(); g.beginPath(); g.rect(bx, by, bw, bh); g.clip();
           g.strokeStyle = glow ? "rgba(240,138,44,.55)" : th.hazard; g.lineWidth = T * 0.07;
@@ -95,7 +96,7 @@ export class World {
         const ax = dx ? (dx > 0 ? x1 + 1 : x0 - depth) : x0, ay = dy ? (dy > 0 ? y1 + 1 : y0 - depth) : y0;
         const aw = dx ? depth : x1 - x0 + 1, ah = dy ? depth : y1 - y0 + 1;
         both((g, glow) => {
-          key(g, glow, T * 0.07, () => g.strokeRect((ax + 0.1) * T, (ay + 0.1) * T, (aw - 0.2) * T, (ah - 0.2) * T));
+          key(g, glow, T * 0.07, () => g.strokeRect((ax + 0.1) * T, (ay + 0.1) * T, (aw - 0.2) * T, (ah - 0.2) * T), th.hazardKey || th.keyline);
           g.strokeStyle = glow ? "rgba(240,138,44,.45)" : th.hazard; g.lineWidth = T * 0.07;
           g.strokeRect((ax + 0.1) * T, (ay + 0.1) * T, (aw - 0.2) * T, (ah - 0.2) * T);
         });

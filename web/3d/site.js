@@ -90,8 +90,10 @@ function strokePath(g, p, T) { g.beginPath(); p.forEach(([x, y], i) => (i ? g.li
 // Returns the colour map, a roughness map (the polish) and, in the dark theme, a glow map of the paint.
 export function drawFloor(W, { paint, after }) {
   const { w, h } = W.L, th = W.v.theme, dark = th.name === "dark", iw = w - 2, ih = h - 2;
-  const T = clamp(Math.floor(4096 / Math.max(iw, ih)), 32, 112), R = Math.max(8, T >> 2);
-  const mk = (s = T) => { const c = document.createElement("canvas"); c.width = iw * s; c.height = ih * s; const g = c.getContext("2d"); g.translate(-s, -s); return [c, g]; };
+  // at most 3072 px across (the grain shader brings the close-up detail); the canvases are drawn in
+  // main memory, not on the GPU: a large site needs several at once and they would crowd out the scene
+  const T = clamp(Math.floor(3072 / Math.max(iw, ih)), 32, 112), R = Math.max(8, T >> 2);
+  const mk = (s = T) => { const c = document.createElement("canvas"); c.width = iw * s; c.height = ih * s; const g = c.getContext("2d", { willReadFrequently: true }); g.translate(-s, -s); return [c, g]; };
   const [cv, c] = mk(), [rcv, r] = mk(R);
   const traf = traffic(W); W.traffic = traf;
   const dirt = dark ? "0,0,0" : "38,40,44", light = "255,255,255";
@@ -235,7 +237,7 @@ export function buildYard(W, group, downpipes) {
   const M = L + 2.4 + 12, X0 = -M, Z0 = -M, yw = w + 2 * M, yh = h + 2 * M;
   const S = clamp(Math.floor(2400 / Math.max(yw, yh)), 12, 40);
   const cv = document.createElement("canvas"); cv.width = yw * S; cv.height = yh * S;
-  const g = cv.getContext("2d"); g.translate(-X0 * S, -Z0 * S);
+  const g = cv.getContext("2d", { willReadFrequently: true }); g.translate(-X0 * S, -Z0 * S);
   const P = (x) => x * S, dirt = dark ? "0,0,0" : "30,32,36";
   g.fillStyle = th.asphalt; g.fillRect(P(X0), P(Z0), P(yw), P(yh));
   for (let i = 0; i < yw * yh * 0.3; i++) {                      // asphalt patches and fines

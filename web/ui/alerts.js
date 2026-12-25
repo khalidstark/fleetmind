@@ -160,7 +160,7 @@ renderer("alerts", () => {
       <div class="ar-meta"><span>${esc(entityText(a.entity))}</span><span>${esc(a.first_seen || "")}${a.last_seen && a.last_seen !== a.first_seen ? ` to ${esc(a.last_seen)}` : ""}</span>
         ${a.count > 1 ? `<span>${a.count} times</span>` : ""}${a.escalated ? `<span class="esc">Escalated</span>` : ""}
         ${a.state === "acked" && a.acked_by ? `<span>by ${esc(a.acked_by)}</span>` : ""}${a.resolved_at ? `<span>resolved ${esc(a.resolved_at)}</span>` : ""}</div>
-      ${a.suggestion && a.state !== "resolved" ? suggestionHtml(a.suggestion) : ""}
+      ${a.suggestion && a.state !== "resolved" ? suggestionHtml(a.suggestion, { titled: true }) : ""}
       ${a.state !== "resolved" ? `<div class="ar-actions">
         ${a.entity && a.entity.kind !== "system" ? `<button class="small" data-alert-act="show" data-id="${esc(a.id)}">Show me</button>` : ""}
         ${a.state === "raised" ? `<button class="small" data-alert-act="ack" data-id="${esc(a.id)}">Acknowledge</button>` : ""}

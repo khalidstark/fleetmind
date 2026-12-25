@@ -143,8 +143,9 @@ class AdvisorAgent:
 
     # ================================================================ rules
     def _act_or_suggest(self, a: Alert, family: str | None, label: str, text: str, accept: str,
-                        intents: list[dict], done_text: str) -> None:
-        """Offer the move, or make it, by the autonomy level of its family."""
+                        intents: list[dict], done_text: str, ask: str = "") -> None:
+        """Offer the move, or make it, by the autonomy level of its family. text stands alone (chat);
+        ask is what is left to say under the alert's own title and detail."""
         s = self.s
         if a.suggestion_done:
             return
@@ -156,7 +157,7 @@ class AdvisorAgent:
             level = "suggest"                               # do not flip trucks back and forth on its own
         cur = self.alerts.suggestions.get(a.suggestion or "")
         fresh = not (cur and cur.state == "open")
-        sg = self.alerts.suggest(a, label, text, accept, intents, family, done_text)
+        sg = self.alerts.suggest(a, label, text, accept, intents, family, done_text, ask)
         if sg is None:
             return
         if level == "suggest":
@@ -179,7 +180,7 @@ class AdvisorAgent:
         if escalated:
             msg = f"This still needs you: {a.title[:1].lower() + a.title[1:]}."
             if sg and sg.state == "open":
-                msg += f" {sg.text.split('. ')[-1]}" if ". " in sg.text else f" {sg.label}?"
+                msg += f" {sg.ask or sg.label + '?'}"
         else:
             msg = text or f"{a.title}. {a.detail}".strip()
         if sg and sg.state == "open":
@@ -302,7 +303,8 @@ class AdvisorAgent:
             button = {"prioritise": "Prioritise", "widen": "Add a forklift", "both": "Prioritise and add"}[kind]
             self._act_or_suggest(a, "deadline", label, f"Heads up: {t.id} {late}. {verb}: {'; '.join(eff)}. {ask}",
                                  button, whatif.intents_for(kind, t.id),
-                                 f"{t.id} {late}. {label} ({'; '.join(eff)}), so I did it.")
+                                 f"{t.id} {late}. {label} ({'; '.join(eff)}), so I did it.",
+                                 f"{verb}: {'; '.join(eff)}. {ask}")
             return
         sg = self.alerts.suggestions.get(a.suggestion or "")
         if sg and sg.state == "open":
@@ -338,11 +340,11 @@ class AdvisorAgent:
                 continue
             handled = r.wants_charge or r.status == "charging"
             sev = "critical" if r.battery <= r_["battery_critical"] else ("info" if handled else "warning")
-            what = ("charging" if r.status == "charging" else "going to charge" if r.wants_charge else
-                    "not charging yet")
+            what = ("On the charger now." if r.status == "charging" else "On its way to a charger." if r.wants_charge else
+                    "Not charging yet.") + f" Forklifts go to charge at {round(s.low_battery)}%."
             cur[("robot", r.id)] = {"entity": robot_entity(r), "severity": sev,
                                     "title": f"{r.name} battery at {round(r.battery)}%",
-                                    "detail": f"{what.capitalize()}. It is sent to charge at {round(s.low_battery)}%."}
+                                    "detail": what}
         for r in s.robots.values():                         # battery mid-route: predict, do not wait
             if not r.usable or r.wants_charge or r.status == "charging" or r.battery < s.low_battery:
                 continue
@@ -366,14 +368,16 @@ class AdvisorAgent:
                 self._act_or_suggest(a, "charging", f"Send {r.name} to charge",
                                      f"{r.name} is at {round(r.battery)}% battery. Send it to charge before it runs low?",
                                      "Send to charge", [{"action": "charge", "robot": r.name}],
-                                     f"{r.name} was at {round(r.battery)}% battery, so I sent it to charge.")
+                                     f"{r.name} was at {round(r.battery)}% battery, so I sent it to charge.",
+                                     "Send it to charge before it runs low?")
         for (kind, rid), spec in route.items():
             r = s.robots[rid]
             a = self.alerts.get("battery_route", spec["entity"])
             self._act_or_suggest(a, "charging", f"Send {r.name} to charge",
                                  f"{r.name} will drop below {round(s.phys.recharge_at)}% before it finishes its work. "
                                  "Send it to charge first?", "Send to charge", [{"action": "charge", "robot": r.name}],
-                                 f"{r.name} would have run low mid-route, so I sent it to charge first.")
+                                 f"{r.name} would have run low mid-route, so I sent it to charge first.",
+                                 "Send it to charge first?")
 
     def robot_rules(self) -> None:
         s, r_ = self.s, self.rules
@@ -416,10 +420,10 @@ class AdvisorAgent:
             a = self.alerts.get("stalled", spec["entity"])
             if r.queue:
                 n = len(r.queue)
+                ask = f"Give its {plural(n, 'pallet')} to the other forklifts?"
                 self._act_or_suggest(a, None, f"Give {r.short}'s pallets to the others",
-                                     f"{r.name} hasn't moved for a while. Give its {n} pallet{'s' if n != 1 else ''} "
-                                     "to the other forklifts?", "Reassign",
-                                     [{"action": "release", "robot": r.name}], "")
+                                     f"{r.name} hasn't moved for a while. {ask}", "Reassign",
+                                     [{"action": "release", "robot": r.name}], "", ask)
             elif a is not None and a.id not in self._told:
                 self._told.add(a.id)
                 self.say_alert(a)
@@ -467,11 +471,11 @@ class AdvisorAgent:
             what = (f"square {spots}" if len(cells) == 1 else f"squares {spots}")
             inside = f" in {spec['entity']['id']}" if k[0] == "aisle" else ""
             mins = round((s.tick - a.first_tick) * s.phys.tick_s / 60)
+            ask = f"{'Is it' if len(cells) == 1 else 'Are they'} clear? Please have someone look before answering."
             self._act_or_suggest(a, None, f"{what[:1].upper() + what[1:]} checked and clear",
                                  f"A forklift sensed something at {what}{inside} {mins} min ago and routes still go "
-                                 f"around it. {'Is it' if len(cells) == 1 else 'Are they'} clear? Please have someone "
-                                 "look before answering.", "Checked, it's clear",
-                                 [{"action": "clear_obstacle", "cells": [list(c) for c in cells]}], "")
+                                 f"around it. {ask}", "Checked, it's clear",
+                                 [{"action": "clear_obstacle", "cells": [list(c) for c in cells]}], "", ask)
 
     def _ask_still_closed(self, a: Alert, spec: dict) -> None:
         """An aisle a person closed: after a long while, ask once whether it is still closed. No reopen
@@ -537,9 +541,10 @@ class AdvisorAgent:
             if k[0] == "truck" and a is not None:
                 t = s.trucks[k[1]]
                 if self.o.team_limit(t):
+                    ask = f"Add a forklift to {t.id}?"
                     self._act_or_suggest(a, None, f"Add a forklift to {t.id}",
-                                         f"{spec['title']} while forklifts are free. Add a forklift to {t.id}?",
-                                         "Add a forklift", [{"action": "widen", "truck": t.id, "forklifts": 1}], "")
+                                         f"{spec['title'].replace(' waiting', ' are waiting')} while forklifts are free. {ask}",
+                                         "Add a forklift", [{"action": "widen", "truck": t.id, "forklifts": 1}], "", ask)
                 elif a.id not in self._told:
                     self._told.add(a.id)
                     self.say_alert(a)

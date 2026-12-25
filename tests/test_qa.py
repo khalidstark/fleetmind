@@ -408,3 +408,32 @@ def test_an_odd_request_id_is_not_passed_on_to_every_page(client, req):
         if chat:
             break
     assert not (chat[0].get("meta") or {}).get("req")
+
+
+def test_a_suggestion_does_not_repeat_the_title_of_its_alert():
+    async def go():
+        seen = {}
+        for layout, orders, steps, ev in (
+                ("crossdock", ["Move 8 pallets from shelf A to Truck 1", "Move 9 pallets from shelf B to Truck 2 with 1 forklift",
+                               "Prioritise Truck 1", "Truck 2 leaves at 13:36"], 120, None),
+                ("crossdock", ["Move 8 pallets from shelf A to Truck 2"], 20, "drain"),
+                ("crossdock", ["Move 8 pallets from shelf A to Truck 2"], 500, "block")):
+            s = make(layout)
+            for o in orders:
+                await s.say(o)
+            if ev == "drain":
+                s.event("drain", robot="forkliftC", level=round(s.fleet.s.low_battery) + 3)
+            if ev == "block":
+                s.event("toggle_obstacle", cell=[7, 4])
+            for _ in range(steps):
+                await s.step()
+                for a in s.fleet.s.alerts.visible():
+                    if a["suggestion"]:
+                        seen.setdefault(a["rule"], (a["title"], a["suggestion"]))
+                    if a["rule"] == "battery":
+                        assert a["detail"].count("harg") <= 2 and "is sent to" not in a["detail"]
+        assert len(seen) >= 2, seen
+        for title, sg in seen.values():
+            assert title.split(" for ")[0].lower() not in sg["ask"].lower() and sg["ask"].count("?") == 1
+            assert sg["text"].endswith(sg["ask"])                      # on its own (in the chat) it still says all of it
+    run(go())

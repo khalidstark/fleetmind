@@ -9,7 +9,7 @@ const settle = (id, v) => { local.set(id, v); doneAt.set(id, Date.now()); setTim
 
 export function suggestionState(s) { return local.get(s.id) || s.state || "open"; }
 
-export function suggestionHtml(s, { compact = false } = {}) {
+export function suggestionHtml(s, { compact = false, titled = false } = {}) {      // titled: the alert's own title stands above it
   const state = suggestionState(s);
   if (state === "accepted" || state === "ignored" || state === "expired") {
     const word = { accepted: "Suggestion accepted", ignored: "Suggestion ignored", expired: "Suggestion no longer needed" }[state];
@@ -17,7 +17,7 @@ export function suggestionHtml(s, { compact = false } = {}) {
   }
   const busy = state === "accepting" || state === "ignoring";
   return `<div class="sugg" data-sugg="${esc(s.id)}">
-    ${compact ? "" : `<div class="sugg-text">${esc(s.text || s.label)}</div>`}
+    ${compact ? "" : `<div class="sugg-text">${esc((titled && s.ask) || s.text || s.label)}</div>`}
     <div class="sugg-actions">
       <button class="primary small" data-accept="${esc(s.id)}" ${busy ? "disabled" : ""}>${state === "accepting" ? "Sending…" : esc(s.accept || s.label || "Accept")}</button>
       <button class="ghost small" data-ignore="${esc(s.id)}" ${busy ? "disabled" : ""}>Ignore</button>

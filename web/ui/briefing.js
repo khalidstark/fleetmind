@@ -156,7 +156,7 @@ function draw() {
     const ask = s && (s.state === "open" || /ing$/.test(s.state)), busy = s && /ing$/.test(s.state);
     // the heading already names the problem: the question is what is left to ask
     const q = s?.text && /(?:^|[.!]\s+)([^.!?]+\?)\s*$/.exec(s.text)?.[1];
-    act = `${ask && s.text ? `<p class="ask">${esc(q || s.text)}</p>` : ""}<div class="bacts${ask ? " ask3" : ""}">
+    act = `${ask && s.text ? `<p class="ask">${esc(q || s.ask || s.text)}</p>` : ""}<div class="bacts${ask ? " ask3" : ""}">
       ${ask ? `<button class="go" data-accept="${esc(s.id)}" ${busy ? "disabled" : ""}>${s.state === "accepting" ? "Sending" : esc(s.accept || s.label || "Accept")}</button>` : `<button class="go" data-alert-act="ack" data-id="${esc(a.id)}">Acknowledge</button>`}
       ${a.entity && a.entity.kind !== "system" ? `<button data-alert-act="show" data-id="${esc(a.id)}">Show me</button>` : ""}
       ${ask ? `<button data-ignore="${esc(s.id)}" ${busy ? "disabled" : ""}>Ignore</button><button data-alert-act="ack" data-id="${esc(a.id)}">Acknowledge</button>` : ""}</div>`;

@@ -111,12 +111,13 @@ class Suggestion:
     intents: list[dict]            # pre-parsed: accepted without the language model
     family: str | None = None      # deadline | charging | None (always suggest)
     done_text: str = ""            # "I sent B to charge because ..." when FleetMind acts itself
+    ask: str = ""                  # text without what the alert's own title says: shown under that title
     state: str = "open"            # open | accepted | ignored | expired
     created: int = 0
     by: str | None = None
 
     def view(self) -> dict:
-        return {"id": self.id, "alert": self.alert, "label": self.label, "text": self.text,
+        return {"id": self.id, "alert": self.alert, "label": self.label, "text": self.text, "ask": self.ask or self.text,
                 "accept": self.accept, "state": self.state, "family": self.family}
 
 
@@ -297,7 +298,7 @@ class AlertManager:
 
     # ------------------------------------------------------------ suggestions
     def suggest(self, a: Alert | None, label: str, text: str, accept: str, intents: list[dict],
-                family: str | None = None, done_text: str = "") -> Suggestion | None:
+                family: str | None = None, done_text: str = "", ask: str = "") -> Suggestion | None:
         """Attach a one-click suggestion to an alert (one open suggestion per alert)."""
         if a is not None:
             if a.suggestion_done:
@@ -305,9 +306,10 @@ class AlertManager:
             cur = self.suggestions.get(a.suggestion or "")
             if cur and cur.state == "open":
                 cur.label, cur.text, cur.accept, cur.intents, cur.done_text = label, text, accept, intents, done_text
+                cur.ask = ask
                 return cur
         self._sseq += 1
-        sg = Suggestion(f"SG-{self._sseq}", a.id if a else None, label, text, accept, intents, family, done_text,
+        sg = Suggestion(f"SG-{self._sseq}", a.id if a else None, label, text, accept, intents, family, done_text, ask,
                         created=self.s.tick)
         self.suggestions[sg.id] = sg
         if a is not None:

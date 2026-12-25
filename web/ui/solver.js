@@ -77,7 +77,7 @@ document.addEventListener("click", (e) => { const b = e.target.closest?.("[data-
 let names = [], namesFor = null;
 function nameOfPallet(j) {
   if (namesFor !== D) {
-    const P = D.input.pallets, count = (f) => P.reduce((m, p) => m.set(f(p), (m.get(f(p)) || 0) + 1), new Map()), a = (p) => `Pallet ${p.number}`, b = (p) => `${a(p)}, ${p.truck}`, A = count(a), B = count(b);
+    const P = D.input.pallets, count = (f) => P.reduce((m, p) => m.set(f(p), (m.get(f(p)) || 0) + 1), new Map()), a = (p) => `Pallet ${p.number}`, one = new Set(P.map((p) => p.truck)).size < 2, b = (p) => (one ? a(p) : `${a(p)}, ${p.truck}`), A = count(a), B = count(b);
     names = P.map((p) => esc(A.get(a(p)) < 2 ? a(p) : B.get(b(p)) < 2 ? b(p) : `${b(p)} (${p.id})`)); namesFor = D;
   }
   return names[j];

@@ -61,6 +61,10 @@ class MonitorAgent:
             if len(r.stops) > 50:
                 del r.stops[:-50]
         r.pos, r.heading = pos, tuple(msg.get("heading", (0, 1)))
+        if msg["status"] != "paused":
+            r.handling = None
+        elif r.status in ("loading", "unloading"):
+            r.handling = r.status                     # stopped with its forks under a pallet
         r.battery, r.status, r.load = msg["battery"], msg["status"], msg.get("load")
         r.last_seen = s.tick
         r.paused = msg["status"] == "paused"

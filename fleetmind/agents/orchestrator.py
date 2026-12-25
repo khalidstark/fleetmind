@@ -160,7 +160,8 @@ class Orchestrator:
     def _on_map(self, topic: str, msg: dict) -> None:
         cell = tuple(msg["cell"])
         self.s.grid.set(cell, msg["char"])
-        self.s.known_obstacles.discard(cell)
+        if not any(cell in map(tuple, cells) for cells in self.closed_aisles.values()):
+            self.s.known_obstacles.discard(cell)       # in a closed aisle it stays closed
         self.s.nav.invalidate()
         self._incidents.append({"type": "map_changed", "cell": cell, "char": msg["char"]})
 
@@ -235,7 +236,10 @@ class Orchestrator:
             # the same, so it counts for the truck again (else the truck shows 3 of 0)
             s.trucks[task.truck].needed += 1
         if p["type"] == "picked" and task and task.status != "done":     # done: another forklift brought it
-            task.status = "picked"
+            task.status, task.robot = "picked", r.id
+            for x in s.robots.values():            # it was given to another one meanwhile: that one need not come
+                if x is not r and task.id in x.queue:
+                    x.queue.remove(task.id)
         elif p["type"] == "dropped" and task and task.status != "done":
             task.status, task.robot = "done", r.id
             truck = s.trucks[task.truck]
@@ -446,7 +450,7 @@ class Orchestrator:
             facts.append(("Pallets given out for the first time", new))
         n, k = plan["tasks"], plan["vehicles"]
         if not k:
-            return th("planner", "decide", f"No forklift is free, so {plural(n, 'pallet')} wait for one.", ms=plan["ms"])
+            return th("planner", "decide", f"No forklift is free, so {plural(n, 'pallet')} {'waits' if n == 1 else 'wait'} for one.", ms=plan["ms"])
         if len(tried) >= 2:
             best = min(tried.values())
             chosen = next(name for name, c in tried.items() if c == best)     # the solver kept (first of equals)
@@ -1510,6 +1514,7 @@ class Orchestrator:
         for r in s.robots.values():
             self.bus.publish(self.topics.instant(r.id), {"actions": [{"type": "resume"}]})
             r.paused = False
+            r.status = r.handling or r.status     # it first finishes the pallet it was stopped at
             r.reroute = True
         self._no_undo(run, "The fleet is running again. Say \"stop all\" to stop it.")
         out["headline"].append("Fleet resumed.")

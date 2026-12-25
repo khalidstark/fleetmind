@@ -361,8 +361,12 @@ def act_safely(msg) -> dict:
     if not isinstance(msg, dict):
         return {"ok": False, "error": "a message must be a JSON object with a type"}
     try:
+        # what is kept must be fit to send on: half an emoji would break every later /api/state and log
+        # download, and a number like 1e999 is not JSON (ValueError)
+        msg = json.loads(json.dumps(msg, ensure_ascii=False, allow_nan=False).encode("utf-8", "replace"))
         return runtime.act(msg)
-    except (ValueError, TypeError, KeyError, IndexError, AttributeError, OverflowError) as e:
+    except (ValueError, TypeError, KeyError, IndexError, AttributeError, OverflowError,
+            RecursionError) as e:
         print("action refused:", str(msg.get("type"))[:40], repr(e)[:200])
         return {"ok": False, "error": "unknown warehouse" if str(e) == "unknown warehouse" else
                 "that message is missing something or has a value I cannot use"}
@@ -388,7 +392,7 @@ async def ws_endpoint(ws: WebSocket):
                 break
             try:
                 msg = json.loads(frame.get("text") or "")
-            except ValueError:
+            except (ValueError, RecursionError):
                 msg = None                        # not JSON, or a binary frame: answer it, keep the socket
             res = act_safely(msg)
             msg = msg if isinstance(msg, dict) else {}

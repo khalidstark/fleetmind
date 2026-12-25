@@ -71,12 +71,22 @@ class PlannerAgent:
                 if not r.wants_charge:
                     vehicles.append(assignment.Vehicle(r.id, drop, off))
                 continue
+            at = s.tasks.get(r.order_key[5:]) if r.status == "loading" and (r.order_key or "").startswith("task:") else None
+            if at is not None and at.status in ("pending", "assigned"):
+                # its forks are under this pallet: it takes it, even when it must charge next, when the
+                # truck went on hold meanwhile or when another pallet was put first
+                drop = self._nearest_drop(at.pick, at.truck)
+                off = (d(at.pick, drop) or 0) + 2 * s.phys.handle_ticks
+                committed[at.id] = (r.id, off)
+                if not r.wants_charge:
+                    vehicles.append(assignment.Vehicle(r.id, drop, off))
+                continue
             if r.wants_charge:
                 continue
             truck = s.trucks.get(cur.truck) if cur else None
             en_route = (cur is not None and cur.status == "assigned" and r.order_key == f"task:{cur.id}"
                         and truck is not None and not truck.hold)
-            if en_route and (commit or r.status == "loading"):
+            if en_route and commit:
                 drop = self._nearest_drop(cur.pick, cur.truck)
                 off = (d(r.pos, cur.pick) or 0) + (d(cur.pick, drop) or 0) + 2 * s.phys.handle_ticks
                 committed[cur.id] = (r.id, off)
@@ -117,7 +127,10 @@ class PlannerAgent:
                 t.status, t.robot = "assigned", r.id
                 t.finish = s.tick + result.finish.get(tid, 0)
         for tid, (rid, off) in committed.items():
-            s.tasks[tid].finish = s.tick + off
+            t = s.tasks[tid]
+            t.finish = s.tick + off
+            if t.status == "pending":
+                t.status, t.robot = "assigned", rid
         # A forklift left with no work because its battery cannot cover even one pallet would wait
         # idle above the charge level for ever: send it to charge now.
         self.to_charge = []

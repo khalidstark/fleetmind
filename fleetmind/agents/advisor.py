@@ -780,7 +780,7 @@ class AdvisorAgent:
         unreach = {t.shelf for t in work if t.unreachable}
         n = len(work)
         lead = (f"{self.o.reporter.join([r.short for r in idle])} {'is' if len(idle) == 1 else 'are'} idle "
-                f"while {n} pallet{'s' if n != 1 else ''} wait")
+                f"while {n} pallet{'s wait' if n != 1 else ' waits'}")
         actions = []
         if s.frozen:
             text = f"{lead}: the fleet is stopped. Resume all?"

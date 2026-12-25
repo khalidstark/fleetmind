@@ -149,6 +149,7 @@ class RobotView:
     broken: bool = False
     fault: str | None = None           # what a broken forklift said is wrong with it
     paused: bool = False
+    handling: str | None = None      # "loading" or "unloading" when it was stopped half way through that
     # current order as FleetMind sent it
     order_id: str | None = None
     order_key: str | None = None

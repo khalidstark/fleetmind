@@ -472,3 +472,94 @@ def test_a_reply_between_two_steps_names_the_ready_times_the_trucks_show():
                 assert shown[truck]["forecast_eta"] == at, (order, said)
         assert shown["Truck 1"]["risk"] == "late" and shown["Truck 1"]["margin_min"] < 0
     run(go())
+
+
+def test_a_pallet_half_way_onto_the_forks_when_everything_stops_is_not_lost():
+    """Stop all while a forklift loads, hold its truck, resume: it was sent for another pallet, which took the
+    place of the first on its forks. The first then belonged to nobody and its truck was never full."""
+    async def go():
+        s = make()
+        st = s.fleet.s
+        await s.say("Move 2 pallets from shelf A to Truck 1 with 1 forklift")
+        for _ in range(200):
+            await s.step()
+            who = next((r for r in st.robots.values() if r.status == "loading"), None)
+            if who:
+                break
+        await s.say("stop all")
+        await s.step(3)
+        await s.say("hold Truck 1")
+        await s.say("Move 14 pallets from shelf A to Truck 2")
+        await s.say("resume all")
+        for i in range(1500):
+            await s.step()
+            if i == 60:
+                await s.say("resume Truck 1")
+            on_forks = {(r.load or {}).get("taskId") for r in s.world.robots.values()}
+            lost = [t.id for t in st.tasks.values() if t.status == "picked" and t.id not in on_forks]
+            assert not lost, (st.tick, lost)
+            if i > 60 and not st.open_tasks():
+                break
+        assert st.trucks["Truck 1"].loaded == 2 and st.trucks["Truck 2"].loaded == 14
+    run(go())
+
+
+def test_a_pallet_being_loaded_stays_with_its_forklift_when_the_battery_runs_low():
+    async def go():
+        s = make()
+        st = s.fleet.s
+        await s.say("Move 6 pallets from shelf A to Truck 1")
+        for _ in range(200):
+            await s.step()
+            who = next((r for r in st.robots.values() if r.status == "loading"), None)
+            if who:
+                break
+        pallet = who.order_key.split(":")[1]
+        s.event("drain", robot=who.id, level=st.low_battery - 2)
+        for _ in range(60):
+            await s.step()
+            t = st.tasks[pallet]
+            assert t.robot == who.id and not any(pallet in r.queue for r in st.robots.values() if r is not who), st.tick
+            if t.status == "done":
+                break
+        assert t.status == "done"
+    run(go())
+
+
+def test_half_an_emoji_or_a_number_too_big_does_not_break_the_state_and_the_log():
+    from fastapi.testclient import TestClient
+
+    from fleetmind.server.app import app
+    head = {"content-type": "application/json"}
+    with TestClient(app) as c:
+        assert c.post("/api/action", content='{"type":"command","text":"hello \\ud83d there"}', headers=head).json()["ok"]
+        assert c.post("/api/action", content='{"type":"alert","action":"ack","id":"\\ud800"}', headers=head).status_code == 200
+        r = c.post("/api/action", content='{"type":"event","kind":"toggle_obstacle","cell":[1e999,1]}', headers=head)
+        assert r.status_code == 200 and r.json()["ok"] is False
+        for _ in range(100):
+            if any("hello" in m["text"] for m in c.get("/api/state").json()["chat"]):
+                break
+        else:
+            raise AssertionError("the message never arrived")
+        assert c.get("/api/log").status_code == 200
+        with c.websocket_connect("/ws") as ws:                # nested so deep that it cannot be read
+            ws.send_text("[" * 100_000 + "]" * 100_000)
+            while (m := ws.receive_json())["type"] != "ack":
+                pass
+            assert m["ok"] is False
+
+
+def test_a_square_edited_inside_a_closed_aisle_is_still_closed():
+    async def go():
+        s = make()
+        st = s.fleet.s
+        await s.say("Aisle 3 is blocked")
+        cell = sorted(tuple(c) for c in s.fleet.closed_aisles["Aisle 3"])[2]
+        assert s.edit(cell, "shelf")["ok"]
+        await s.step(2)
+        assert s.edit(cell, "aisle")["ok"]
+        await s.step(2)
+        assert cell in st.known_obstacles and st.grid.drivable(cell)
+        await s.say("Aisle 3 is clear")
+        assert cell not in st.known_obstacles
+    run(go())

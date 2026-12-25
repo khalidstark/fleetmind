@@ -25,6 +25,7 @@ from .solves_api import solves_router
 
 WEB = Path(__file__).resolve().parent.parent.parent / "web"
 FASTEST = 60.0    # 1x is real time: a step takes as long as a real forklift needs for one square (physics.tick_s)
+MAX_COMMAND = 1000   # characters in one message to FleetMind; a longer one is refused, never cut
 STALL_S = 20.0    # a page that has not taken a message for this long is dropped (it reconnects by itself)
 ADVISOR_LOG = os.environ.get("FLEETMIND_ADVISOR_LOG") == "1"   # print the advisor's timing every 50 steps
 
@@ -187,11 +188,19 @@ class Runtime:
     def act(self, msg: dict) -> dict:
         """One entry point for everything the page (or curl) can ask for."""
         kind = msg.get("type")
+        # these two are kept and sent to every page: short plain words only
+        for key, most in (("req", 64), ("by", 60)):
+            if key in msg and not (isinstance(msg[key], str) and len(msg[key]) <= most):
+                msg = {k: v for k, v in msg.items() if k != key}
         sim = self.sim
         self._dirty = True
         if kind == "command":
             text = msg.get("text")
-            text = text.strip()[:400] if isinstance(text, str) else ""
+            text = text.strip() if isinstance(text, str) else ""
+            if len(text) > MAX_COMMAND:                    # never act on half a message
+                return {"ok": False, "limit": MAX_COMMAND,
+                        "error": f"That message has {len(text):,} characters and I can read {MAX_COMMAND:,} at a time. "
+                                 "I did nothing with it. Please send it in shorter parts."}
             if text:
                 run = msg.get("run")
                 self.spawn(sim.fleet.handle_command(text, req=msg.get("req"),

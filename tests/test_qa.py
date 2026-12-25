@@ -379,3 +379,32 @@ def test_a_forklift_leaving_a_closed_aisle_turns_back_at_something_it_senses():
         await s.step(120)
         assert not any(r.pos in cells for r in st.robots.values())
     run(go())
+
+
+def test_a_long_message_is_refused_whole_not_cut(client):
+    order = "Move 3 pallets from shelf A to Truck 1. "
+    long = order * 40 + "Cancel nothing."
+    with client.websocket_connect("/ws") as ws:
+        ws.send_json({"type": "command", "text": long, "req": "r1"})
+        a = ack(ws)
+        assert (a["ok"], a["req"], a["limit"]) == (False, "r1", 1000) and f"{len(long):,}" in a["error"]
+        assert not client.get("/api/state").json()["chat"]                  # nothing was read or done
+        text = "Move 3 pallets from shelf A to Truck 1" + " please" * 60    # past the old silent cut at 400
+        assert 400 < len(text) < 1000
+        ws.send_json({"type": "command", "text": text})
+        assert ack(ws)["ok"]
+    for _ in range(100):
+        chat = client.get("/api/state").json()["chat"]
+        if chat:
+            break
+    assert chat[0]["text"] == text
+
+
+@pytest.mark.parametrize("req", [{"a": 1}, "x" * 5000, [1], 7])
+def test_an_odd_request_id_is_not_passed_on_to_every_page(client, req):
+    assert client.post("/api/action", json={"type": "command", "text": "Status", "req": req}).json()["ok"]
+    for _ in range(100):
+        chat = client.get("/api/state").json()["chat"]
+        if chat:
+            break
+    assert not (chat[0].get("meta") or {}).get("req")

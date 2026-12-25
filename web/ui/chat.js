@@ -212,6 +212,7 @@ app.on("ack", (m) => {
   if (m.for !== "command") return;
   if (m.ok === false) {
     const p = m.req && pending.get(m.req); if (m.req) pending.delete(m.req);
+    if (m.limit) { if (!input.value) input.value = p?.text || ""; note(m.error, true); schedule("stage"); return; }      // too long: it goes back in the box, whole
     failed = { text: p?.text, error: m.error || "FleetMind could not take that order." };
     schedule("stage");
   }

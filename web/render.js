@@ -341,7 +341,7 @@ export class MapView {
 
   drawDims(c, cs, P) {
     const m = this.layout.size_m; if (!m || cs < 9) return;
-    const { w, h } = this.layout, off = 0.75 * cs, f = Math.max(11, Math.min(14, cs * 0.45));
+    const { w, h } = this.layout, off = 0.75 * cs, f = Math.max(13, Math.min(15, cs * 0.45));
     c.strokeStyle = P.ink2; c.fillStyle = P.ink2; c.lineWidth = 1; c.font = `400 ${f}px ${FONT}`; c.textAlign = "center"; c.textBaseline = "middle";
     const line = (x0, y0, x1, y1, text, turn) => {
       const mx = (x0 + x1) / 2, my = (y0 + y1) / 2, half = c.measureText(text).width / 2 + 8, t = 4;
@@ -370,7 +370,7 @@ export class MapView {
       this.rr(c, x, y, w, h, Math.min(7, cs * 0.2)); c.fill(); c.stroke();
       if (w < 40 || h < 26) continue;
       // words: name and count on the first line, the time below in larger type
-      const pad = Math.min(9, w * 0.09), fs = Math.max(11, Math.min(16, cs * 0.44)), roomy = w > 96 && h > 58;
+      const pad = Math.min(9, w * 0.09), fs = Math.max(13, Math.min(15, cs * 0.44)), roomy = w > 96 && h > 58;
       let ty = y + pad + fs * 0.82;
       c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip();
       c.fillStyle = fg; c.textAlign = "left"; c.font = `700 ${fs}px ${FONT}`; c.fillText(d.id, x + pad, ty);
@@ -385,7 +385,7 @@ export class MapView {
           const big = Math.min(late || risk ? 24 : 19, h - (by + bh - y) - pad - 2, (w - 2 * pad) / (txt.length * 0.5));
           if (big >= 10) { c.textAlign = "left"; c.fillStyle = done ? P.okText : fg; c.font = `${late || risk ? 700 : 400} ${big}px ${FONT}`; c.fillText(txt, x + pad, by + bh + big * 1.02 + 3); }
         }
-      } else if (!need && full && roomy && t.departs) { c.font = `400 ${Math.max(11, fs - 2)}px ${FONT}`; c.fillText(`departs ${t.departs}`, x + pad, ty + fs * 1.25); }
+      } else if (!need && full && roomy && t.departs) { c.font = `400 13px ${FONT}`; c.fillText(`departs ${t.departs}`, x + pad, ty + fs * 1.25); }
       c.restore();
     }
   }
@@ -474,7 +474,7 @@ export class MapView {
       c.strokeStyle = P.casing; c.lineWidth = Math.max(4, b * 0.4); c.stroke();
       c.fillStyle = body; c.fill(); c.strokeStyle = "#000"; c.lineWidth = Math.max(1.5, b * 0.13); c.stroke();
       c.restore();
-      c.fillStyle = off ? "#000" : inkOn(col); c.textAlign = "center"; c.textBaseline = "middle"; c.font = `700 ${Math.max(10, b * 1.35)}px ${FONT}`;
+      c.fillStyle = off ? "#000" : inkOn(col); c.textAlign = "center"; c.textBaseline = "middle"; c.font = `700 ${Math.max(13, b * 1.35)}px ${FONT}`;
       c.fillText(r.name.split(" ").pop(), cx - Math.cos(ang) * b * 0.36, cy - Math.sin(ang) * b * 0.36 + 1);
       // words beside a forklift only when they matter, or when it is picked
       const st = broken ? "error" : off ? "offline" : r.status, top = cy - b * 1.5;
@@ -515,7 +515,7 @@ export class MapView {
   }
   // Tags are drawn last, at a fixed readable size, the most important on top, nudged up so they do not cover each other.
   drawTags(c) {
-    const placed = []; c.textAlign = "left"; c.textBaseline = "middle"; c.font = `700 12.5px ${FONT}`;
+    const placed = []; c.textAlign = "left"; c.textBaseline = "middle"; c.font = `700 13px ${FONT}`;
     for (const t of this.tags.sort((a, b) => b.rank - a.rank)) {
       const w = c.measureText(t.text).width + 14, h = 21; let x = t.x - w / 2, y = t.y - h - 5;
       x = Math.max(-this.ox + 4, Math.min(this.W - this.ox - w - 4, x)); if (y < -this.oy + 4) y = t.y + this.cs + 5;

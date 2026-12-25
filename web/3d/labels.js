@@ -17,16 +17,16 @@ const CSS = `
 .fm3d{position:absolute;left:0;top:0;white-space:nowrap;transition:opacity .2s ease}
 .fm3d.away{opacity:0!important;pointer-events:none!important}
 .fm3d-tag,.fm3d-truck,.fm3d-alert{background:var(--panel);color:var(--ink);border:1px solid var(--frame);border-radius:var(--r-ctl,9px);
-  font-size:12px;font-weight:400;line-height:1.2}
+  font-size:var(--t1,13px);font-weight:400;line-height:1.2}
 .fm3d-tag,.fm3d-truck{pointer-events:auto}.fm3d-tag,.fm3d-truck{cursor:pointer}
 .fm3d-tag{display:flex;align-items:center;gap:7px;padding:2px;border-radius:7px}
 .fm3d-tag::after{content:"";position:absolute;left:50%;bottom:-7px;width:1px;height:6px;background:var(--edge)}
 .fm3d.led::after{display:none}
 .fm3d-tag b,.fm3d-eta b{display:grid;place-items:center;border-radius:4px;background:var(--c);color:#000;font-weight:500}
-.fm3d-tag b{width:17px;height:17px;font-size:11px}
+.fm3d-tag b{width:18px;height:18px;font-size:var(--t1,13px)}
 .fm3d-tag .tx{display:none;padding-right:6px}
 .fm3d-tag .nm{display:block}
-.fm3d-tag .st,.fm3d-tag .jb,.fm3d-tag .bt{display:none;color:var(--ink-2);font-size:12px}
+.fm3d-tag .st,.fm3d-tag .jb,.fm3d-tag .bt{display:none;color:var(--ink-2);font-size:var(--t1,13px)}
 .fm3d-tag .bt{align-items:center;gap:6px;font-variant-numeric:tabular-nums}
 .fm3d-tag .bat{width:34px;height:3px;background:var(--line)}.fm3d-tag .bat i{display:block;height:100%;background:var(--ink)}
 .fm3d-tag:hover .tx{display:block}
@@ -52,12 +52,12 @@ const CSS = `
 .fm3d-truck.at_risk{border-color:var(--caution)}.fm3d-truck.at_risk .mt i{background:var(--caution)}.fm3d-truck.at_risk .nt{color:var(--caution-ink)}
 .fm3d-truck.late{border-color:var(--warn)}.fm3d-truck.late .mt i{background:var(--warn)}.fm3d-truck.late .nt{color:var(--warn-ink)}
 .fm3d-truck.done{border-color:var(--ok)}.fm3d-truck.done .mt i{background:var(--ok)}.fm3d-truck.done .nt{color:var(--ok-ink)}
-.fm3d-rack{display:flex;justify-content:center;gap:4px;min-width:17px;padding:1px 4px;border-radius:4px;background:var(--rack);color:#fff;font-weight:500;font-size:12px;line-height:15px}
+.fm3d-rack{display:flex;justify-content:center;gap:4px;min-width:17px;padding:1px 4px;border-radius:4px;background:var(--rack);color:#fff;font-weight:500;font-size:var(--t1,13px);line-height:15px}
 .fm3d-rack.flip{flex-direction:row-reverse}
-.fm3d-dim{padding:0 4px;background:var(--panel);color:var(--ink-2);font-size:12px;line-height:16px}
+.fm3d-dim{padding:0 4px;background:var(--panel);color:var(--ink-2);font-size:var(--t1,13px);line-height:16px}
 .fm3d-eta{display:flex;align-items:center;gap:5px;padding:1px 5px 1px 1px;border:1px solid var(--edge);border-radius:5px;background:var(--panel);color:var(--ink);
-  font-size:12px;font-variant-numeric:tabular-nums;line-height:1.2}
-.fm3d-eta b{width:15px;height:15px;font-size:10px;border-radius:3px}
+  font-size:var(--t1,13px);font-variant-numeric:tabular-nums;line-height:1.2}
+.fm3d-eta b{width:17px;height:17px;font-size:var(--t1,13px);border-radius:3px}
 .fm3d-alert{padding:4px 8px;border-color:var(--warn);color:var(--warn-ink)}
 .fm3d-alert.warning{border-color:var(--caution);color:var(--caution-ink)}
 @supports (corner-shape:squircle){.fm3d-tag,.fm3d-truck,.fm3d-alert{corner-shape:squircle}}

@@ -14,7 +14,7 @@ from .. import physics
 from ..bus.base import MessageBus
 from ..bus.topics import Topics, make_order
 from ..planning import assignment
-from ..planning.nav import heading_after
+from ..planning.nav import Nav, heading_after
 from ..planning.record import Recording
 from ..planning.spacetime import Reservations, route
 from .solves import SolveLog
@@ -362,7 +362,7 @@ class PlannerAgent:
                 continue
             if r.order_key == key and not r.reroute and self._order_valid(r):
                 continue
-            built = self._build(r, key)
+            built = self._build(r, key) or self._keep_out(r, key)
             if built is None:
                 continue
             cells, actions, how = built[:3]
@@ -596,17 +596,46 @@ class PlannerAgent:
             return r.charge_cell
         taken = {q.charge_cell for q in s.robots.values() if q.id != r.id and q.charge_cell}
         taken |= {q.pos for q in s.robots.values() if q.id != r.id and q.status == "charging"}
-        free = [c for c in s.grid.chargers() if c not in taken and s.nav.dist(r.pos, c) is not None]
+        dist = (s.nav if not s.closed(r.pos) else self._nav_from(r)).dist_map(r.pos)
+        free = [c for c in s.grid.chargers() if c not in taken and s.nav.passable(c) and c in dist]
         if not free:
             return None
-        r.charge_cell = min(free, key=lambda c: (s.nav.dist(r.pos, c), c))
+        r.charge_cell = min(free, key=lambda c: (dist[c], c))
         return r.charge_cell
+
+    def _nav_from(self, r: RobotView) -> Nav:
+        """The map this forklift plans its next route on. One caught inside an aisle a person closed
+        may still drive out of it, by the nearest end; nobody else may use those squares."""
+        s = self.s
+        if not s.closed(r.pos):
+            return s.nav
+        nav = Nav(s.grid, s.known_obstacles.difference(s.way_out(r.pos)))
+        nav.standing = s.nav.standing
+        return nav
+
+    def _keep_out(self, r: RobotView, key: str):
+        """The job has no route now and the old one still leads into an aisle a person closed: wait at
+        parking instead, or stop where it is, rather than drive on into it."""
+        s = self.s
+        if not any(s.closed(c) for c in [r.pos, *r.remaining_cells()[1:]]) or (not r.reroute and self._order_valid(r)):
+            return None
+        back = self._build(r, "home") if r.pos != r.home else None
+        if back is not None:
+            return *back, f"yield:{key.split(':', 1)[-1]}"
+        if not s.closed(r.pos):
+            self.bus.publish(self.topics.instant(r.id), {"actions": [{"type": "cancelOrder"}]})
+            r.clear_order()
+        return None
 
     def _order_valid(self, r: RobotView) -> bool:
         s = self.s
         if not r.order_cells:
             return False
-        if any(not s.nav.passable(c) for c in r.remaining_cells()[1:]):
+        ahead = r.remaining_cells()[1:]
+        if s.closed(r.pos):                          # on its way out of a closed aisle
+            while ahead and s.closed(ahead[0]):
+                ahead = ahead[1:]
+        if any(not s.nav.passable(c) for c in ahead):
             return False
         if not r.acked and s.tick - r.order_sent > s.phys.heartbeat_ticks and r.status == "idle":
             return False  # the order never arrived
@@ -614,11 +643,11 @@ class PlannerAgent:
 
     def _build(self, r: RobotView, key: str):
         s = self.s
-        nav, t0 = s.nav, s.tick
+        nav, t0 = self._nav_from(r), s.tick
         res = self.reservations(r.id)
         if key == "home":
             target = r.home
-            if s.robot_at(target, exclude=r.id) or not nav.passable(target):
+            if s.robot_at(target, exclude=r.id) or not s.nav.passable(target):
                 return None
             p, how = route(nav, r.pos, target, t0, res, heading=r.heading)
             return (p, {}, how) if p and len(p) > 1 else None
@@ -632,6 +661,8 @@ class PlannerAgent:
             return p, {len(p) - 1: [{"type": "charge"}]}, how
 
         task = s.tasks[key.split(":", 1)[1]]
+        if s.closed(r.pos) and not (r.load and r.load.get("taskId") == task.id):
+            return None                              # first out of the closed aisle, then the next pallet
         if not (r.load and r.load.get("taskId") == task.id) and self._aisle_full(task.pick, r.id):
             # Narrow-aisle rule: the aisle is one lane wide, so a truck that went in now would block
             # the one working there. Wait at the parking place until the aisle is free.
@@ -669,7 +700,7 @@ class PlannerAgent:
             start, t, facing = task.pick, t0 + len(p1) - 1 + s.phys.handle_ticks, heading_after(p1, r.heading)
         best = None
         for dc in s.grid.drop_cells(s.trucks[task.truck].dock):
-            if not nav.passable(dc):
+            if not s.nav.passable(dc):
                 continue
             p2, how2 = route(nav, start, dc, t, res, dwell=s.phys.handle_ticks, heading=facing)
             if p2 and (best is None or len(p2) < len(best[0])):

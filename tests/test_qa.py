@@ -310,3 +310,72 @@ def test_a_breakdown_gives_one_pallet_count_in_the_thought_and_the_chat():
         m = re.search(r"(\d+) pallet", alert.detail)
         assert m is None or int(m.group(1)) == had, "the alert never shows a different count"
     run(go())
+
+
+# ---------------------------------------------------------------- final pass
+async def until_inside_an_aisle(s, status):
+    """Step until a forklift with this status has an aisle's squares on both sides of it."""
+    st = s.fleet.s
+    aisles = {a["name"]: {tuple(c) for c in a["cells"]} for a in st.layout["aisles"]}
+    for _ in range(300):
+        await s.step()
+        for r in st.robots.values():
+            for name, cells in aisles.items():
+                if r.status == status and r.pos in cells and sum(n in cells for n in st.grid.neighbours(r.pos)) == 2:
+                    return r, name, cells
+    raise AssertionError("no forklift came to stand inside an aisle")
+
+
+@pytest.mark.parametrize("status", ["moving", "loading"])
+@pytest.mark.parametrize("layout, order", [
+    ("crossdock", "Move 8 pallets from shelf C to Truck 2"), ("compact", "Move 6 pallets from shelf C to Truck 1"),
+    ("megahub", "Move 12 pallets from shelf B to Truck 2")])
+def test_an_aisle_a_person_closed_stays_closed_while_a_forklift_drives_out_of_it(layout, order, status):
+    async def go():
+        s = make(layout)
+        st = s.fleet.s
+        await s.say(order)
+        _, name, cells = await until_inside_an_aisle(s, status)
+        said = st.chat.last_id
+        await s.say(f"{name} is blocked")
+        was = {r.id: r.pos for r in st.robots.values()}
+        for _ in range(120):
+            await s.step()
+            assert cells <= st.known_obstacles                 # not one square reopens by itself
+            for r in st.robots.values():
+                assert not (r.pos in cells and was[r.id] not in cells), f"{r.name} drove into the closed {name}"
+                was[r.id] = r.pos
+        assert not any(r.pos in cells for r in st.robots.values())      # and whoever was inside has left
+        assert not any("clear again" in m["text"] for m in st.chat.since(said))
+        await s.say(f"{name} is clear")
+        assert not cells & st.known_obstacles
+    run(go())
+
+
+def test_a_spot_reported_clear_does_not_reopen_an_aisle_a_person_closed():
+    async def go():
+        s = make()
+        st = s.fleet.s
+        aisle = st.layout["aisles"][2]
+        cells = {tuple(c) for c in aisle["cells"]}
+        s.event("toggle_obstacle", cell=aisle["cells"][3])
+        await s.say(f"{aisle['name']} is blocked")
+        s.event("clear_obstacles")
+        await s.step(3)
+        assert cells <= st.known_obstacles
+    run(go())
+
+
+def test_a_forklift_leaving_a_closed_aisle_turns_back_at_something_it_senses():
+    async def go():
+        s = make()
+        st = s.fleet.s
+        await s.say("Move 8 pallets from shelf C to Truck 2")
+        inside, name, cells = await until_inside_an_aisle(s, "moving")
+        await s.say(f"{name} is blocked")
+        way = st.way_out(inside.pos)
+        assert way[-1] == inside.pos and set(way) <= cells and len(way) > 1
+        s.world.add_obstacle(way[-2])                  # the thing that blocks it stands on that side
+        await s.step(120)
+        assert not any(r.pos in cells for r in st.robots.values())
+    run(go())

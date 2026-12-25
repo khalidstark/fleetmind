@@ -309,6 +309,28 @@ class FleetState:
                 r.reroute = True
         return new
 
+    def closed(self, c: Cell) -> bool:
+        """Is this square closed by a person (an aisle reported blocked), whatever a forklift senses?"""
+        return c in self.known_obstacles and self.blocks.get(c, {}).get("by") == "supervisor"
+
+    def way_out(self, frm: Cell) -> list[Cell]:
+        """The closed squares a forklift standing in a closed aisle drives over to leave it, by the
+        nearest end, round any spot where a forklift sensed something. Empty when there is no way."""
+        prev: dict[Cell, Cell | None] = {frm: None}
+        todo = [frm]
+        for c in todo:
+            if c != frm and self.nav.passable(c):
+                out = []
+                while (c := prev[c]) is not None:
+                    out.append(c)
+                return out
+            for n in self.grid.neighbours(c):
+                if n not in prev and (self.nav.passable(n) or (
+                        self.closed(n) and n not in self.nav.standing and not self.blocks[n].get("sensed"))):
+                    prev[n] = c
+                    todo.append(n)
+        return []
+
     # ------------------------------------------------------------ deadline risk
     def truck_margin(self, t: Truck) -> float | None:
         """Minutes between when the truck will be loaded and when it leaves (+ spare, - late)."""

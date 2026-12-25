@@ -68,6 +68,7 @@ function showAbout(on, asked = true) {
   app.eachView((v) => v.setDims?.(on)); app.emit("about", on);
   if (on && !asked) noteTimer = setTimeout(() => showAbout(false), 9000);
 }
+app.on("brief", (f) => { if (f?.kind === "problem" && aboutOpen() && !$("sourceNote").classList.contains("asked")) showAbout(false); });      // a problem needs the room more
 for (const b of document.querySelectorAll("[data-about]")) b.addEventListener("click", () => showAbout(!aboutOpen()));
 // captions, the source note and the card stand on whichever floor view is on screen
 function placeLayer() {

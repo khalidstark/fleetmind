@@ -580,3 +580,27 @@ def test_a_square_cleared_right_after_it_was_found_blocked_is_not_marked_again()
         await s.step(4)
         assert not st.known_obstacles and not [a for a in st.alerts.visible() if a["state"] != "resolved"]
     run(go())
+
+
+def test_a_plan_does_not_leave_its_solver_model_behind_in_memory(monkeypatch):
+    """Each plan kept 2.5 MB for ever: over half a gigabyte after two hours of fleet time."""
+    pywrapcp = pytest.importorskip("ortools.constraint_solver.pywrapcp")
+    import gc
+    import weakref
+
+    from fleetmind.planning import assignment as A
+    from fleetmind.planning.record import Recording
+    made, real = [], pywrapcp.RoutingModel
+
+    def model(*a, **kw):
+        m = real(*a, **kw)
+        made.append(weakref.ref(m))
+        return m
+    monkeypatch.setattr(pywrapcp, "RoutingModel", model)
+    rec = Recording()
+    A.solve([A.Vehicle("a", (0, 0), 0), A.Vehicle("b", (9, 0), 0)],
+            [A.Work(f"T{j}", (j, 3), (j, 9), 1) for j in range(6)],
+            lambda a, b: abs(a[0] - b[0]) + abs(a[1] - b[1]), 4, 30, solver="ortools", rec=rec)
+    gc.collect()
+    assert made and rec.ort                                   # it ran, and its plans were still written down
+    assert all(m() is None for m in made)

@@ -100,11 +100,11 @@ export function drawFloor(W, { paint, after }) {
   r.fillStyle = grey(th.floorRough); r.fillRect(R, R, iw * R, ih * R);
   for (let y = 1; y < h - 1; y += JOINT) for (let x = 1; x < w - 1; x += JOINT) {
     const k = hash(x * 0.71, y * 1.37) - 0.5;
-    c.fillStyle = `rgba(${k > 0 ? light : dirt},${Math.abs(k) * (dark ? 0.025 : 0.05)})`; c.fillRect(x * T, y * T, JOINT * T, JOINT * T);
+    c.fillStyle = `rgba(${k > 0 ? light : dirt},${Math.abs(k) * (dark ? 0.03 : 0.08)})`; c.fillRect(x * T, y * T, JOINT * T, JOINT * T);
     r.fillStyle = `rgba(${k > 0 ? "0,0,0" : light},${Math.abs(k) * 0.12})`; r.fillRect(x * R, y * R, JOINT * R, JOINT * R);
   }
-  clouds(c, T, w, h, 3, dark ? 0.03 : 0.07, dirt, light, 7);
-  clouds(r, R, w, h, 2, 0.12, "0,0,0", light, 13);
+  clouds(c, T, w, h, 3, dark ? 0.02 : 0.09, dirt, light, 7);
+  clouds(r, R, w, h, 2, dark ? 0.05 : 0.12, "0,0,0", light, 13);
   for (let i = 0; i < iw * ih * 1.4; i++) {                   // trowel arcs: a lighter, smoother sheen
     const x = 1 + hash(i, 0.3) * iw, y = 1 + hash(0.7, i) * ih, rad = 0.3 + hash(i, 1.1) * 0.7, a0 = hash(i, 2.9) * 6.28, span = 0.6 + hash(i, 3.3) * 1.4;
     c.strokeStyle = `rgba(${light},${dark ? 0.012 : 0.03})`; c.lineWidth = T * (0.12 + hash(i, 4.1) * 0.25);
@@ -205,7 +205,7 @@ export function drawFloor(W, { paint, after }) {
   if (after) after(c, T);
 
   // saw-cut joints last: the cut runs through everything, sealant dark, an arris chipped here and there
-  c.strokeStyle = th.joint; c.lineWidth = Math.max(1.2, T * 0.016); c.beginPath();
+  c.strokeStyle = th.joint; c.lineWidth = Math.max(2, T * 0.028); c.beginPath();
   for (let x = 1 + JOINT; x < w - 1; x += JOINT) { c.moveTo(x * T, T); c.lineTo(x * T, (h - 1) * T); }
   for (let y = 1 + JOINT; y < h - 1; y += JOINT) { c.moveTo(T, y * T); c.lineTo((w - 1) * T, y * T); }
   c.stroke();

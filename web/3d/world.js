@@ -149,7 +149,7 @@ export class World {
     const pbr = v.tierCfg.pbr;
     const fm = this.mat({ map: fl.tex, ...(pbr ? { roughnessMap: fl.rough, roughness: 1 } : {}), metalness: 0,
       ...(fl.etex ? { emissiveMap: fl.etex, emissive: new THREE.Color("#ffffff"), emissiveIntensity: th.markEmissive } : {}) });
-    if (pbr) patchConcrete(fm, concreteDetail(v.renderer), fl.size, { amt: th.name === "dark" ? 0.22 : 0.28, rough: 0.2 });
+    if (pbr) patchConcrete(fm, concreteDetail(v.renderer), fl.size, { amt: th.name === "dark" ? 0.22 : 0.28, rough: th.name === "dark" ? 0.07 : 0.14 });
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(fl.size[0], fl.size[1]), fm);
     floor.rotation.x = -Math.PI / 2; floor.position.set(w / 2, 0, h / 2); floor.receiveShadow = true;
     this.floor = floor;

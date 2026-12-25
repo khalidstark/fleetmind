@@ -563,3 +563,20 @@ def test_a_square_edited_inside_a_closed_aisle_is_still_closed():
         await s.say("Aisle 3 is clear")
         assert cell not in st.known_obstacles
     run(go())
+
+
+def test_a_square_cleared_right_after_it_was_found_blocked_is_not_marked_again():
+    async def go():
+        s = make()
+        st = s.fleet.s
+        await s.say("Move 6 pallets from shelf A to Truck 2")
+        await s.step(12)
+        assert s.event("block_route")["ok"]
+        for _ in range(80):
+            await s.step()
+            if st.known_obstacles:
+                break
+        s.event("clear_obstacles")
+        await s.step(4)
+        assert not st.known_obstacles and not [a for a in st.alerts.visible() if a["state"] != "resolved"]
+    run(go())

@@ -172,6 +172,9 @@ class Orchestrator:
         elif msg.get("type") == "cleared" and cell in self.s.known_obstacles:
             self.s.known_obstacles.discard(cell)
             self.s.nav.invalidate()
+            for r in self.s.robots.values():               # what it saw there a step ago is out of date
+                if r.blocked_cell == cell:
+                    r.blocked_cell, r.blocked_ticks = None, 0
             self._incidents.append({"type": "cleared", "cell": cell})
 
     def _needs_refresh(self) -> bool:

@@ -207,11 +207,12 @@ h1.brand { margin: 0 12px 0 0; } .brand { font: 700 16px/1 var(--mono); letter-s
 .st.now .say { font-weight: 700; } .st.bad .say { color: var(--red-ink); } .brief .st.bad .say { color: inherit; } .brief .st { animation: fade .12s; }
 /* the briefing's compact chain: the agent in a column of its own, what it did beside it, one step under the other */
 .chain.compact .st { margin-left: 0; display: grid; grid-template-columns: 88px minmax(0, 1fr); column-gap: 8px; padding: 0 0 5px; }
-.chain.compact .st + .st:not(.same) { border-top: 1px solid var(--line); padding-top: 5px; }
+.chain.compact :is(.st, .stsee) + .st:not(.same) { border-top: 1px solid var(--line); padding-top: 5px; }
 .chain.compact .sh, .chain.compact .st.same .sh { position: static; grid-column: 1; grid-row: 1 / span 4; display: block; }
 .chain.compact .who { display: block; font-size: 13.5px; line-height: 1.4; } .chain.compact .ms { display: block; margin: 0; }
 .chain.compact :is(.say, .why), .chain.compact .st.same .say { grid-column: 2; padding: 0; } .chain.compact :is(.opts, .tieline, .facts) { grid-column: 2; margin-left: 0; }
-.brief.oncol .chain.compact .st { display: block; }      /* a narrow column: the agent's name over its line, so a solver table keeps the full width */
+.chain.compact .stsee { margin: 0; padding: 0 0 6px 96px; }
+.brief.oncol .chain.compact .st { display: block; } .brief.oncol .chain.compact .stsee { padding-left: 0; }      /* a narrow column: the agent's name over its line, so a solver table keeps the full width */
 .opts { list-style: none; margin: 7px 0 3px var(--in); padding: 0; font-size: 13.5px; } .opts li { padding: 5px 9px; } .ol { display: flex; justify-content: space-between; gap: 12px; } .or { white-space: nowrap; font-variant-numeric: tabular-nums; } .won { background: var(--ink); color: var(--on-ink); }
 .lost { color: var(--ink-2); border-bottom: 1px solid var(--line); } .lost b { font-weight: 400; text-decoration: line-through; } .opts.even li { background: none; color: var(--ink); border: 1px solid var(--edge); } .opts.even li + li { border-top: 0; } .opts.even b { font-weight: 400; text-decoration: none; } .opts.even .won b { font-weight: 700; } .opts.even .on { color: var(--ink-2); } .tieline { margin: 6px 0 0 var(--in); font-size: 13px; } .on { font-size: 13px; }
 .facts { display: flex; flex-wrap: wrap; gap: 2px 18px; margin: 6px 0 2px var(--in); font-size: 13px; } .facts div { display: flex; gap: 6px; } .facts dt { color: var(--ink-2); } .facts dd { margin: 0; font-weight: 700; }

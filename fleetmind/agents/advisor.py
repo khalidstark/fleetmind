@@ -16,7 +16,9 @@ import time
 from collections import deque
 
 from .alerts import SEVERITY, Alert, AlertManager
+from . import whatif
 from .state import plural
+from .trace import th
 
 FAMILIES = ("deadline", "charging")
 LEVELS = ("suggest", "notify", "auto")
@@ -53,6 +55,9 @@ class AdvisorAgent:
         self._job_index: dict[str, tuple[int, int]] = {}
         self._job_index_n = -1
         self._told: set[str] = set()                           # alerts already announced in the chat
+        self._dl: dict[str, dict] = {}                         # truck -> deadline moves being played out
+        self._asked_closed: dict[str, int] = {}                # aisle -> closure already asked about
+        self.whatif_times: list[float] = []
         self.dirty = True                                      # a plan changed: forecast soon
 
     # ================================================================ scheduling
@@ -107,12 +112,16 @@ class AdvisorAgent:
                 "ms_max": round(max(self.times), 2) if self.times else None,
                 "forecast_ms_p50": pct(self.forecast_times, 0.5), "forecast_ms_p95": pct(self.forecast_times, 0.95),
                 "forecast_ms_max": round(max(self.forecast_times), 2) if self.forecast_times else None,
-                "forecast_every_ticks": self.every}
+                "forecast_every_ticks": self.every,
+                "whatif_runs": len(self.whatif_times), "whatif_ms_p50": pct(self.whatif_times, 0.5),
+                "whatif_ms_p95": pct(self.whatif_times, 0.95),
+                "whatif_ms_max": round(max(self.whatif_times), 2) if self.whatif_times else None}
 
     # ================================================================ forecast (dry run)
     def forecast(self) -> None:
-        """When will each truck be loaded at the current pace? Uses the planner's queueing model
-        without committing a plan, so it also covers a backlog the solver has not assigned yet."""
+        """When will each truck be loaded at the current pace? When every pallet of it is planned, the
+        plan played out (planner.rollout); otherwise the queueing model, which also covers a backlog
+        the solver has not assigned yet and waits for charging."""
         s = self.s
         try:
             ahead = self.o.planner.forecast()
@@ -123,10 +132,10 @@ class AdvisorAgent:
                 t.forecast_eta = None
                 continue
             cands = []
-            if t.id in ahead:
-                cands.append(s.tick + ahead[t.id])
             if t.eta is not None:
-                cands.append(t.eta)
+                cands.append(t.eta)                        # every pallet is planned: the plan, played out
+            elif t.id in ahead:
+                cands.append(s.tick + ahead[t.id])         # a backlog, or a wait for charging
             fin = [x.finish for x in s.open_tasks(t.id) if x.finish is not None]
             if fin and t.id not in ahead:                  # only pallets already on a fork are left
                 cands.append(max(fin))
@@ -140,6 +149,8 @@ class AdvisorAgent:
         if a.suggestion_done:
             return
         level = s.autonomy.get(family, "suggest") if family else "suggest"
+        if any(i.get("action") == "clear_obstacle" for i in intents):
+            level = "suggest"                               # reopening a blocked spot is a person's call, always
         if level != "suggest" and family == "deadline" and s.tick - self.last_auto_act < self.ticks(
                 self.rules["auto_act_every_min"]):
             level = "suggest"                               # do not flip trucks back and forth on its own
@@ -183,7 +194,9 @@ class AdvisorAgent:
                 continue
             sev = {"tight": "info", "at_risk": "warning", "late": "critical"}[t.risk]
             m = t.margin_min if t.margin_min is not None else 0
-            title = (f"{t.id} will be about {max(1, round(-m))} min late" if t.risk == "late" else
+            charge = self.charge_reason(t)
+            title = (f"{t.id} will be late: {charge}" if t.risk == "late" and charge else
+                     f"{t.id} will be about {self.span(-m)} late" if t.risk == "late" else
                      f"{t.id} has less than a minute to spare" if t.risk == "at_risk" else
                      f"{t.id} has only {round(m)} min to spare")
             eta = s.clock.at(t.forecast_eta) if t.forecast_eta is not None else "unknown"
@@ -193,29 +206,128 @@ class AdvisorAgent:
                                     "title": title, "severity": sev,
                                     "detail": f"Ready about {eta}, leaves {t.departs}. {t.remaining} pallets to go."}
         self.alerts.sync("deadline", cur)
+        busy = False                                       # one move played out per advisor step
+        for tid in [x for x in self._dl if ("truck", x) not in cur]:
+            del self._dl[tid]
         for (kind, tid), spec in cur.items():
             if spec["severity"] == "info":
                 continue
             a = self.alerts.get("deadline", spec["entity"])
+            if a is None or a.suggestion_done:
+                continue
             t = s.trucks[tid]
-            first = next((x for x in s.active_trucks() if not x.hold), None)
-            team = self.o.team_limit(t)
-            m = t.margin_min or 0
-            late = f"will be about {max(1, round(-m))} min late at this pace" if m < 0 else "has less than a minute to spare"
-            if first is not None and first.id != t.id:
-                self._act_or_suggest(a, "deadline", f"Prioritise {t.id}",
-                                     f"Heads up: {t.id} {late}. Prioritise it?", "Prioritise",
-                                     [{"action": "prioritize", "truck": t.id}],
-                                     f"{t.id} {late}, so I moved it to the front.")
-            elif team:
-                self._act_or_suggest(a, "deadline", f"Add a forklift to {t.id}",
-                                     f"Heads up: {t.id} {late}. Add a forklift to it?", "Add a forklift",
-                                     [{"action": "widen", "truck": t.id, "forklifts": 1}],
-                                     f"{t.id} {late}, so I added a forklift to it.")
-            elif a is not None and not a.suggestion_done and a.id not in self._told:
-                self._told.add(a.id)
-                self.say_alert(a, text=f"Heads up: {t.id} {late}, even with every free forklift on it. "
-                                       "Can its departure move?")
+            ev = self._dl.get(tid)
+            if ev is None or ev["alert"] != a.id or (ev["verdict"] is not None and s.tick - ev["tick"] >= self.ticks(
+                    self.rules["deadline_recheck_min"])):
+                todo = whatif.candidates(self.o, t)
+                ev = self._dl[tid] = {"alert": a.id, "tick": s.tick, "todo": todo if len(todo) > 1 else [],
+                                      "res": {}, "verdict": None, "ms": 0.0}
+            if ev["verdict"] is not None:
+                continue
+            if ev["todo"] and not busy:
+                busy = True
+                k = ev["todo"].pop(0)
+                t0 = time.perf_counter()
+                ev["res"][k] = whatif.trial(self.o, tid, k, self.rules["whatif_ms"])
+                ms = (time.perf_counter() - t0) * 1000
+                ev["ms"] += ms
+                self.whatif_times.append(ms)
+            if not ev["todo"]:
+                ev["tick"] = s.tick
+                ev["verdict"] = whatif.judge(self.o, tid, ev["res"]) if len(ev["res"]) > 1 else \
+                    {"best": None, "rows": [], "gain_need": 0}
+                self._offer_deadline(a, t, ev)
+
+    @staticmethod
+    def span(minutes: float) -> str:
+        """"4 min", "about 2 h" past 90 minutes, "2 h 30 min" never: a person reads hours as hours."""
+        m = max(1, round(minutes))
+        return f"{m} min" if m < 90 else f"{round(m / 60)} h"
+
+    def charge_reason(self, t) -> str | None:
+        """When a truck's forecast waits for forklifts to charge (nobody can work for a while), say
+        so instead of a bare number of minutes."""
+        s = self.s
+        wait = getattr(self.o.planner, "charge_wait", {}).get(t.id)
+        if not wait or wait * s.phys.tick_s < 60 * 10:
+            return None
+        fleet = [r for r in s.robots.values() if r.usable]
+        who = f"{fleet[0].name} has to charge" if len(fleet) == 1 else "every working forklift has to charge"
+        return f"{who} first, about {self.span(wait * s.phys.tick_s / 60)} on the charger"
+
+    def forget_deadline(self, tid: str) -> None:
+        """Weigh this truck's moves again from scratch (after a re-check found things changed)."""
+        self._dl.pop(tid, None)
+        a = self.alerts.get("deadline", {"kind": "truck", "id": tid})
+        if a is not None:
+            self._told.discard(a.id)
+
+    def _offer_deadline(self, a: Alert, t, ev: dict) -> None:
+        """Offer the move that clearly helps, naming its gain and its cost to other trucks, or say
+        plainly that nothing helps. The comparison is a decision of its own, with real options."""
+        s = self.s
+        v = ev["verdict"]
+        m = t.margin_min or 0
+        charge = self.charge_reason(t)
+        late = (f"will be late: {charge}" if m < 0 and charge else
+                f"will be about {self.span(-m)} late at this pace" if m < 0 else "has less than a minute to spare")
+        tried = [r["kind"] for r in v["rows"] if r["kind"] != "nothing"]
+        if v["rows"]:
+            opts = whatif.options(self.o, t.id, v)
+            base = next(r["res"] for r in v["rows"] if r["kind"] == "nothing")
+            best = next((r for r in v["rows"] if r["kind"] == v["best"]), None)
+            eff = whatif.effects(self.o, t.id, base, best["res"]) if best else []
+            say = (f"{whatif.LABEL[v['best']].format(t=t.id)} gets it out sooner." if best else
+                   f"No move I can make gets {t.id} out sooner.")
+            self.o.side_run([
+                ("advisor", f"Noticed: {a.title}", a.detail, "info", {"alert": a.id},
+                 th("advisor", "notice", a.title, a.detail)),
+                ("advisor", "Played out the deadline moves",
+                 "; ".join(f"{r['kind']}: gain {r['gain']} steps, lateness {r['net']:+} steps" for r in v["rows"])
+                 + f" ({round(ev['ms'], 1)} ms)", "info",
+                 {"whatif": [{"kind": r["kind"], "gain": r["gain"], "net": r["net"], "helps": r["helps"]} for r in v["rows"]]},
+                 th("advisor", "compare", say, ("; ".join(eff) + ".") if eff else
+                    "Each was played out with the planner across all trucks.", opts, ms=ev["ms"]))],
+                (f"I suggested: {whatif.LABEL[v['best']].format(t=t.id)}." if best and
+                 s.autonomy.get("deadline") == "suggest" else
+                 f"I am making the move: {whatif.LABEL[v['best']].format(t=t.id)}." if best else
+                 "No move offered: none gets it out sooner."), "info", [t.id], ev["ms"])
+        if v["best"]:
+            kind = v["best"]
+            label = whatif.LABEL[kind].format(t=t.id)
+            verb = {"prioritise": "Prioritising it", "widen": "With one more forklift",
+                    "both": "Prioritising it with one more forklift"}[kind]
+            ask = {"prioritise": "Prioritise it?", "widen": "Add a forklift to it?",
+                   "both": "Prioritise it and add a forklift?"}[kind]
+            button = {"prioritise": "Prioritise", "widen": "Add a forklift", "both": "Prioritise and add"}[kind]
+            self._act_or_suggest(a, "deadline", label, f"Heads up: {t.id} {late}. {verb}: {'; '.join(eff)}. {ask}",
+                                 button, whatif.intents_for(kind, t.id),
+                                 f"{t.id} {late}. {label} ({'; '.join(eff)}), so I did it.")
+            return
+        sg = self.alerts.suggestions.get(a.suggestion or "")
+        if sg and sg.state == "open":
+            row = next((r for r in v["rows"] if r["kind"] == whatif.kind_of(sg.intents)), None)
+            if row is not None and row["why"] == "small" and row["gain"] > 0:
+                return                                      # still helps a little: no flip-flop in the chat
+            sg.state = "expired"                            # an earlier offer no longer helps
+        if a.id in self._told:
+            return
+        self._told.add(a.id)
+        names = {"prioritise": "prioritising it", "widen": "adding a forklift", "both": "doing both"}
+        if tried:
+            checked = " and ".join(names[k] for k in tried if k != "both")
+            whys = {r["why"] for r in v["rows"] if r["kind"] != "nothing"}
+            two = len([k for k in tried if k != "both"]) > 1
+            gain = round(self.rules["deadline_gain_min"])
+            verdict = (("neither helps: other trucks would be late by more than it gains" if two else
+                        "other trucks would be late by more than it gains") if "others pay" in whys else
+                       (f"neither saves {gain} min or more" if two else f"it saves less than {gain} min")
+                       if "small" in whys else
+                       ("neither gets it out sooner" if two else "it does not get it out sooner"))
+            text = f"Heads up: {t.id} {late}. I checked {checked}: {verdict}. Can its departure move?"
+        else:
+            text = f"Heads up: {t.id} {late}, even with every free forklift on it. Can its departure move?"
+        self.say_alert(a, text=text)
 
     def battery_rule(self) -> None:
         s, r_ = self.s, self.rules
@@ -323,7 +435,8 @@ class AdvisorAgent:
             if k in cur:
                 cur[k].setdefault("data", {})["cells"].append(list(cell))
                 continue
-            cur[k] = {"entity": ent, "severity": "warning",
+            # a person's closure is their decision: shown, never escalated, never pushed to reopen
+            cur[k] = {"entity": ent, "severity": "info" if closed else "warning",
                       "title": f"{name or s.place(cell)} {'closed' if closed else 'blocked'}",
                       "detail": "Closed by the supervisor." if closed else
                                 f"A forklift sensed an obstacle at {s.place(cell)}. Routes go around it.",
@@ -333,20 +446,48 @@ class AdvisorAgent:
             a = self.alerts.get("aisle_blocked", spec["entity"])
             if a is not None and s.tick - a.first_tick >= long_:
                 mins = round((s.tick - a.first_tick) * s.phys.tick_s / 60)
+                # "closed" when a person closed it, "blocked" when a forklift sensed something
                 spec["title"] = f"{spec['entity']['id'] if k[0] == 'aisle' else s.place(tuple(spec['entity']['cell']))} " \
-                                f"blocked for {mins} min"
+                                f"{'closed' if spec['data']['closed'] else 'blocked'} for {mins} min"
         self.alerts.sync("aisle_blocked", cur, "monitor")
+        for name in [x for x in self._asked_closed if x not in self.o.closed_since]:
+            del self._asked_closed[name]
         for k, spec in cur.items():
             a = self.alerts.get("aisle_blocked", spec["entity"])
-            if a is None or s.tick - a.first_tick < long_:
+            if a is None:
                 continue
-            where = spec["entity"]["id"] if k[0] == "aisle" else s.place(tuple(spec["entity"]["cell"]))
-            intent = ({"action": "clear_obstacle", "aisle": where} if k[0] == "aisle" else
-                      {"action": "clear_obstacle", "cells": spec["data"]["cells"]})
+            if spec["data"]["closed"]:
+                self._ask_still_closed(a, spec)
+                continue
+            if s.tick - a.first_tick < long_:
+                continue
+            # sensed, not reported: ask for the spot to be checked; only a person's answer reopens it
+            cells = [tuple(c) for c in spec["data"]["cells"]]
+            spots = self.o.reporter.join([f"({c[0]},{c[1]})" for c in cells])
+            what = (f"square {spots}" if len(cells) == 1 else f"squares {spots}")
+            inside = f" in {spec['entity']['id']}" if k[0] == "aisle" else ""
             mins = round((s.tick - a.first_tick) * s.phys.tick_s / 60)
-            self._act_or_suggest(a, None, f"Reopen {where}",
-                                 f"{where} has been blocked for {mins} min. Reopen it if it's clear?", "Reopen",
-                                 [intent], "")
+            self._act_or_suggest(a, None, f"{what[:1].upper() + what[1:]} checked and clear",
+                                 f"A forklift sensed something at {what}{inside} {mins} min ago and routes still go "
+                                 f"around it. {'Is it' if len(cells) == 1 else 'Are they'} clear? Please have someone "
+                                 "look before answering.", "Checked, it's clear",
+                                 [{"action": "clear_obstacle", "cells": [list(c) for c in cells]}], "")
+
+    def _ask_still_closed(self, a: Alert, spec: dict) -> None:
+        """An aisle a person closed: after a long while, ask once whether it is still closed. No reopen
+        button is recommended; both answers are offered as plain replies, keeping it closed first."""
+        s = self.s
+        name = spec["entity"]["id"]
+        since = self.o.closed_since.get(name)
+        if since is None or self._asked_closed.get(name) == since:
+            return
+        if s.tick - since < self.ticks(self.rules["aisle_closed_ask_min"]):
+            return
+        self._asked_closed[name] = since
+        mins = round((s.tick - since) * s.phys.tick_s / 60)
+        s.say("fleetmind", f"{name} has been closed for {mins} min. Is it still closed?", "alert",
+              {"alert": a.id, "actions": [{"label": "Still closed", "kind": "say", "text": f"Keep {name} closed"},
+                                          {"label": "It's clear now", "kind": "say", "text": f"{name} is clear"}]})
 
     def work_rules(self) -> None:
         s = self.s
@@ -535,10 +676,10 @@ class AdvisorAgent:
         out: list[str] = []
         warn = s.low_battery + self.rules["battery_warn_margin"]
         for t in s.trucks_by_priority():
-            if t.remaining and not t.hold and t.risk in ("at_risk", "late"):
-                first = next((x for x in s.active_trucks() if not x.hold), None)
-                out.append(f"Add a forklift to {t.id}" if self.o.team_limit(t) or (first and first.id == t.id)
-                           else f"Prioritise {t.id}")
+            ev = self._dl.get(t.id)
+            if t.remaining and not t.hold and t.risk in ("at_risk", "late") and ev and ev["verdict"] \
+                    and ev["verdict"]["best"]:                # only a move that was played out and helps
+                out.append(whatif.LABEL[ev["verdict"]["best"]].format(t=t.id))
         for r in s.robots.values():
             if r.usable and r.battery < warn and not r.wants_charge and r.status != "charging":
                 out.append(f"Send {r.name} to charge")
@@ -547,9 +688,6 @@ class AdvisorAgent:
         for t in s.trucks_by_priority():
             if t.hold and t.remaining:
                 out.append(f"Resume {t.id}")
-        for name, cells in self.o.closed_aisles.items():
-            if cells & s.known_obstacles:
-                out.append(f"{name} is clear")
         active = s.active_trucks()
         if active:
             out.append(f"When will {active[0].id} be ready?")

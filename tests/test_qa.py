@@ -280,3 +280,33 @@ def test_a_breakdown_with_a_pallet_on_the_fork_and_nothing_queued(status, after,
         assert task.status == after
         assert told in " ".join(out["headline"]) and "0 pallets" not in " ".join(out["headline"])
     run(go())
+
+
+def test_a_breakdown_gives_one_pallet_count_in_the_thought_and_the_chat():
+    """Preview finding: the thought said "Give its 6 pallets" while the chat said "I gave its 5 pallets"."""
+    async def go():
+        s = make()
+        st = s.fleet.s
+        await s.say("Move 8 pallets from shelf A to Truck 1")
+        for _ in range(300):
+            await s.step()
+            carrying = [r for r in st.robots.values() if r.load and len(r.queue) > 1]
+            if carrying:
+                break
+        import re
+        r = carrying[0]
+        had = len(set(r.queue) | {r.load["taskId"]})     # its queue, the pallet on its fork counted once
+        s.event("breakdown", robot=r.id)
+        await s.step(2)
+        chat = next(m["text"] for m in reversed(st.chat) if "has broken down" in m["text"])
+        said = int(re.search(r"gave its (\d+) pallet", chat).group(1))
+        rows = list(st.timeline)
+        thought = next(int(m.group(1)) for x in rows
+                       if (m := re.search(r"Give its (\d+) pallet", (x.get("thought") or {}).get("say") or "")))
+        fact = next(f["value"] for x in rows for f in ((x.get("thought") or {}).get("facts") or [])
+                    if f["label"] == "Pallets it had")
+        alert = next(a for a in st.alerts.alerts.values() if a.rule == "breakdown")
+        assert said == thought == int(fact) == had
+        m = re.search(r"(\d+) pallet", alert.detail)
+        assert m is None or int(m.group(1)) == had, "the alert never shows a different count"
+    run(go())

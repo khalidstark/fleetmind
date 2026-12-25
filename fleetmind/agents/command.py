@@ -259,10 +259,18 @@ def _aisle(t: str) -> str | None:
     return f"Aisle {m.group(1)}" if m else None
 
 
+def _negative(t: str, start: int) -> bool:
+    """Is the number starting at `start` written as negative ("-5", "minus 5")? A range ("5-6") is not."""
+    pre = t[:start].rstrip()
+    if pre.endswith(("-", "\u2212", "\u2013")):
+        return len(pre) < 2 or not pre[-2].isdigit()
+    return pre.endswith("minus")
+
+
 def _pallets(t: str) -> int | None:
     m = re.search(r"\b(\d+)\s*(?:more\s+)?(?:pallets?|loads?|units?|boxes|crates|skids?)", t)
     if m:
-        return int(m.group(1))
+        return -int(m.group(1)) if _negative(t, m.start(1)) else int(m.group(1))
     if re.search(r"\b(?:a|1)\s+pallet\b", t):
         return 1
     return None
@@ -463,7 +471,7 @@ def _clause(t: str, ctx: dict) -> dict | None:
             out = {"action": "delay", "truck": late}
             dm = re.search(r"\b(\d+)\s*(?:min|minutes|mins)\b", t)
             if dm:
-                out["delay_minutes"] = int(dm.group(1))
+                out["delay_minutes"] = -int(dm.group(1)) if _negative(t, dm.start(1)) else int(dm.group(1))
             return out
 
     move_words = _has(t, "move", "load", "bring", "send", "take", "carry", "ship", "deliver", "put", "transfer",

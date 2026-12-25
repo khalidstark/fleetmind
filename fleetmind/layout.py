@@ -117,7 +117,14 @@ class GridMap:
 
     # --- features -----------------------------------------------------
     def cells_of(self, ch: str) -> list[Cell]:
-        return [(x, y) for y in range(self.h) for x in range(self.w) if self.rows[y][x] == ch]
+        # a full scan of the grid, asked hundreds of times per plan (every drop square lookup):
+        # remembered until the grid changes (set() bumps the version)
+        cache = self.__dict__.setdefault("_cells_cache", {})
+        hit = cache.get(ch)
+        if hit is None or hit[0] != self.version:
+            hit = cache[ch] = (self.version, [(x, y) for y in range(self.h) for x in range(self.w)
+                                              if self.rows[y][x] == ch])
+        return list(hit[1])
 
     def shelf_names(self) -> list[str]:
         return sorted({ch for r in self.rows for ch in r if ch.isalpha() and ch.isupper()})

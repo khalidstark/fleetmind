@@ -27,6 +27,7 @@ from .state import FleetState, Job, Task, plural
 from .trace import link, th, truck_effect, trucks_view
 
 MAX_ORDER = 2000        # pallets in one order: a slip of the finger must not create a million tasks
+MAX_DELAY_MIN = 480     # "late by N min" beyond a shift is asked about before it moves a departure
 QUIET_INCIDENTS = {"traffic", "reroute", "order_rejected", "charged"}
 FOLLOW_TICKS = 8      # reroutes this soon after an incident, for the forklifts it touched, join its run
 
@@ -51,6 +52,7 @@ class Run(TypedDict, total=False):
     lead: list[str]          # first sentence of the run's outcome (trace)
     focus: list[str]         # trucks the outcome talks about first
     level: str               # outcome level when the run itself sets it
+    extra_ms: float          # measured work done for this decision before the run started
 
 
 class Orchestrator:
@@ -65,6 +67,9 @@ class Orchestrator:
         self.reporter = ReporterAgent(self.s)
         self.pending: dict | None = None      # clarification / confirmation in progress
         self.closed_aisles: dict[str, set] = {}
+        self.closed_since: dict[str, int] = {}             # aisle a person closed -> when (asked again later)
+        self._passed_told: dict[str, int] = {}             # truck -> passed departure already mentioned
+        self.settings_path = None                          # set by the server: autonomy kept across restarts
         self._incidents: list[dict] = []
         self._queue: deque[dict] = deque()
         self._runs = 0
@@ -365,6 +370,67 @@ class Orchestrator:
             n += 1
         return n
 
+    # ================================================================ deadline moves: check before acting
+    def _recheck_deadline(self, sg, trig: dict, out: Run, run: int) -> bool:
+        """At the moment a deadline move is accepted (or made on its own), play it out again against
+        doing nothing, across all trucks. Act only if it still clearly helps."""
+        from . import whatif
+        if sg is None or sg.family != "deadline":
+            return True
+        kind = whatif.kind_of(trig["intents"])
+        tid = next((i.get("truck") for i in trig["intents"] if i.get("truck")), None)
+        s = self.s
+        if kind is None or tid not in s.trucks or not s.trucks[tid].remaining:
+            return True
+        verdict, ms = whatif.evaluate_all(self, tid, s.rules["whatif_ms"])
+        self.advisor.whatif_times.append(ms)
+        row = next((r for r in verdict["rows"] if r["kind"] == kind), None)
+        ok = row is not None and row["helps"]
+        base = next(r["res"] for r in verdict["rows"] if r["kind"] == "nothing")
+        eff = whatif.effects(self, tid, base, row["res"]) if row else []
+        label = whatif.LABEL[kind].format(t=tid)
+        s.log("advisor", "Checked the move again" if ok else "The move no longer helps",
+              f"{label}: " + ("; ".join(eff) or "no change") + f" (played out in {round(ms, 1)} ms)", "info" if ok else "warn",
+              run, {"whatif": [{"kind": r["kind"], "gain": r["gain"], "net": r["net"], "helps": r["helps"]}
+                               for r in verdict["rows"]]},
+              thought=th("advisor", "compare", f"I played out {label.lower()} against doing nothing again."
+                         if ok else f"{label} no longer gets {tid} out sooner.",
+                         ("; ".join(eff) + ".") if (ok and eff) else
+                         "Things changed since I suggested it." if not ok else None,
+                         whatif.options(self, tid, {**verdict, "best": kind if ok else verdict["best"]}), ms=ms))
+        if ok:
+            return True
+        better = verdict["best"]
+        msg = (f"I checked again before acting: {label[:1].lower() + label[1:]} no longer gets {tid} out sooner, "
+               "so I left the plan as it is.")
+        if better:
+            msg += f" {whatif.LABEL[better].format(t=tid)} would help now; it is offered on the alert."
+            self.advisor.forget_deadline(tid)
+        out["headline"].append(msg)
+        out["lead"] = ["Nothing changed on the floor."]
+        out["level"] = "info"
+        if trig["kind"] == "advice":
+            out["quiet"] = False
+        return False
+
+    def side_run(self, steps: list[tuple], lead: str, level: str = "info", focus: list[str] | None = None,
+                 extra_ms: float = 0.0) -> int:
+        """A decision made outside the graph (the Advisor weighing a move before offering it): it
+        gets its own run, so its steps read as one chain like any other decision."""
+        s = self.s
+        self._runs += 1
+        run = self._runs
+        before, t0 = trucks_view(s), time.perf_counter()
+        s.current_run, s.run_rows = run, []
+        try:
+            for agent, title, detail, lvl, data, thought in steps:
+                s.log(agent, title, detail, lvl, run, data, thought=thought)
+            self._finish_run(run, {"kind": "advisor"}, {"lead": [lead], "level": level, "focus": focus,
+                                                       "extra_ms": extra_ms}, before, t0, None)
+        finally:
+            s.current_run = None
+        return run
+
     # ================================================================ thought chains (agents/trace.py)
     def _plan_thought(self, plan: dict, owner: dict[str, str]) -> dict:
         """The planner's real comparison: the solvers that ran, their cost and time, and what moved."""
@@ -423,7 +489,7 @@ class Orchestrator:
         ms = (time.perf_counter() - t0) * 1000
         if trigger["kind"] == "command":
             ms += trigger["parsed"]["ms"]
-        total = ms + (follow["total_ms"] if follow else 0.0)
+        total = ms + (follow["total_ms"] if follow else 0.0) + float(result.get("extra_ms") or 0.0)
         sent = result.get("sent") or []
         asked = self.pending is not None and self.pending.get("run") == run_id
         if asked:
@@ -509,9 +575,10 @@ class Orchestrator:
                       thought=th("advisor", "decide", f"I did it myself: {what}.",
                                  f"You set {sg.family if sg and sg.family else 'these'} moves to "
                                  + ("act without a message." if auto else "act and tell you.")))
-            for intent in trig["intents"]:
+            check = self._recheck_deadline(sg, trig, out, run["run"])
+            for intent in (trig["intents"] if check else []):
                 self._apply_intent(intent, out, run["run"])
-            if trig["kind"] == "advice":
+            if trig["kind"] == "advice" and check:
                 out["kind"] = "alert"
                 if trig.get("text"):
                     out["headline"] = [trig["text"]]
@@ -536,6 +603,11 @@ class Orchestrator:
         plan = self.planner.assign(commit=run.get("commit", True))
         self._last_plan_tick = s.tick
         self.advisor.dirty = True
+        for rid in plan.get("to_charge", []):
+            r = s.robots[rid]
+            s.log("planner", "Sent to charge early", f"{r.name} at {round(r.battery)}%", "action", run["run"],
+                  thought=th("planner", "decide", f"{r.name} goes to charge now.",
+                             f"At {round(r.battery)}% it cannot finish another pallet before it must charge."))
         if not run.get("quiet"):
             s.kpi["replans"] += 1
             routes = "; ".join(f"{s.robots[rid].short}: {len(q)}" for rid, q in plan["routes"].items()) or "none"
@@ -741,6 +813,12 @@ class Orchestrator:
             x = (x or "").strip().upper().replace("SHELF ", "")
             if x and x not in names:
                 names.append(x)
+        if i.get("pallets") is not None and int(i["pallets"]) <= 0:
+            n = int(i["pallets"])
+            self._ask("clarify", {k: v for k, v in i.items() if k != "pallets"},
+                      f"I can only move a number of pallets above zero, and {n} is not. How many pallets should I move?",
+                      out, run)
+            return
         missing = []
         if not i.get("pallets"):
             missing.append("how many pallets")
@@ -777,11 +855,23 @@ class Orchestrator:
             # a team size is a wish, a departure is a deadline: free forklifts join when they help
             i["forklifts"], i["_team_note"] = widened[0], widened[1]
         late = None if i.get("_confirmed") else self._late_by(truck, names, n, i.get("forklifts"))
+        if truck.departs_tick <= s.tick and not i.get("departs"):
+            # its departure time is behind us: asking "go ahead?" about every order helps nobody
+            late = None
+            if self._passed_told.get(truck.id) != truck.departs_tick:
+                self._passed_told[truck.id] = truck.departs_tick
+                i["_passed_note"] = (f"{truck.id}'s departure time ({truck.departs}) has passed, so I load it as soon "
+                                     f"as I can. Say \"{truck.id} leaves at\" a new time if it has one.")
         if late:
             mins, k = late
-            self._ask("confirm", i, f"{n} pallets from {where} need about {s.clock.minutes(self._order_ticks(truck, names, n, k))} "
-                      f"min with {k} forklift{'s' if k != 1 else ''}, so {truck.id} would leave about {mins} min after its "
-                      f"{truck.departs} departure. Go ahead? (yes / no)", out, run)
+            need = s.clock.minutes(self._order_ticks(truck, names, n, k))
+            charge = self.advisor.charge_reason(truck)     # from the forecast just made
+            span = self.advisor.span
+            self._ask("confirm", i, (f"{n} pallets from {where} cannot be loaded before {truck.id} leaves at "
+                                     f"{truck.departs}: {charge}. Go ahead? (yes / no)") if charge else
+                      f"{n} pallets from {where} need about {span(need)} with {k} forklift{'s' if k != 1 else ''}, so "
+                      f"{truck.id} would leave about {span(mins)} after its {truck.departs} departure. Go ahead? (yes / no)",
+                      out, run)
             return
         if not (self.pending and self.pending.get("run") == run):
             self.pending = None
@@ -812,6 +902,8 @@ class Orchestrator:
                 out["headline"].append(said)
         if i.get("_team_note"):
             out["headline"].append(i["_team_note"])
+        if i.get("_passed_note"):
+            out["headline"].append(i["_passed_note"])
         cmp_ = self._widen_cmp
         opts = None
         if cmp_:
@@ -976,10 +1068,19 @@ class Orchestrator:
         truck = self._truck(i, out)
         if truck is None:
             return
+        mins = i.get("delay_minutes")
+        if mins is not None and int(mins) <= 0:
+            self._ask("clarify", {k: v for k, v in i.items() if k != "delay_minutes"},
+                      f"Late by {mins} min does not make sense to me. How many minutes late is {truck.id}?", out, run)
+            return
+        if mins and int(mins) > MAX_DELAY_MIN and not i.get("_confirmed"):
+            self._ask("confirm", i, f"Late by {mins} min is more than {MAX_DELAY_MIN // 60} hours. Should I move "
+                      f"{truck.id}'s departure to {s.clock.at(truck.departs_tick + round(int(mins) * 60 / s.phys.tick_s))}? "
+                      "(yes / no)", out, run)
+            return
         self.pending = None
         self._push_undo(run, f"marking {truck.id} late", self._truck_restorer())
         truck.late, truck.rank = True, 1e6 + s.tick
-        mins = i.get("delay_minutes")
         if mins:
             truck.departs_tick += round(int(mins) * 60 / s.phys.tick_s)
             truck.departs = s.clock.at(truck.departs_tick)
@@ -1113,6 +1214,12 @@ class Orchestrator:
             out["headline"].append(f"I don't know that aisle. Aisles here: {names}.")
             return
         name = i["aisle"]
+        self.closed_since[name] = s.tick
+        if self.closed_aisles.get(name) == set(cells):     # a person confirms it is still closed
+            out["headline"].append(f"Understood: {name} stays closed. I will keep every forklift out of it.")
+            s.log("orchestrator", "Aisle kept closed", name, "info", run,
+                  thought=th("orchestrator", "decide", f"{name} stays closed.", "You confirmed it."))
+            return
         self._push_undo(run, f"closing {name}", lambda name=name: self._reopen(cells=self.closed_aisles.get(name, set()),
                                                                                 aisle=name))
         self.closed_aisles[name] = set(cells)
@@ -1160,6 +1267,7 @@ class Orchestrator:
         s.known_obstacles.difference_update({tuple(c) for c in cells})
         if aisle:
             self.closed_aisles.pop(aisle, None)
+            self.closed_since.pop(aisle, None)
         s.nav.invalidate()
         for r in s.robots.values():
             r.reroute = r.reroute or bool(r.order_cells)
@@ -1316,12 +1424,34 @@ class Orchestrator:
             raise ValueError(f"rule must be one of {', '.join(FAMILIES)} or all")
         for r in rules:
             self.s.autonomy[r] = level
+        self.save_settings()
         verb = {"suggest": "suggest and wait for your yes", "notify": "act and tell you",
                 "auto": "act without a message"}[level]
         self.s.log("orchestrator", "Autonomy changed", ", ".join(f"{r}: {level}" for r in rules), "action", run,
                    thought=th("orchestrator", "decide", f"For {' and '.join(rules)} moves I now {verb}.")
                    if run is not None else None)
         return rules
+
+    def use_settings(self, path) -> None:
+        """Keep the autonomy levels in this file from now on, starting from what it holds."""
+        from . import settings
+        self.settings_path = path
+        data, problem = settings.load(path)
+        got = settings.autonomy_from(data, FAMILIES, LEVELS)
+        self.s.autonomy.update(got)
+        if problem:
+            self.s.log("orchestrator", "Settings not loaded", f"{problem.capitalize()}; using the defaults.", "warn")
+        elif got:
+            self.s.log("orchestrator", "Settings loaded", ", ".join(f"{k}: {v}" for k, v in sorted(got.items())), "info")
+
+    def save_settings(self) -> None:
+        from . import settings
+        if self.settings_path is None:
+            return
+        data, _ = settings.load(self.settings_path)
+        problem = settings.save(self.settings_path, {**data, "autonomy": dict(self.s.autonomy)})
+        if problem:
+            self.s.log("orchestrator", "Settings not saved", problem.capitalize() + ".", "warn")
 
     def _do_set_autonomy(self, i: dict, out: Run, run: int) -> None:
         level = (i.get("level") or "suggest").lower()
@@ -1332,7 +1462,7 @@ class Orchestrator:
         except ValueError as e:
             out["headline"].append(str(e).capitalize() + ".")
             return
-        self._push_undo(run, "the autonomy change", lambda: self.s.autonomy.update(before))
+        self._push_undo(run, "the autonomy change", lambda: (self.s.autonomy.update(before), self.save_settings()))
         what = " and ".join({"deadline": "deadline", "charging": "charging"}[r] for r in rules)
         out["headline"].append({"suggest": f"Okay: from now on I only suggest {what} moves and wait for your yes.",
                                 "notify": f"Okay: I'll handle {what} moves myself and tell you what I did.",
@@ -1481,9 +1611,11 @@ class Orchestrator:
                 n += held.status != "pending"              # it was no longer in the queue, so not counted yet
                 held.status, held.robot = "pending", None
             r.clear_order()
+            # n is the one count of pallets handed back (the one it carried included, once): every
+            # message below uses it, so the thought step and the chat always agree
             s.log("monitor", f"{r.name} broke down", f"{inc.get('error')} at {s.place(r.pos)}", "alert", run,
                   thought=th("monitor", "notice", f"{r.name} broke down at {s.place(r.pos)}.",
-                             f"It reported: {inc.get('error')}.", facts=[("Pallets it had", n + (1 if carried else 0))]))
+                             f"It reported: {inc.get('error')}.", facts=[("Pallets it had", n)]))
             a, _ = s.alerts.raise_("breakdown", robot_entity(r), f"{r.name} broke down",
                                    f"{inc.get('error')} at {s.place(r.pos)}. "
                                    f"{plural(n, 'pallet')} went to the other forklifts.", "critical", "monitor", incidents=1)
@@ -1491,13 +1623,13 @@ class Orchestrator:
                 out["alerts"].append(a.id)
             s.log("orchestrator", "Monitor asks the Planner to re-plan", f"{plural(n, 'pallet')} released for reassignment", "action", run,
                   thought=th("orchestrator", "decide",
-                             f"Give its {plural(n + (1 if carried else 0), 'pallet')} to the others and route round it."
-                             if n or carried else "Route the others round it.",
+                             f"Give its {plural(n, 'pallet')} to the others and route round it."
+                             if n else "Route the others round it.",
                              "Its square counts as blocked until it is repaired."))
             out.setdefault("lead", []).append(f"{r.name} is out of action.")
             out["level"] = "warn"
             out["headline"].append(f"{r.name} has broken down ({inc.get('error')}) at {s.place(r.pos)}. "
-                                   + (f"I gave its {n} pallet{'s' if n != 1 else ''} to the other forklifts and "
+                                   + (f"I gave its {plural(n, 'pallet')} to the other forklifts and "
                                       "they route around it." if n else
                                       "It had no pallets queued; the others route around it."))
             out["post"].append(("eta", None))

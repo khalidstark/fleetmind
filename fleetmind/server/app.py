@@ -17,9 +17,11 @@ from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from ..agents import settings
 from ..agents.handover import Handover
 from ..layout import list_layouts
 from ..simulation import Simulation
+from .solves_api import solves_router
 
 WEB = Path(__file__).resolve().parent.parent.parent / "web"
 FASTEST = 60.0    # 1x is real time: a step takes as long as a real forklift needs for one square (physics.tick_s)
@@ -50,6 +52,7 @@ class Runtime:
         self.generation += 1
         self.sim = Simulation(layout_id, prefer_mqtt=os.environ.get("FLEETMIND_BUS", "auto") != "memory",
                               seed=7 + self.generation)
+        self.sim.fleet.use_settings(settings.default_path())   # autonomy survives a switch and a restart
         self.sim.fleet.planner.warm_up()
         self.handover = Handover(self.sim)
         self.running = True
@@ -388,4 +391,5 @@ async def ws_endpoint(ws: WebSocket):
         runtime.clients.pop(ws, None)
 
 
+app.include_router(solves_router(lambda: runtime.sim))
 app.mount("/", StaticFiles(directory=WEB), name="web")

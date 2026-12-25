@@ -10,6 +10,7 @@ import { THEMES, pageTheme } from "./3d/themes.js";
 import { TIERS, gpuName, initialTier, remember, rememberAuto, autoTier, forget, lower } from "./3d/quality.js";
 import { Pipeline } from "./3d/post.js";
 import { Labels } from "./3d/labels.js";
+import { ShadowCache } from "./3d/shadowcache.js";
 import { World } from "./3d/world.js";
 import { Forklift, loadGlbKit, simpleKit, kitMaterials } from "./3d/forklift.js";
 import { TickClock, Track } from "./3d/motion.js";
@@ -53,6 +54,7 @@ export class MapView3D {
     this.sun = new THREE.DirectionalLight("#fff1d6", 2.4);
     this.sun.castShadow = true; this.sun.shadow.bias = -0.0003; this.sun.shadow.normalBias = 0.025;
     this.scene.add(this.hemi, this.sun, this.sun.target);
+    this.shadows = new ShadowCache(r, this.sun);
     this.root = new THREE.Group(); this.scene.add(this.root);           // everything in grid coordinates
     this.labels = new Labels(canvas);
     this.labels.onResize = () => { this.dirty = true; };
@@ -103,6 +105,7 @@ export class MapView3D {
     r.shadowMap.type = T.pbr ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
     this.sun.shadow.mapSize.set(T.shadow, T.shadow);
     if (this.sun.shadow.map) { this.sun.shadow.map.dispose(); this.sun.shadow.map = null; }
+    this.shadows.invalidate();
     this.pipeline.build(T, this.theme);
     this.pipeline.setTheme(this.theme);
     this.resize(true);
@@ -648,8 +651,11 @@ export class MapView3D {
       }
       busy = this.routes.animate(dt, now, positions, this._selected) || busy;
     }
-    stat = this.world.animateTrucks(dt, now);
-    stat = this.world.animateSlots(now) || stat;
+    const trucks = this.world.animateTrucks(dt, now);           // 2: doors or shutters moved, 1: a light pulses
+    const slots = this.world.animateSlots(now), took = this.world.takeShadow();
+    stat = trucks === 2 || slots || took;
+    if (stat) this.shadowDirty = true;                          // kept until a frame actually redraws the shadows
+    busy = trucks === 1 || busy;
     busy = this.alerts.animate(dt, now) || busy;
     const dist = this.camDist();
     const roofBusy = this.world.animateRoof(dt, dist, this.ov ? this.ov.d : dist, this.camera.position.y - this.root.position.y);
@@ -670,14 +676,16 @@ export class MapView3D {
     // render on demand: something changed, something moves, or an ambient effect (flowing routes,
     // pulses) needs its next frame, which is capped at ~30 fps
     const gap = now - this.lastRender, motionGap = 1000 / T.motionFps - 4;
-    const due = this.dirty || camMoving || roofBusy || probing || ((move || stat) && gap > motionGap) || (busy && gap > 32);
+    const due = this.dirty || camMoving || roofBusy || probing || ((move || stat || this.shadowDirty) && gap > motionGap) || (busy && gap > 32);
     if (!due) return;
     this.dirty = false; this.lastRender = now;
     if (this.ov) this.sunAt(this.controls.target, dist);
-    // moving forklifts redraw the shadow map at most shadowHz times a second: it is the costliest pass
-    // (the probe counts as busy forklifts, so it pays the same shadow cost as a working floor)
+    // shadows: the static site is drawn into the shadow map only when it changes, and kept; moving
+    // forklifts are drawn on top of that copy at most shadowHz times a second (see shadowcache.js).
+    // The probe counts as busy forklifts, so it pays the same shadow cost as a working floor.
     const robotShadow = (move || probing) && T.robotShadows && now - (this.lastShadow || 0) > 1000 / (T.shadowHz || 30) - 4;
-    if (robotShadow || stat || this.shadowDirty) { this.renderer.shadowMap.needsUpdate = true; this.shadowDirty = false; this.lastShadow = now; }
+    if (this.shadowDirty || !this.shadows.valid) { this.shadows.request("bake", [this.gRobots, this.gDyn]); this.shadowDirty = false; this.lastShadow = now; }
+    else if (robotShadow) { this.shadows.request("overlay", [this.gRobots, this.gDyn]); this.lastShadow = now; }
     const sel = this._selected && this.robots.get(this._selected);
     const t0 = performance.now();
     this.renderer.info.reset();

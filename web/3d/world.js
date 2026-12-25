@@ -3,8 +3,8 @@
 import * as THREE from "three";
 import { shelfBlocks, dimSides } from "../render.js";
 import { isShelf, isDock, hash, dispose, merge, blobTexture, OVERLAY, damp } from "./util.js";
-
-const WALL_H = 0.95;
+import { drawFloor, buildYard, buildWalls, WALL_H, WT, YD, DH } from "./site.js";
+import { concreteDetail, patchConcrete, treadTexture, atlasBox, palletTexture, cartonTexture, wrapTexture, toteTexture } from "./textures.js";
 const FONT = '"Helvetica Neue",Helvetica,Arial,"Liberation Sans",sans-serif';
 const CARTONS = ["#c9a26b", "#b98f5a", "#d4ae7a", "#c4a373", "#bd9461"];
 
@@ -29,109 +29,110 @@ export class World {
   }
 
   // ------------------------------------------------------------ floor
-  // Concrete slab with what a real floor has painted on it: lane lines along the rack faces, marked lanes
-  // inside each truck door with chevrons on the sill, the staging area, charger bays and aisle numbers.
-  // Returns the colour map and, for the dark theme, a glow map of the markings alone.
-  floorTextures() {
-    const { w, h } = this.L, th = this.v.theme, T = Math.max(32, Math.min(96, Math.floor(4096 / Math.max(w, h))));
-    const mk = () => { const c = document.createElement("canvas"); c.width = w * T; c.height = h * T; return c; };
-    const cv = mk(), c = cv.getContext("2d"), ecv = th.markEmissive ? mk() : null, e = ecv ? ecv.getContext("2d") : null;
-    if (e) { e.fillStyle = "#000"; e.fillRect(0, 0, ecv.width, ecv.height); }
-    const both = (fn) => { fn(c, false); if (e) fn(e, true); };
-    c.fillStyle = th.floor; c.fillRect(0, 0, cv.width, cv.height);
-    // broad mottling of a trowelled slab, then fine speckle and wear
-    for (let i = 0; i < w * h * 0.25; i++) {
-      const px = hash(i, 9.1) * cv.width, py = hash(4.7, i) * cv.height, r = T * (1.5 + hash(i, 2.2) * 4);
-      const gr = c.createRadialGradient(px, py, 0, px, py, r), dark = hash(i, 5.5) > 0.5;
-      gr.addColorStop(0, dark ? "rgba(30,34,40,.045)" : th.name === "dark" ? "rgba(255,255,255,.015)" : "rgba(255,255,255,.05)"); gr.addColorStop(1, "rgba(0,0,0,0)");
-      c.fillStyle = gr; c.fillRect(px - r, py - r, r * 2, r * 2);
-    }
-    for (let i = 0; i < w * h * 9; i++) {
-      const px = hash(i, 1.7) * cv.width, py = hash(2.3, i) * cv.height, r = hash(i, i * 0.37);
-      c.fillStyle = r > 0.5 ? th.speckLight : th.speckDark;
-      c.fillRect(px, py, T * (0.02 + r * 0.06), T * (0.02 + r * 0.06));
-    }
-    // tyre marks along the aisles, very faint
-    c.strokeStyle = th.name === "dark" ? "rgba(0,0,0,.10)" : "rgba(40,44,50,.035)"; c.lineWidth = T * 0.12;
-    for (const a of this.L.aisles || []) {
-      if (a.cells.length < 2) continue;
-      c.beginPath(); a.cells.forEach(([x, y], i) => { const px = (x + 0.5 + (hash(x, y) - 0.5) * 0.2) * T, py = (y + 0.5) * T; i ? c.lineTo(px, py) : c.moveTo(px, py); }); c.stroke();
-    }
-    c.strokeStyle = th.joint; c.lineWidth = Math.max(1.5, T / 36); c.beginPath();       // saw-cut slab joints
-    for (let x = 3; x < w; x += 3) { c.moveTo(x * T, T); c.lineTo(x * T, (h - 1) * T); }
-    for (let y = 3; y < h; y += 3) { c.moveTo(T, y * T); c.lineTo((w - 1) * T, y * T); }
-    c.stroke();
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      const ch = this.ch(x, y), px = x * T, py = y * T;
-      if (ch === "#") { c.fillStyle = th.wallCap; c.fillRect(px, py, T, T); continue; }
-      if (isShelf(ch)) { c.fillStyle = th.rackShade; c.fillRect(px, py, T, T); continue; }
-      if (isDock(ch)) {                                   // chevrons on the door sill: orange on ink, never yellow
+  // What is painted on the slab: lane lines along the rack faces, a hazard band inside each dock door
+  // and the marked lane behind it, the staging area, charger bays and aisle numbers. p is the paint
+  // layer, e (dark theme only) the glow of the same paint. The slab itself is drawn in site.js.
+  floorPaint() {
+    const th = this.v.theme, { w, h } = this.L;
+    const paint = (p, e, T) => {
+      const both = (fn) => { fn(p, false); if (e) fn(e, true); };
+      // coloured paint gets a thin ink keyline, so it stands out from the concrete by its own edge
+      const key = (g, glow, w, draw, col = th.keyline) => { if (glow) return; g.save(); g.strokeStyle = col; g.lineWidth = w + T * 0.035; draw(); g.restore(); };
+      for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+        const ch = this.ch(x, y), px = x * T, py = y * T;
+        if (ch === "#" || isShelf(ch)) continue;
+        if (ch === "c") {                                   // charger bay: turquoise box and a bolt
+          both((g, glow) => {
+            g.fillStyle = glow ? "rgba(38,179,179,.06)" : th.chargerPad || th.chargerFloor; g.fillRect(px + T * 0.06, py + T * 0.06, T * 0.88, T * 0.88);
+            key(g, glow, T * 0.05, () => g.strokeRect(px + T * 0.08, py + T * 0.08, T * 0.84, T * 0.84));
+            g.strokeStyle = glow ? "rgba(38,179,179,.4)" : th.charger; g.lineWidth = T * 0.05; g.strokeRect(px + T * 0.08, py + T * 0.08, T * 0.84, T * 0.84);
+            g.fillStyle = glow ? "rgba(38,179,179,.4)" : th.chargerBolt || th.charger; g.beginPath();
+            const u = T / 11, cx = px + T / 2, cy = py + T / 2;
+            g.moveTo(cx + u, cy - 3 * u); g.lineTo(cx - 2 * u, cy + 0.5 * u); g.lineTo(cx - 0.2 * u, cy + 0.5 * u);
+            g.lineTo(cx - u, cy + 3 * u); g.lineTo(cx + 2 * u, cy - 0.5 * u); g.lineTo(cx + 0.2 * u, cy - 0.5 * u); g.closePath(); g.fill();
+          });
+        }
+        both((g, glow) => {                                 // white lane line where the floor meets a rack face
+          g.fillStyle = glow ? "rgba(255,255,255,.12)" : th.laneLine;
+          const t = Math.max(2, T * 0.06), m = T * 0.05;
+          if (this.shelfAt(x - 1, y)) g.fillRect(px + m, py, t, T);
+          if (this.shelfAt(x + 1, y)) g.fillRect(px + T - m - t, py, t, T);
+          if (this.shelfAt(x, y - 1)) g.fillRect(px, py + m, T, t);
+          if (this.shelfAt(x, y + 1)) g.fillRect(px, py + T - m - t, T, t);
+        });
+      }
+      const st = this.L.staging;
+      if (st) {
+        const [x0, y0, x1, y1] = st;
+        p.fillStyle = th.staging; p.fillRect((x0 + 0.3) * T, (y0 + 0.3) * T, (x1 - x0 + 0.4) * T, (y1 - y0 + 0.4) * T);
         both((g, glow) => {
-          g.fillStyle = glow ? "#000" : th.hazardBase; g.fillRect(px, py, T, T);
-          g.save(); g.beginPath(); g.rect(px, py, T, T); g.clip();
-          g.strokeStyle = glow ? "rgba(240,138,44,.55)" : th.hazard; g.lineWidth = T * 0.12;
-          for (let i = -T; i < T * 2; i += T * 0.36) { g.beginPath(); g.moveTo(px + i, py + T); g.lineTo(px + i + T, py); g.stroke(); }
+          g.setLineDash([T * 0.5, T * 0.3]);
+          key(g, glow, T * 0.06, () => g.strokeRect((x0 + 0.3) * T, (y0 + 0.3) * T, (x1 - x0 + 0.4) * T, (y1 - y0 + 0.4) * T));
+          g.strokeStyle = glow ? "rgba(110,170,255,.25)" : th.stagingLine; g.lineWidth = T * 0.06;
+          g.strokeRect((x0 + 0.3) * T, (y0 + 0.3) * T, (x1 - x0 + 0.4) * T, (y1 - y0 + 0.4) * T); g.setLineDash([]);
+        });
+        p.font = `500 ${T * 1.1}px ${FONT}`; p.textAlign = "center"; p.textBaseline = "middle"; p.fillStyle = th.mark;
+        p.fillText("Staging", (x0 + x1 + 1) / 2 * T, (y0 + (y1 - y0) * 0.36) * T);
+      }
+      p.textAlign = "center"; p.textBaseline = "middle";
+      for (const d of this.v.docks) {
+        const xs = d.cells.map((q) => q[0]), ys = d.cells.map((q) => q[1]);
+        const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+        const [dx, dy] = { b: [0, -1], t: [0, 1], l: [1, 0], r: [-1, 0] }[d.side];
+        // hazard band just inside the door, past the steel threshold plate: orange on ink, never yellow
+        const band = this.doorBand(d, 0.22, 0.3);
+        both((g, glow) => {
+          const [bx, by, bw, bh] = band.map((v) => v * T);
+          if (!glow && th.hazardKey) { g.strokeStyle = th.hazardKey; g.lineWidth = T * 0.04; g.strokeRect(bx, by, bw, bh); }
+          g.fillStyle = glow ? "#000" : th.hazardBase; g.fillRect(bx, by, bw, bh);
+          g.save(); g.beginPath(); g.rect(bx, by, bw, bh); g.clip();
+          g.strokeStyle = glow ? "rgba(240,138,44,.55)" : th.hazard; g.lineWidth = T * 0.07;
+          for (let i = -Math.max(bw, bh); i < Math.max(bw, bh) * 2; i += T * 0.22) { g.beginPath(); g.moveTo(bx + i, by + bh); g.lineTo(bx + i + Math.min(bw, bh), by); g.stroke(); }
           g.restore();
         });
-        continue;
-      }
-      if (ch === "c") {                                   // charger bay: turquoise box and a bolt
+        let depth = 0;                                      // a marked lane inside each door
+        while (depth < 3 && d.cells.every(([x, y]) => this.free(x + dx * (depth + 1), y + dy * (depth + 1)))) depth++;
+        if (!depth) continue;
+        const ax = dx ? (dx > 0 ? x1 + 1 : x0 - depth) : x0, ay = dy ? (dy > 0 ? y1 + 1 : y0 - depth) : y0;
+        const aw = dx ? depth : x1 - x0 + 1, ah = dy ? depth : y1 - y0 + 1;
         both((g, glow) => {
-          g.fillStyle = glow ? "rgba(38,179,179,.06)" : th.chargerFloor; g.fillRect(px + T * 0.06, py + T * 0.06, T * 0.88, T * 0.88);
-          g.strokeStyle = glow ? "rgba(38,179,179,.4)" : th.charger; g.lineWidth = T * 0.05; g.strokeRect(px + T * 0.08, py + T * 0.08, T * 0.84, T * 0.84);
-          g.fillStyle = glow ? "rgba(38,179,179,.4)" : th.charger; g.beginPath();
-          const u = T / 11, cx = px + T / 2, cy = py + T / 2;
-          g.moveTo(cx + u, cy - 3 * u); g.lineTo(cx - 2 * u, cy + 0.5 * u); g.lineTo(cx - 0.2 * u, cy + 0.5 * u);
-          g.lineTo(cx - u, cy + 3 * u); g.lineTo(cx + 2 * u, cy - 0.5 * u); g.lineTo(cx + 0.2 * u, cy - 0.5 * u); g.closePath(); g.fill();
+          key(g, glow, T * 0.07, () => g.strokeRect((ax + 0.1) * T, (ay + 0.1) * T, (aw - 0.2) * T, (ah - 0.2) * T), th.hazardKey || th.keyline);
+          g.strokeStyle = glow ? "rgba(240,138,44,.45)" : th.hazard; g.lineWidth = T * 0.07;
+          g.strokeRect((ax + 0.1) * T, (ay + 0.1) * T, (aw - 0.2) * T, (ah - 0.2) * T);
         });
+        p.font = `500 ${T * Math.min(aw, ah) * 0.55}px ${FONT}`; p.fillStyle = th.mark;
+        p.fillText(d.dock, (ax + aw / 2) * T, (ay + ah / 2 + 0.04) * T);
       }
-      // white lane line where the floor meets a rack face
-      both((g, glow) => {
-        g.fillStyle = glow ? "rgba(255,255,255,.12)" : th.laneLine;
-        const t = Math.max(2, T * 0.06), m = T * 0.05;
-        if (this.shelfAt(x - 1, y)) g.fillRect(px + m, py, t, T);
-        if (this.shelfAt(x + 1, y)) g.fillRect(px + T - m - t, py, t, T);
-        if (this.shelfAt(x, y - 1)) g.fillRect(px, py + m, T, t);
-        if (this.shelfAt(x, y + 1)) g.fillRect(px, py + T - m - t, T, t);
-      });
-    }
-    const st = this.L.staging;
-    if (st) {
-      const [x0, y0, x1, y1] = st;
-      c.fillStyle = th.staging; c.fillRect((x0 + 0.3) * T, (y0 + 0.3) * T, (x1 - x0 + 0.4) * T, (y1 - y0 + 0.4) * T);
-      both((g, glow) => {
-        g.strokeStyle = glow ? "rgba(110,170,255,.25)" : th.stagingLine; g.lineWidth = T * 0.06; g.setLineDash([T * 0.5, T * 0.3]);
-        g.strokeRect((x0 + 0.3) * T, (y0 + 0.3) * T, (x1 - x0 + 0.4) * T, (y1 - y0 + 0.4) * T); g.setLineDash([]);
-      });
-      c.font = `500 ${T * 1.1}px ${FONT}`; c.textAlign = "center"; c.textBaseline = "middle"; c.fillStyle = th.mark;
-      c.fillText("Staging", (x0 + x1 + 1) / 2 * T, (y0 + (y1 - y0) * 0.36) * T);
-    }
-    c.textAlign = "center"; c.textBaseline = "middle";
-    for (const d of this.v.docks) {                         // a marked lane inside each door
-      const xs = d.cells.map((p) => p[0]), ys = d.cells.map((p) => p[1]);
-      const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
-      const [dx, dy] = { b: [0, -1], t: [0, 1], l: [1, 0], r: [-1, 0] }[d.side];
-      let depth = 0;
-      while (depth < 3 && d.cells.every(([x, y]) => this.free(x + dx * (depth + 1), y + dy * (depth + 1)))) depth++;
-      if (!depth) continue;
-      const ax = dx ? (dx > 0 ? x1 + 1 : x0 - depth) : x0, ay = dy ? (dy > 0 ? y1 + 1 : y0 - depth) : y0;
-      const aw = dx ? depth : x1 - x0 + 1, ah = dy ? depth : y1 - y0 + 1;
-      both((g, glow) => {
-        g.strokeStyle = glow ? "rgba(240,138,44,.45)" : th.hazard; g.lineWidth = T * 0.07;
-        g.strokeRect((ax + 0.1) * T, (ay + 0.1) * T, (aw - 0.2) * T, (ah - 0.2) * T);
-      });
-      c.font = `500 ${T * Math.min(aw, ah) * 0.55}px ${FONT}`; c.fillStyle = th.mark;
-      c.fillText(d.dock, (ax + aw / 2) * T, (ay + ah / 2 + 0.04) * T);
-    }
-    c.font = `500 ${T * 0.55}px ${FONT}`; c.fillStyle = th.markStrong;
-    for (const a of this.L.aisles || []) {
-      const ends = a.cells.length > 5 ? [a.cells[0], a.cells[a.cells.length - 1]] : [a.cells[0]];
-      for (const [x, y] of ends) c.fillText(a.name.replace("Aisle ", ""), (x + 0.5) * T, (y + 0.55) * T);
-    }
-    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = this.v.renderer.capabilities.getMaxAnisotropy();
-    let etex = null;
-    if (ecv) { etex = new THREE.CanvasTexture(ecv); etex.colorSpace = THREE.SRGBColorSpace; etex.anisotropy = tex.anisotropy; }
-    return { tex, etex };
+      p.font = `500 ${T * 0.55}px ${FONT}`; p.fillStyle = th.markStrong;
+      for (const a of this.L.aisles || []) {
+        if (!a.cells.length) continue;
+        const ends = a.cells.length > 5 ? [a.cells[0], a.cells[a.cells.length - 1]] : [a.cells[0]];
+        for (const [x, y] of ends) p.fillText(a.name.replace("Aisle ", ""), (x + 0.5) * T, (y + 0.55) * T);
+      }
+    };
+    // steel chequer plates on the dock thresholds (on the slab, not paint)
+    const after = (c, T) => {
+      const tread = treadTexture().image, pat = c.createPattern(tread, "repeat"), m = new DOMMatrix().scaleSelf(T * 0.12 / 64);
+      pat.setTransform(m);
+      for (const d of this.v.docks) {
+        const [bx, by, bw, bh] = this.doorBand(d, 0, 0.22).map((v) => v * T);
+        c.fillStyle = th.plate; c.fillRect(bx, by, bw, bh);
+        c.fillStyle = pat; c.fillRect(bx, by, bw, bh);
+        c.strokeStyle = "rgba(0,0,0,.35)"; c.lineWidth = Math.max(1, T * 0.01); c.strokeRect(bx, by, bw, bh);
+      }
+    };
+    return { paint, after };
+  }
+
+  // A strip just inside a dock door, from `from` to `from + depth` squares in from the wall, as
+  // [x, y, w, h] in squares.
+  doorBand(d, from, depth) {
+    const xs = d.cells.map((q) => q[0]), ys = d.cells.map((q) => q[1]);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs) + 1, y0 = Math.min(...ys), y1 = Math.max(...ys) + 1;
+    if (d.side === "b") return [x0, y0 - from - depth, x1 - x0, depth];
+    if (d.side === "t") return [x0, y1 + from, x1 - x0, depth];
+    if (d.side === "r") return [x0 - from - depth, y0, depth, y1 - y0];
+    return [x1 + from, y0, depth, y1 - y0];
   }
 
   instanced(geo, mat, list, { shadow = true, receive = true, parent = this.gStatic } = {}) {
@@ -150,40 +151,30 @@ export class World {
   build() {
     dispose(this.gStatic); this.slots.clear(); this.taken.clear();
     const v = this.v, th = v.theme, { w, h } = this.L, box = new THREE.BoxGeometry(1, 1, 1), H = v.rackH, pitch = v.pitch;
-    // yard: large ground fading into the background (fog does the fade)
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(w + 400, h + 400), this.mat({ color: v.tierCfg.pbr ? th.yard : th.yardFlat, roughness: 0.95 }));
-    ground.rotation.x = -Math.PI / 2; ground.position.set(w / 2, -0.03, h / 2); ground.receiveShadow = true;
-    const { tex, etex } = this.floorTextures();
-    const fm = this.mat({ map: tex, roughness: th.floorRough, metalness: 0, ...(etex ? { emissiveMap: etex, emissive: new THREE.Color("#ffffff"), emissiveIntensity: th.markEmissive } : {}) });
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(w, h), fm);
+    // the slab: a used, power-floated concrete floor inside the walls (see site.js)
+    const fl = drawFloor(this, this.floorPaint());
+    const pbr = v.tierCfg.pbr;
+    const fm = this.mat({ map: fl.tex, ...(pbr ? { roughnessMap: fl.rough, roughness: 1 } : {}), metalness: 0,
+      ...(fl.etex ? { emissiveMap: fl.etex, emissive: new THREE.Color("#ffffff"), emissiveIntensity: th.markEmissive } : {}) });
+    if (pbr) patchConcrete(fm, concreteDetail(v.renderer), fl.size, { amt: th.name === "dark" ? 0.22 : 0.28, rough: th.name === "dark" ? 0.07 : 0.14 });
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(fl.size[0], fl.size[1]), fm);
     floor.rotation.x = -Math.PI / 2; floor.position.set(w / 2, 0, h / 2); floor.receiveShadow = true;
     this.floor = floor;
-    this.gStatic.add(ground, floor);
-    // the yard: a painted bay either side of each trailer, so the trucks stand on something
-    const bays = [], out = { b: [0, 1], t: [0, -1], l: [-1, 0], r: [1, 0] }, len = v.trailerL + 1.6;
-    for (const d of v.docks) {
-      const xs = d.cells.map((p) => p[0]), ys = d.cells.map((p) => p[1]), [ox, oz] = out[d.side];
-      const x0 = Math.min(...xs), x1 = Math.max(...xs) + 1, z0 = Math.min(...ys), z1 = Math.max(...ys) + 1;
-      for (const s of [0, 1]) bays.push(oz
-        ? { x: s ? x1 + 0.12 : x0 - 0.12, y: -0.02, z: (oz > 0 ? z1 : z0) + oz * (0.15 + len / 2), sx: 0.05, sy: 0.01, sz: len }
-        : { x: (ox > 0 ? x1 : x0) + ox * (0.15 + len / 2), y: -0.02, z: s ? z1 + 0.12 : z0 - 0.12, sx: len, sy: 0.01, sz: 0.05 });
-    }
-    this.instanced(box, new THREE.MeshBasicMaterial({ color: th.bay, toneMapped: false }), bays, { shadow: false, receive: false });
+    this.gStatic.add(floor);
+    // the walls, then the yard round the building (its gullies sit under the downpipes)
+    const downpipes = buildWalls(this, this.gStatic, (p) => this.mat(p));
+    buildYard(this, this.gStatic, downpipes);
 
     const racks = this.L.racks || null;
     let hottest = 1;
     if (racks) for (const r of Object.values(racks)) hottest = Math.max(hottest, r.picks);
-    const walls = [], caps = [], plinths = [], posts = [], ties = [], beams = [], feet = [], pallets = [], guards = [], bars = [];
+    const posts = [], ties = [], beams = [], feet = [], pallets = [], guards = [], bars = [];
     const loads = { carton: [], wrap: [], tote: [] };
     const chargers = [], chargerLights = [];
     const D = 0.74;                                            // rack depth, front post to back post
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       const ch = this.ch(x, y), cx = x + 0.5, cz = y + 0.5;
-      if (ch === "#") {
-        walls.push({ x: cx, y: WALL_H / 2 + 0.09, z: cz, sy: WALL_H - 0.18 + 0.001 });
-        plinths.push({ x: cx, y: 0.1, z: cz, sy: 0.2, sx: 1.0, sz: 1.0 });
-        caps.push({ x: cx, y: WALL_H + 0.025, z: cz, sy: 0.05, sx: 1.02, sz: 1.02 });
-      } else if (ch === "c") {
+      if (ch === "c") {
         // charger: a slim pillar against the bay corner with a turquoise light strip
         const wx = this.ch(x - 1, y) === "#" ? -1 : this.ch(x + 1, y) === "#" ? 1 : 0, wz = this.ch(x, y - 1) === "#" ? -1 : this.ch(x, y + 1) === "#" ? 1 : (wx ? 0 : -1);
         const px = cx + wx * 0.36, pz = cz + wz * 0.36;
@@ -231,21 +222,19 @@ export class World {
       }
     }
     const steel = { roughness: 0.42, metalness: 0.45 };
-    this.instanced(box, this.mat({ color: th.wall, roughness: 0.85 }), walls);
-    this.instanced(box, this.mat({ color: th.plinth, roughness: 0.9 }), plinths);
-    this.instanced(box, this.mat({ color: th.wallCap, roughness: 0.6 }), caps, { shadow: false });
     this.instanced(box, this.mat({ color: th.rack, ...steel }), posts);
     this.instanced(box, this.mat({ color: th.rack, ...steel }), feet, { shadow: false });
     this.instanced(box, this.mat({ color: th.rackTie, ...steel }), ties, { shadow: false });
     this.instanced(box, this.mat({ color: th.beam, roughness: 0.38, metalness: 0.3 }), beams);
     this.instanced(box, this.mat({ color: th.name === "light" ? "#2c2e31" : "#5a5c60", roughness: 0.5 }), guards, { shadow: false });
-    const pbr = v.tierCfg.pbr;
-    this.palletGeo = pbr ? palletGeometry() : box;
-    this.instanced(this.palletGeo, this.mat({ color: "#c49a62", roughness: 0.9 }), pallets);
+    // loads are single boxes with their detail painted on: a large site holds thousands of them, and
+    // modelled cartons cost a few hundred triangles each (most of a frame's work, twice with shadows)
+    const tx = (t) => (pbr ? { map: t } : {}), lb = pbr ? atlasBox() : box;
+    this.instanced(lb, this.mat({ color: "#c49a62", roughness: 0.9, ...tx(palletTexture()) }), pallets);
     this.loadMeshes = {
-      carton: this.instanced(pbr ? cartonGeometry() : box, this.mat({ color: "#ffffff", roughness: 0.85 }), loads.carton),
-      wrap: this.instanced(pbr ? wrapGeometry() : box, this.mat({ color: "#ffffff", roughness: 0.28, metalness: 0.0, envMapIntensity: 1.3 }), loads.wrap),
-      tote: this.instanced(pbr ? toteGeometry() : box, this.mat({ color: "#ffffff", roughness: 0.5 }), loads.tote),
+      carton: this.instanced(lb, this.mat({ color: "#ffffff", roughness: 0.85, ...tx(cartonTexture()) }), loads.carton),
+      wrap: this.instanced(lb, this.mat({ color: "#ffffff", roughness: 0.28, metalness: 0.0, envMapIntensity: 1.3, ...tx(wrapTexture()) }), loads.wrap),
+      tote: this.instanced(lb, this.mat({ color: "#ffffff", roughness: 0.5, ...tx(toteTexture()) }), loads.tote),
     };
     if (bars.length) this.instanced(box, new THREE.MeshBasicMaterial({ color: "#ffffff", toneMapped: false }), bars, { shadow: false });
     this.instanced(box, this.mat({ color: "#e9ecef", roughness: 0.4, metalness: 0.2 }), chargers);
@@ -321,7 +310,10 @@ export class World {
     if (!pick) return;
     this.taken.set(pick, { until: now + 45000, k: 1 });
     this.setLoadScale(pick, 0);
+    this.shadowStale = true;
   }
+  // A load left its slot since the last frame: its shadow must go.
+  takeShadow() { const s = this.shadowStale; this.shadowStale = false; return !!s; }
   setLoadScale(s, k) {
     const m = this.loadMeshes[s.t]; if (!m) return;
     const o = new THREE.Object3D(), it = s.it;
@@ -348,14 +340,14 @@ export class World {
     if (!m) return;
     const { w, h } = this.L, sides = dimSides(this.v.docks), off = 1.2, th = this.v.theme;
     const mat = new THREE.MeshBasicMaterial({ color: th.dim, toneMapped: false }), box = new THREE.BoxGeometry(1, 1, 1);
-    const bar = (x, z, sx, sz) => { const b = new THREE.Mesh(box, mat); b.scale.set(sx, 0.01, sz); b.position.set(x, 0.005, z); b.layers.set(OVERLAY); this.gDims.add(b); };
+    const bar = (x, z, sx, sz) => { const b = new THREE.Mesh(box, mat); b.scale.set(sx, 0.01, sz); b.position.set(x, 0.006 - YD, z); b.layers.set(OVERLAY); this.gDims.add(b); };
     const tag = (val) => `${m.assumed ? "about " : ""}${val} m`;
     const zL = sides.length === "t" ? -off : h + off, t = Math.max(0.04, w * 0.002);
     bar(w / 2, zL, w - 2, t); bar(1, zL, t, 0.5); bar(w - 1, zL, t, 0.5);
-    const a = this.v.labels.make("fm3d-dim", tag(m.x), { center: [0.5, 0.5] }); a.position.set(w / 2, 0.05, zL); this.gDims.add(a);
+    const a = this.v.labels.make("fm3d-dim", tag(m.x), { center: [0.5, 0.5] }); a.position.set(w / 2, 0.05 - YD, zL); this.gDims.add(a);
     const xW = sides.width === "l" ? -off : w + off;
     bar(xW, h / 2, t, h - 2); bar(xW, 1, 0.5, t); bar(xW, h - 1, 0.5, t);
-    const b = this.v.labels.make("fm3d-dim", tag(m.y), { center: [0.5, 0.5] }); b.position.set(xW, 0.05, h / 2); this.gDims.add(b);
+    const b = this.v.labels.make("fm3d-dim", tag(m.y), { center: [0.5, 0.5] }); b.position.set(xW, 0.05 - YD, h / 2); this.gDims.add(b);
     this.dimLabels.push(a, b);
   }
 
@@ -371,39 +363,45 @@ export class World {
     const rubber = this.mat({ color: "#16181c", roughness: 0.9 }), glass = this.mat({ color: "#0e1620", roughness: 0.08, metalness: 0.5 });
     const cabMat = this.mat({ color: th.cab, roughness: 0.32, metalness: 0.15 }), stripe = this.mat({ color: th.trailerStripe, roughness: 0.4 });
     const floorMat = this.mat({ color: "#6d6255", roughness: 0.85 }), shutter = this.mat({ color: "#b6bdc5", roughness: 0.45, metalness: 0.4 });
-    const bumper = this.mat({ color: "#1b1e23", roughness: 0.9 }), lightMat = this.mat({ color: "#ffffff", emissive: new THREE.Color("#ffffff"), emissiveIntensity: 0 });
+    const bumper = this.mat({ color: "#1b1e23", roughness: 0.9 }), seal = this.mat({ color: th.seal, roughness: 0.95 }), guard = this.mat({ color: th.steelDark, roughness: 0.55, metalness: 0.3 }), lightMat = this.mat({ color: "#ffffff", emissive: new THREE.Color("#ffffff"), emissiveIntensity: 0 });
     for (const d of v.docks) {
       const xs = d.cells.map((p) => p[0]), ys = d.cells.map((p) => p[1]);
       const x0 = Math.min(...xs), x1 = Math.max(...xs) + 1, y0 = Math.min(...ys), y1 = Math.max(...ys) + 1;
       const vert = d.side === "b" || d.side === "t", width = vert ? x1 - x0 : y1 - y0;
-      // local frame: x across the door, z pointing away from the building, door plane at z = 0
+      // local frame: x across the door, z pointing away from the building, door plane at z = 0 on the
+      // wall's outside face; the slab inside is at y = 0, the yard YD below it
       const g = new THREE.Group();
-      if (d.side === "b") g.position.set((x0 + x1) / 2, 0, y1);
-      else if (d.side === "t") { g.position.set((x0 + x1) / 2, 0, y0); g.rotation.y = Math.PI; }
-      else if (d.side === "r") { g.position.set(x1, 0, (y0 + y1) / 2); g.rotation.y = Math.PI / 2; }
-      else { g.position.set(x0, 0, (y0 + y1) / 2); g.rotation.y = -Math.PI / 2; }
+      if (d.side === "b") g.position.set((x0 + x1) / 2, 0, y0 + WT);
+      else if (d.side === "t") { g.position.set((x0 + x1) / 2, 0, y1 - WT); g.rotation.y = Math.PI; }
+      else if (d.side === "r") { g.position.set(x0 + WT, 0, (y0 + y1) / 2); g.rotation.y = Math.PI / 2; }
+      else { g.position.set(x1 - WT, 0, (y0 + y1) / 2); g.rotation.y = -Math.PI / 2; }
       const part = (mat, sx, sy, sz, x, y, z, geo = box, parent = g) => {
         const m = new THREE.Mesh(geo, mat); m.scale.set(sx, sy, sz); m.position.set(x, y, z);
         m.castShadow = true; m.receiveShadow = true; parent.add(m); return m;
       };
-      // the door: a portal through the wall, a shutter that rolls up while the truck is served,
-      // rubber seals and bumpers, a dock light and the leveller plate bridging to the trailer bed
+      // the door: steel jambs through the wall, a roller shutter in its tracks with the coil box above,
+      // a dock shelter outside (foam side pads and a head curtain), bumpers on the dock face, guard
+      // posts inside, a status light, and the leveller bridging from the slab to the trailer bed
+      const hw = width / 2;
       for (const sx of [-1, 1]) {
-        part(frame, 0.12, 1.62, 1.0, sx * (width / 2 + 0.02), 0.81, -0.5);
-        part(bumper, 0.1, 1.2, 0.12, sx * (width / 2 - 0.06), 0.9, 0.06);
-        part(bumper, 0.14, 0.18, 0.1, sx * (width / 2 - 0.32), 0.36, 0.05);
+        part(frame, 0.06, DH, WT + 0.02, sx * (hw - 0.03), DH / 2, -WT / 2);                          // jamb
+        part(steel, 0.025, DH, 0.035, sx * (hw - 0.07), DH / 2, -WT - 0.02);                          // shutter track
+        part(seal, 0.11, DH + 0.1, 0.2, sx * (hw + 0.03), (DH + 0.1) / 2, 0.1);                       // shelter pad
+        part(bumper, 0.12, 0.2, 0.1, sx * (hw - 0.22), -0.12, 0.05);                                  // dock bumper
+        part(guard, 0.06, 0.34, 0.06, sx * (hw + 0.06), 0.17, -WT - 0.06);                            // jamb guard
+        part(guard, 0.07, 0.3, 0.07, sx * (hw + 0.2), -YD + 0.15, 0.3);                               // bollard
       }
-      part(frame, width + 0.16, 0.14, 1.0, 0, 1.69, -0.5);
-      part(bumper, width - 0.1, 0.16, 0.12, 0, 1.58, 0.06);
-      const sh = part(shutter, width - 0.12, 1.0, 0.05, 0, 1.04, -0.08);
-      const glowStrip = part(lightMat.clone(), width - 0.2, 0.035, 0.03, 0, 1.5, 0.1); glowStrip.castShadow = false;
-      const leveller = new THREE.Group(); leveller.position.set(0, 0.42, -0.05); g.add(leveller);
-      part(steel, Math.min(width - 0.3, 1.2), 0.03, 0.42, 0, 0, 0.21, box, leveller);
-      const doorGlow = new THREE.Mesh(frameGeometry(width - 0.42, 1.5, 0.07), new THREE.MeshBasicMaterial({ color: th.orange, transparent: true, opacity: 0, depthWrite: false }));
-      doorGlow.rotation.x = -Math.PI / 2; doorGlow.position.set(0, 0.02, -1.0); doorGlow.layers.set(OVERLAY); g.add(doorGlow);
+      part(seal, width + 0.28, 0.11, 0.2, 0, DH + 0.05, 0.1);                                          // head curtain
+      part(frame, width - 0.04, 0.1, 0.12, 0, DH + 0.04, -WT - 0.06);                                  // coil box
+      const sh = part(shutter, width - 0.14, DH, 0.025, 0, DH / 2, -WT - 0.02);
+      const glowStrip = part(lightMat.clone(), width * 0.5, 0.03, 0.02, 0, DH + 0.05, 0.205); glowStrip.castShadow = false;
+      const leveller = new THREE.Group(); leveller.position.set(0, -0.012, -WT - 0.02); g.add(leveller);
+      part(steel, Math.min(width - 0.3, 1.2), 0.024, 0.36, 0, 0, 0.18, box, leveller);
+      const doorGlow = new THREE.Mesh(frameGeometry(width - 0.42, 1.2, 0.07), new THREE.MeshBasicMaterial({ color: th.orange, transparent: true, opacity: 0, depthWrite: false }));
+      doorGlow.rotation.x = -Math.PI / 2; doorGlow.position.set(0, 0.02, -WT - 0.7); doorGlow.layers.set(OVERLAY); g.add(doorGlow);
 
       const bw = v.trailerW ? Math.min(v.trailerW, width - 0.16) : width - 0.16, bedY = 0.44, z0 = 0.14;
-      const truck = new THREE.Group(); g.add(truck);
+      const truck = new THREE.Group(); truck.position.y = -YD; g.add(truck);          // on the yard: its bed level with the slab
       part(floorMat, bw - 0.04, 0.02, L - 0.04, 0, bedY + 0.06, L / 2 + z0, box, truck);
       part(white, bw, 0.1, L, 0, bedY, L / 2 + z0, box, truck);
       for (const sx of [-1, 1]) {
@@ -432,7 +430,7 @@ export class World {
       for (const z of [cz - 0.22, cz + 0.24]) for (const sx of [-1, 1]) { part(rubber, 1, 1, 1, sx * (cw / 2 - 0.08), 0.2, z, tyre, truck); part(steel, 1, 1, 1, sx * (cw / 2 - 0.08), 0.2, z, rim, truck); }
       // contact shadow under the whole rig
       const shadow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: blobTexture(), color: 0x000000, transparent: true, opacity: th.name === "dark" ? 0.55 : 0.32, depthWrite: false }));
-      shadow.rotation.x = -Math.PI / 2; shadow.scale.set(bw * 1.5, L * 1.25 + 1.2, 1); shadow.position.set(0, 0.003, L / 2 + z0 + 0.4); shadow.layers.set(OVERLAY); shadow.renderOrder = -1; g.add(shadow);
+      shadow.rotation.x = -Math.PI / 2; shadow.scale.set(bw * 1.5, L * 1.25 + 1.2, 1); shadow.position.set(0, 0.004 - YD, L / 2 + z0 + 0.4); shadow.layers.set(OVERLAY); shadow.renderOrder = -1; g.add(shadow);
       // pallets in the trailer: one instanced mesh, filled from the cab end, two abreast in a real-size trailer
       const gap = 0.06, s = bw < 1.3 ? (bw - 0.12 - gap) / 2 : 0.44, sz = 0.42;
       const per = Math.max(1, Math.floor((bw - 0.1) / (s + gap))), rows = Math.max(1, Math.floor((L - 0.2) / (sz + gap)));
@@ -479,20 +477,22 @@ export class World {
         for (let i = 0; i < n; i++) { o.position.copy(T.slots[i]); o.scale.set(T.s, 0.38, T.sz); o.rotation.y = (hash(i, 3) - 0.5) * 0.04; o.updateMatrix(); T.pm.setMatrixAt(i, o.matrix); }
         T.pm.count = n; T.pm.instanceMatrix.needsUpdate = true; if (T.pm.instanceColor) T.pm.instanceColor.needsUpdate = true;
         T.shown = n;
+        this.shadowStale = true;                            // the cargo casts a shadow too
       }
     }
   }
 
   // Per frame: doors and shutters ease open while a truck is being served; at-risk doors pulse orange.
   animateTrucks(dt, now) {
-    let busy = false;
+    let moved = false, busy = false;
     const th = this.v.theme;
     for (const T of this.trucks) {
       const want = T.active ? 1 : 0;
       T.open += (want - T.open) * damp(dt, 0.35);
-      if (Math.abs(T.open - want) > 0.002) busy = true; else T.open = want;
+      if (T.open !== want) moved = true;                    // including the last step, when it snaps
+      if (Math.abs(T.open - want) <= 0.002) T.open = want;
       for (const h of T.doors) h.rotation.y = -h.userData.sx * T.open * (Math.PI * 0.5 + 0.05) * -1;
-      T.shutter.position.y = 1.04 + T.open * 0.5; T.shutter.scale.y = 1 - T.open * 0.86;
+      T.shutter.scale.y = 1 - T.open * 0.9; T.shutter.position.y = DH - (DH * T.shutter.scale.y) / 2;
       T.leveller.rotation.x = T.open * 0.05;
       const alert = (T.risk === "at_risk" || T.risk === "late") && T.d.id !== this.v.announced;      // the briefing rings it already
       const pulse = 0.5 + 0.5 * Math.sin(now / 220);
@@ -503,7 +503,7 @@ export class World {
       T.doorGlow.visible = alert;
       if (alert) { T.doorGlow.material.color.set(c); T.doorGlow.material.opacity = 0.45 + 0.55 * pulse; busy = true; }
     }
-    return busy;
+    return moved ? 2 : busy ? 1 : 0;
   }
 
   setTheme() { /* rebuilt by the view */ }
@@ -527,40 +527,6 @@ function heat(k) {
   return "#" + c.getHexString();
 }
 
-// Unit-size pallet: deck boards on stringers and blocks (scaled per rack slot).
-function palletGeometry() {
-  const p = [], add = (sx, sy, sz, x, y, z) => p.push(bx(sx, sy, sz, x, y, z));
-  for (let k = 0; k < 5; k++) add(1, 0.22, 0.15, 0, 0.39, -0.42 + k * 0.21);
-  for (const x of [-0.42, 0, 0.42]) { add(0.14, 0.2, 1, x, 0.18, 0); for (const z of [-0.42, 0, 0.42]) add(0.16, 0.3, 0.14, x, -0.1, z); }
-  for (const z of [-0.42, 0, 0.42]) add(1, 0.18, 0.13, 0, -0.41, z);
-  const g = merge(p); g.userData.shared = false; return g;
-}
-// Unit-size load: a 2 x 2 x 2 stack of cartons with small gaps and tape, so each carton reads on its own.
-function cartonGeometry() {
-  const p = [], gp = 0.03;
-  for (const x of [-0.25, 0.25]) for (const z of [-0.25, 0.25]) for (const y of [-0.25, 0.25]) {
-    p.push(bx(0.5 - gp, 0.5 - gp * 0.6, 0.5 - gp, x, y, z));
-    p.push(bx(0.12, 0.006, 0.5 - gp + 0.006, x, y + 0.25 - gp * 0.3, z));
-  }
-  return merge(p);
-}
-// Shrink-wrapped load: one block with soft rounded edges (glossy material gives the film).
-function wrapGeometry() {
-  const g = new THREE.BoxGeometry(1, 1, 1, 1, 6, 1), pos = g.attributes.position;
-  for (let i = 0; i < pos.count; i++) {
-    const y = pos.getY(i), k = 1 - 0.035 * Math.cos(y * Math.PI);           // waist the film slightly
-    pos.setX(i, pos.getX(i) * k); pos.setZ(i, pos.getZ(i) * k);
-  }
-  g.computeVertexNormals();
-  const top = bx(1.002, 0.04, 1.002, 0, 0.48, 0);
-  return merge([g, top]);
-}
-// Plastic totes stacked three high with ribs.
-function toteGeometry() {
-  const p = [];
-  for (let k = 0; k < 3; k++) { const y = -0.5 + (k + 0.5) / 3; p.push(bx(0.96, 1 / 3 - 0.03, 0.96, 0, y, 0)); p.push(bx(1.0, 0.04, 1.0, 0, y + 1 / 6 - 0.04, 0)); }
-  return merge(p);
-}
 // Cargo in a trailer: a pallet with cartons, unit size.
 function cargoGeometry() {
   const p = [bx(1, 0.14, 1, 0, -0.43, 0)];

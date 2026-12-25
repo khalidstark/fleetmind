@@ -32,6 +32,7 @@ function dockArrows() {
 // A list cut by its own edge leaves the cut line out whole rather than showing it sliced through its letters, and a
 // hairline marks the fold. Anything taller than most of the list is always shown, so nothing can vanish for good,
 // and the line that holds the focus is never left out.
+const SLACK = 4;      // a line's own air: less than this is off the edge without touching a letter
 function fold(box, sel) {
   if (!box) return;
   let raf = 0;
@@ -40,7 +41,7 @@ function fold(box, sel) {
     const R = box.getBoundingClientRect(), top = R.top + box.clientTop, bot = top + box.clientHeight;
     for (const e of box.querySelectorAll(sel)) {
       const r = e.getBoundingClientRect();
-      const cut = r.height > 0 && r.height < box.clientHeight * 0.6 && ((r.top < top - 0.5 && r.bottom > top + 0.5) || (r.top < bot - 0.5 && r.bottom > bot + 0.5));
+      const cut = r.height > 0 && r.height < box.clientHeight * 0.6 && ((r.top < top - SLACK && r.bottom > top + 0.5) || (r.top < bot - 0.5 && r.bottom > bot + SLACK));
       if (e.classList.contains("infold") !== cut && !(cut && e.contains(document.activeElement))) e.classList.toggle("infold", cut);
     }
     box.classList.toggle("foldtop", box.scrollTop > 1);
@@ -63,6 +64,6 @@ function foldBrief() {
 
 dockArrows();
 fold($("chatLog"), ".msg.supervisor, .msg:not(.supervisor) > :not(.msg-meta):not(.msg-actions), .msg:not(.supervisor) :is(.msg-meta, .msg-actions) > *");
-fold($("acList"), ".alert-row > :not(.ar-actions):not(.sugg), .ar-actions > *, .sugg > *");
-fold($("trucks"), ".truck > *");
+// never an alert's own words or a truck's ready time: half a warning tells more than none
+fold($("acList"), ".ar-actions > *");
 foldBrief();

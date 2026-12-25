@@ -9,7 +9,8 @@ const FRAG = `uniform vec3 color; uniform vec3 ink; uniform vec3 bandCol; unifor
   varying vec2 vRib;
   void main(){
     float d = vRib.x, across = abs(vRib.y - 0.5) * 2.0;
-    float body = 1.0 - smoothstep(0.82, 1.0, across);
+    float fw = fwidth(across);
+    float body = 1.0 - smoothstep(1.0 - max(0.18, fw * 1.2), 1.0, across);
     float t = fract((d + across * 0.13 - time * speed) / 0.9);
     float chev = smoothstep(0.0, 0.04, t) * (1.0 - smoothstep(0.2, 0.24, t));
     float a; vec3 c;
@@ -21,7 +22,8 @@ const FRAG = `uniform vec3 color; uniform vec3 ink; uniform vec3 bandCol; unifor
       // a continuous band (white with an ink edge in the light theme) carrying chevrons whose
       // coloured core has an ink rim, so the route reads as a line on any floor tone
       float core = smoothstep(0.035, 0.07, t) * (1.0 - smoothstep(0.17, 0.205, t)) * (1.0 - smoothstep(0.55, 0.7, across));
-      float edge = smoothstep(0.66, 0.74, across) * edgeK, rim = chev * (1.0 - core);
+      // a thin ink edge; when the band is only a few pixels wide it softens, so the band stays white
+      float edge = smoothstep(0.74 - fw * 0.5, 0.76, across) * edgeK * mix(1.0, 0.4, smoothstep(0.18, 0.45, fw)), rim = chev * (1.0 - core);
       a = body * mix(bandA, 1.0, max(chev, edge));
       c = mix(mix(bandCol, ink, max(edge, rim)), color, core);
       float behind = smoothstep(travelled + 0.15, travelled - 1.2, d);

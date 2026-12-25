@@ -188,8 +188,10 @@ export class Labels {
       const u = o.userData, el = o.element, { w, h, ax, ay, rank } = u, kind = kindOf(rank);
       // something under an open card or a chip is covered: its label stays with it instead of landing on a neighbour
       const covered = this.controls.some((c) => ax > c[0] && ax < c[2] && ay > c[1] && ay < c[3]);
-      const onScreen = !covered && ax > -20 && ay > -20 && ax < W + 20 && ay < H + 20;
       const bx = ax - w * o.center.x, by = ay - h * o.center.y;
+      // an alert is the exception: when it would run into the ring or another alert, it finds clear room like any other
+      const clash = covered && rank === 0 && (ring ? [ring, ...firm] : firm).some((t) => bx < t[2] + 3 && bx + w > t[0] - 3 && by < t[3] + 3 && by + h > t[1] - 3);
+      const onScreen = (!covered || clash) && ax > -20 && ay > -20 && ax < W + 20 && ay < H + 20;
       const at = (s) => {
         let x = bx + s[0] * w, y = by + s[1];
         if (onScreen && kind !== "rack") { x = Math.min(Math.max(x, 5), W - w - 5); y = Math.min(Math.max(y, 5), H - h - 5); }

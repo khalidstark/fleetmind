@@ -652,7 +652,9 @@ export class MapView3D {
       busy = this.routes.animate(dt, now, positions, this._selected) || busy;
     }
     const trucks = this.world.animateTrucks(dt, now);           // 2: doors or shutters moved, 1: a light pulses
-    stat = trucks === 2 || this.world.animateSlots(now) || this.world.takeShadow();
+    const slots = this.world.animateSlots(now), took = this.world.takeShadow();
+    stat = trucks === 2 || slots || took;
+    if (stat) this.shadowDirty = true;                          // kept until a frame actually redraws the shadows
     busy = trucks === 1 || busy;
     busy = this.alerts.animate(dt, now) || busy;
     const dist = this.camDist();
@@ -674,7 +676,7 @@ export class MapView3D {
     // render on demand: something changed, something moves, or an ambient effect (flowing routes,
     // pulses) needs its next frame, which is capped at ~30 fps
     const gap = now - this.lastRender, motionGap = 1000 / T.motionFps - 4;
-    const due = this.dirty || camMoving || roofBusy || probing || ((move || stat) && gap > motionGap) || (busy && gap > 32);
+    const due = this.dirty || camMoving || roofBusy || probing || ((move || stat || this.shadowDirty) && gap > motionGap) || (busy && gap > 32);
     if (!due) return;
     this.dirty = false; this.lastRender = now;
     if (this.ov) this.sunAt(this.controls.target, dist);
@@ -682,7 +684,7 @@ export class MapView3D {
     // forklifts are drawn on top of that copy at most shadowHz times a second (see shadowcache.js).
     // The probe counts as busy forklifts, so it pays the same shadow cost as a working floor.
     const robotShadow = (move || probing) && T.robotShadows && now - (this.lastShadow || 0) > 1000 / (T.shadowHz || 30) - 4;
-    if (stat || this.shadowDirty || !this.shadows.valid) { this.shadows.request("bake", [this.gRobots, this.gDyn]); this.shadowDirty = false; this.lastShadow = now; }
+    if (this.shadowDirty || !this.shadows.valid) { this.shadows.request("bake", [this.gRobots, this.gDyn]); this.shadowDirty = false; this.lastShadow = now; }
     else if (robotShadow) { this.shadows.request("overlay", [this.gRobots, this.gDyn]); this.lastShadow = now; }
     const sel = this._selected && this.robots.get(this._selected);
     const t0 = performance.now();

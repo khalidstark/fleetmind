@@ -470,6 +470,7 @@ export class World {
         for (let i = 0; i < n; i++) { o.position.copy(T.slots[i]); o.scale.set(T.s, 0.38, T.sz); o.rotation.y = (hash(i, 3) - 0.5) * 0.04; o.updateMatrix(); T.pm.setMatrixAt(i, o.matrix); }
         T.pm.count = n; T.pm.instanceMatrix.needsUpdate = true; if (T.pm.instanceColor) T.pm.instanceColor.needsUpdate = true;
         T.shown = n;
+        this.shadowStale = true;                            // the cargo casts a shadow too
       }
     }
   }
@@ -481,7 +482,8 @@ export class World {
     for (const T of this.trucks) {
       const want = T.active ? 1 : 0;
       T.open += (want - T.open) * damp(dt, 0.35);
-      if (Math.abs(T.open - want) > 0.002) moved = true; else T.open = want;
+      if (T.open !== want) moved = true;                    // including the last step, when it snaps
+      if (Math.abs(T.open - want) <= 0.002) T.open = want;
       for (const h of T.doors) h.rotation.y = -h.userData.sx * T.open * (Math.PI * 0.5 + 0.05) * -1;
       T.shutter.scale.y = 1 - T.open * 0.9; T.shutter.position.y = DH - (DH * T.shutter.scale.y) / 2;
       T.leveller.rotation.x = T.open * 0.05;

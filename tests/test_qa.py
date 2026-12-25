@@ -1,6 +1,7 @@
 """Regression tests for the faults found when the merged build was tested as a whole."""
 import asyncio
 import json
+import re
 
 import pytest
 
@@ -310,3 +311,296 @@ def test_a_breakdown_gives_one_pallet_count_in_the_thought_and_the_chat():
         m = re.search(r"(\d+) pallet", alert.detail)
         assert m is None or int(m.group(1)) == had, "the alert never shows a different count"
     run(go())
+
+
+# ---------------------------------------------------------------- final pass
+async def until_inside_an_aisle(s, status):
+    """Step until a forklift with this status has an aisle's squares on both sides of it."""
+    st = s.fleet.s
+    aisles = {a["name"]: {tuple(c) for c in a["cells"]} for a in st.layout["aisles"]}
+    for _ in range(300):
+        await s.step()
+        for r in st.robots.values():
+            for name, cells in aisles.items():
+                if r.status == status and r.pos in cells and sum(n in cells for n in st.grid.neighbours(r.pos)) == 2:
+                    return r, name, cells
+    raise AssertionError("no forklift came to stand inside an aisle")
+
+
+@pytest.mark.parametrize("status", ["moving", "loading"])
+@pytest.mark.parametrize("layout, order", [
+    ("crossdock", "Move 8 pallets from shelf C to Truck 2"), ("compact", "Move 6 pallets from shelf C to Truck 1"),
+    ("megahub", "Move 12 pallets from shelf B to Truck 2")])
+def test_an_aisle_a_person_closed_stays_closed_while_a_forklift_drives_out_of_it(layout, order, status):
+    async def go():
+        s = make(layout)
+        st = s.fleet.s
+        await s.say(order)
+        _, name, cells = await until_inside_an_aisle(s, status)
+        said = st.chat.last_id
+        await s.say(f"{name} is blocked")
+        was = {r.id: r.pos for r in st.robots.values()}
+        for _ in range(120):
+            await s.step()
+            assert cells <= st.known_obstacles                 # not one square reopens by itself
+            for r in st.robots.values():
+                assert not (r.pos in cells and was[r.id] not in cells), f"{r.name} drove into the closed {name}"
+                was[r.id] = r.pos
+        assert not any(r.pos in cells for r in st.robots.values())      # and whoever was inside has left
+        assert not any("clear again" in m["text"] for m in st.chat.since(said))
+        await s.say(f"{name} is clear")
+        assert not cells & st.known_obstacles
+    run(go())
+
+
+def test_a_spot_reported_clear_does_not_reopen_an_aisle_a_person_closed():
+    async def go():
+        s = make()
+        st = s.fleet.s
+        aisle = st.layout["aisles"][2]
+        cells = {tuple(c) for c in aisle["cells"]}
+        s.event("toggle_obstacle", cell=aisle["cells"][3])
+        await s.say(f"{aisle['name']} is blocked")
+        s.event("clear_obstacles")
+        await s.step(3)
+        assert cells <= st.known_obstacles
+    run(go())
+
+
+def test_a_forklift_leaving_a_closed_aisle_turns_back_at_something_it_senses():
+    async def go():
+        s = make()
+        st = s.fleet.s
+        await s.say("Move 8 pallets from shelf C to Truck 2")
+        inside, name, cells = await until_inside_an_aisle(s, "moving")
+        await s.say(f"{name} is blocked")
+        way = st.way_out(inside.pos)
+        assert way[-1] == inside.pos and set(way) <= cells and len(way) > 1
+        s.world.add_obstacle(way[-2])                  # the thing that blocks it stands on that side
+        await s.step(120)
+        assert not any(r.pos in cells for r in st.robots.values())
+    run(go())
+
+
+def test_a_long_message_is_refused_whole_not_cut(client):
+    order = "Move 3 pallets from shelf A to Truck 1. "
+    long = order * 40 + "Cancel nothing."
+    with client.websocket_connect("/ws") as ws:
+        ws.send_json({"type": "command", "text": long, "req": "r1"})
+        a = ack(ws)
+        assert (a["ok"], a["req"], a["limit"]) == (False, "r1", 1000) and f"{len(long):,}" in a["error"]
+        assert not client.get("/api/state").json()["chat"]                  # nothing was read or done
+        text = "Move 3 pallets from shelf A to Truck 1" + " please" * 60    # past the old silent cut at 400
+        assert 400 < len(text) < 1000
+        ws.send_json({"type": "command", "text": text})
+        assert ack(ws)["ok"]
+    for _ in range(100):
+        chat = client.get("/api/state").json()["chat"]
+        if chat:
+            break
+    assert chat[0]["text"] == text
+
+
+@pytest.mark.parametrize("req", [{"a": 1}, "x" * 5000, [1], 7])
+def test_an_odd_request_id_is_not_passed_on_to_every_page(client, req):
+    assert client.post("/api/action", json={"type": "command", "text": "Status", "req": req}).json()["ok"]
+    for _ in range(100):
+        chat = client.get("/api/state").json()["chat"]
+        if chat:
+            break
+    assert not (chat[0].get("meta") or {}).get("req")
+
+
+def test_a_suggestion_does_not_repeat_the_title_of_its_alert():
+    async def go():
+        seen = {}
+        for layout, orders, steps, ev in (
+                ("crossdock", ["Move 8 pallets from shelf A to Truck 1", "Move 9 pallets from shelf B to Truck 2 with 1 forklift",
+                               "Prioritise Truck 1", "Truck 2 leaves at 13:36"], 120, None),
+                ("crossdock", ["Move 8 pallets from shelf A to Truck 2"], 20, "drain"),
+                ("crossdock", ["Move 8 pallets from shelf A to Truck 2"], 500, "block")):
+            s = make(layout)
+            for o in orders:
+                await s.say(o)
+            if ev == "drain":
+                s.event("drain", robot="forkliftC", level=round(s.fleet.s.low_battery) + 3)
+            if ev == "block":
+                s.event("toggle_obstacle", cell=[7, 4])
+            for _ in range(steps):
+                await s.step()
+                for a in s.fleet.s.alerts.visible():
+                    if a["suggestion"]:
+                        seen.setdefault(a["rule"], (a["title"], a["suggestion"]))
+                    if a["rule"] == "battery":
+                        assert a["detail"].count("harg") <= 2 and "is sent to" not in a["detail"]
+        assert len(seen) >= 2, seen
+        for title, sg in seen.values():
+            assert title.split(" for ")[0].lower() not in sg["ask"].lower() and sg["ask"].count("?") == 1
+            assert sg["text"].endswith(sg["ask"])                      # on its own (in the chat) it still says all of it
+    run(go())
+
+
+def test_closing_an_aisle_withdraws_the_offer_to_reopen_one_spot_in_it():
+    async def go():
+        s = make()
+        st = s.fleet.s
+        s.event("toggle_obstacle", cell=[7, 4])
+        await s.say("Move 8 pallets from shelf C to Truck 2")
+        for _ in range(900):
+            await s.step()
+            offer = [x for x in st.alerts.open_suggestions() if "checked and clear" in x["label"]]
+            if offer:
+                break
+        await s.say("Aisle 3 is blocked")
+        await s.step(1)
+        assert st.alerts.take(offer[0]["id"], True) is None
+    run(go())
+
+
+def test_a_reply_between_two_steps_names_the_ready_times_the_trucks_show():
+    """At 1x a step takes seconds, and on pause none comes: an order must not leave old times on the board."""
+    async def go():
+        s = make()
+        await s.step(2)
+        for order in ("Move 8 pallets from shelf A to Truck 2", "Load 9 pallets from shelf B onto Truck 1",
+                      "Truck 1 leaves at 13:33", "hold Truck 2", "undo", "Forklift A to charge"):
+            said = await s.say(order)
+            shown = {t["id"]: t for t in s.snapshot()["fleet"]["trucks"]}
+            named = re.findall(r"(Truck \d) will be fully loaded by (\d\d:\d\d)", said)
+            assert named or order.startswith("Forklift")
+            for truck, at in named:
+                assert shown[truck]["forecast_eta"] == at, (order, said)
+        assert shown["Truck 1"]["risk"] == "late" and shown["Truck 1"]["margin_min"] < 0
+    run(go())
+
+
+def test_a_pallet_half_way_onto_the_forks_when_everything_stops_is_not_lost():
+    """Stop all while a forklift loads, hold its truck, resume: it was sent for another pallet, which took the
+    place of the first on its forks. The first then belonged to nobody and its truck was never full."""
+    async def go():
+        s = make()
+        st = s.fleet.s
+        await s.say("Move 2 pallets from shelf A to Truck 1 with 1 forklift")
+        for _ in range(200):
+            await s.step()
+            who = next((r for r in st.robots.values() if r.status == "loading"), None)
+            if who:
+                break
+        await s.say("stop all")
+        await s.step(3)
+        await s.say("hold Truck 1")
+        await s.say("Move 14 pallets from shelf A to Truck 2")
+        await s.say("resume all")
+        for i in range(1500):
+            await s.step()
+            if i == 60:
+                await s.say("resume Truck 1")
+            on_forks = {(r.load or {}).get("taskId") for r in s.world.robots.values()}
+            lost = [t.id for t in st.tasks.values() if t.status == "picked" and t.id not in on_forks]
+            assert not lost, (st.tick, lost)
+            if i > 60 and not st.open_tasks():
+                break
+        assert st.trucks["Truck 1"].loaded == 2 and st.trucks["Truck 2"].loaded == 14
+    run(go())
+
+
+def test_a_pallet_being_loaded_stays_with_its_forklift_when_the_battery_runs_low():
+    async def go():
+        s = make()
+        st = s.fleet.s
+        await s.say("Move 6 pallets from shelf A to Truck 1")
+        for _ in range(200):
+            await s.step()
+            who = next((r for r in st.robots.values() if r.status == "loading"), None)
+            if who:
+                break
+        pallet = who.order_key.split(":")[1]
+        s.event("drain", robot=who.id, level=st.low_battery - 2)
+        for _ in range(60):
+            await s.step()
+            t = st.tasks[pallet]
+            assert t.robot == who.id and not any(pallet in r.queue for r in st.robots.values() if r is not who), st.tick
+            if t.status == "done":
+                break
+        assert t.status == "done"
+    run(go())
+
+
+def test_half_an_emoji_or_a_number_too_big_does_not_break_the_state_and_the_log():
+    from fastapi.testclient import TestClient
+
+    from fleetmind.server.app import app
+    head = {"content-type": "application/json"}
+    with TestClient(app) as c:
+        assert c.post("/api/action", content='{"type":"command","text":"hello \\ud83d there"}', headers=head).json()["ok"]
+        assert c.post("/api/action", content='{"type":"alert","action":"ack","id":"\\ud800"}', headers=head).status_code == 200
+        r = c.post("/api/action", content='{"type":"event","kind":"toggle_obstacle","cell":[1e999,1]}', headers=head)
+        assert r.status_code == 200 and r.json()["ok"] is False
+        for _ in range(100):
+            if any("hello" in m["text"] for m in c.get("/api/state").json()["chat"]):
+                break
+        else:
+            raise AssertionError("the message never arrived")
+        assert c.get("/api/log").status_code == 200
+        with c.websocket_connect("/ws") as ws:                # nested so deep that it cannot be read
+            ws.send_text("[" * 100_000 + "]" * 100_000)
+            while (m := ws.receive_json())["type"] != "ack":
+                pass
+            assert m["ok"] is False
+
+
+def test_a_square_edited_inside_a_closed_aisle_is_still_closed():
+    async def go():
+        s = make()
+        st = s.fleet.s
+        await s.say("Aisle 3 is blocked")
+        cell = sorted(tuple(c) for c in s.fleet.closed_aisles["Aisle 3"])[2]
+        assert s.edit(cell, "shelf")["ok"]
+        await s.step(2)
+        assert s.edit(cell, "aisle")["ok"]
+        await s.step(2)
+        assert cell in st.known_obstacles and st.grid.drivable(cell)
+        await s.say("Aisle 3 is clear")
+        assert cell not in st.known_obstacles
+    run(go())
+
+
+def test_a_square_cleared_right_after_it_was_found_blocked_is_not_marked_again():
+    async def go():
+        s = make()
+        st = s.fleet.s
+        await s.say("Move 6 pallets from shelf A to Truck 2")
+        await s.step(12)
+        assert s.event("block_route")["ok"]
+        for _ in range(80):
+            await s.step()
+            if st.known_obstacles:
+                break
+        s.event("clear_obstacles")
+        await s.step(4)
+        assert not st.known_obstacles and not [a for a in st.alerts.visible() if a["state"] != "resolved"]
+    run(go())
+
+
+def test_a_plan_does_not_leave_its_solver_model_behind_in_memory(monkeypatch):
+    """Each plan kept 2.5 MB for ever: over half a gigabyte after two hours of fleet time."""
+    pywrapcp = pytest.importorskip("ortools.constraint_solver.pywrapcp")
+    import gc
+    import weakref
+
+    from fleetmind.planning import assignment as A
+    from fleetmind.planning.record import Recording
+    made, real = [], pywrapcp.RoutingModel
+
+    def model(*a, **kw):
+        m = real(*a, **kw)
+        made.append(weakref.ref(m))
+        return m
+    monkeypatch.setattr(pywrapcp, "RoutingModel", model)
+    rec = Recording()
+    A.solve([A.Vehicle("a", (0, 0), 0), A.Vehicle("b", (9, 0), 0)],
+            [A.Work(f"T{j}", (j, 3), (j, 9), 1) for j in range(6)],
+            lambda a, b: abs(a[0] - b[0]) + abs(a[1] - b[1]), 4, 30, solver="ortools", rec=rec)
+    gc.collect()
+    assert made and rec.ort                                   # it ran, and its plans were still written down
+    assert all(m() is None for m in made)

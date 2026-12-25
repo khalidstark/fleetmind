@@ -128,8 +128,9 @@ class Orchestrator:
     def _on_clock(self, topic: str, msg: dict) -> None:
         s = self.s
         s.tick = msg["tick"]
-        # a forklift standing on a square proves it is not blocked: drop obstacles it disproves
-        stood_on = {r.pos for r in self.s.robots.values() if r.online} & self.s.known_obstacles
+        # a forklift standing on a square proves it is not blocked: drop obstacles it disproves. An
+        # aisle a person closed stays closed: a forklift caught inside it proves nothing about the rest
+        stood_on = {r.pos for r in s.robots.values() if r.online and not s.closed(r.pos)} & s.known_obstacles
         if stood_on:
             self.s.known_obstacles.difference_update(stood_on)
             self.s.nav.invalidate()
@@ -159,15 +160,21 @@ class Orchestrator:
     def _on_map(self, topic: str, msg: dict) -> None:
         cell = tuple(msg["cell"])
         self.s.grid.set(cell, msg["char"])
-        self.s.known_obstacles.discard(cell)
+        if not any(cell in map(tuple, cells) for cells in self.closed_aisles.values()):
+            self.s.known_obstacles.discard(cell)       # in a closed aisle it stays closed
         self.s.nav.invalidate()
         self._incidents.append({"type": "map_changed", "cell": cell, "char": msg["char"]})
 
     def _on_site_report(self, topic: str, msg: dict) -> None:
         cell = tuple(msg["cell"])
-        if msg.get("type") == "cleared" and cell in self.s.known_obstacles:
+        if msg.get("type") == "cleared" and self.s.closed(cell):
+            self.s.blocks[cell].pop("sensed", None)        # the spot is clear; the aisle stays the supervisor's call
+        elif msg.get("type") == "cleared" and cell in self.s.known_obstacles:
             self.s.known_obstacles.discard(cell)
             self.s.nav.invalidate()
+            for r in self.s.robots.values():               # what it saw there a step ago is out of date
+                if r.blocked_cell == cell:
+                    r.blocked_cell, r.blocked_ticks = None, 0
             self._incidents.append({"type": "cleared", "cell": cell})
 
     def _needs_refresh(self) -> bool:
@@ -232,7 +239,10 @@ class Orchestrator:
             # the same, so it counts for the truck again (else the truck shows 3 of 0)
             s.trucks[task.truck].needed += 1
         if p["type"] == "picked" and task and task.status != "done":     # done: another forklift brought it
-            task.status = "picked"
+            task.status, task.robot = "picked", r.id
+            for x in s.robots.values():            # it was given to another one meanwhile: that one need not come
+                if x is not r and task.id in x.queue:
+                    x.queue.remove(task.id)
         elif p["type"] == "dropped" and task and task.status != "done":
             task.status, task.robot = "done", r.id
             truck = s.trucks[task.truck]
@@ -443,7 +453,7 @@ class Orchestrator:
             facts.append(("Pallets given out for the first time", new))
         n, k = plan["tasks"], plan["vehicles"]
         if not k:
-            return th("planner", "decide", f"No forklift is free, so {plural(n, 'pallet')} wait for one.", ms=plan["ms"])
+            return th("planner", "decide", f"No forklift is free, so {plural(n, 'pallet')} {'waits' if n == 1 else 'wait'} for one.", ms=plan["ms"])
         if len(tried) >= 2:
             best = min(tried.values())
             chosen = next(name for name, c in tried.items() if c == best)     # the solver kept (first of equals)
@@ -1224,8 +1234,10 @@ class Orchestrator:
         self._push_undo(run, f"closing {name}", lambda name=name: self._reopen(cells=self.closed_aisles.get(name, set()),
                                                                                 aisle=name))
         self.closed_aisles[name] = set(cells)
+        sensed = {c for c in cells if c in s.known_obstacles}      # a forklift already met something here
         s.known_obstacles.update(cells)
-        s.blocks.update({tuple(c): {"tick": s.tick, "by": "supervisor", "robot": None} for c in cells})
+        s.blocks.update({tuple(c): {"tick": s.tick, "by": "supervisor", "robot": None,
+                                    **({"sensed": True} if c in sensed else {})} for c in cells})
         s.nav.invalidate()
         for r in s.robots.values():
             if any(c in s.known_obstacles for c in r.remaining_cells()[1:]):
@@ -1505,6 +1517,7 @@ class Orchestrator:
         for r in s.robots.values():
             self.bus.publish(self.topics.instant(r.id), {"actions": [{"type": "resume"}]})
             r.paused = False
+            r.status = r.handling or r.status     # it first finishes the pallet it was stopped at
             r.reroute = True
         self._no_undo(run, "The fleet is running again. Say \"stop all\" to stop it.")
         out["headline"].append("Fleet resumed.")
@@ -1595,6 +1608,8 @@ class Orchestrator:
                                  f"It has waited {r.blocked_ticks} steps in front of {s.place(r.blocked_cell or r.pos)}."))
                 s.log("orchestrator", "Monitor asks the Planner for a new route", r.name, "action", run,
                       thought=th("orchestrator", "decide", f"Give {r.name} a route round it."))
+            if r.blocked_cell and s.closed(r.blocked_cell) and s.robot_at(r.blocked_cell, exclude=r.id) is None:
+                s.blocks[r.blocked_cell]["sensed"] = True          # leaving a closed aisle: not this way
             r.reroute = True
             out["act"] = True
         elif kind == "order_rejected":

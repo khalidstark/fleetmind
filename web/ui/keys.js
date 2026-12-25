@@ -7,7 +7,7 @@ import { togglePanel, restoreMax } from "./workspace.js";
 // ------------------------------------------------------------------ dialogs
 export function openDialog(id) {
   const d = $(id); if (d.open) return;
-  closeMenus();
+  closeMenus(null, { restore: true });      // so that the focus has a visible button to go back to
   d.showModal();
 }
 for (const d of document.querySelectorAll("dialog.dlg")) {

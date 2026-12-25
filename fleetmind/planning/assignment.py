@@ -16,6 +16,7 @@ import json
 import os
 import random
 import time
+import weakref
 from pathlib import Path
 from dataclasses import dataclass, field
 from typing import Callable
@@ -244,7 +245,10 @@ def _solve_ortools(first, link, weights, allowed, time_limit_ms, limits=None, re
     params.local_search_metaheuristic = routing_enums_pb2.LocalSearchMetaheuristic.GUIDED_LOCAL_SEARCH
     params.time_limit.FromMilliseconds(int(time_limit_ms))
     if rec is not None:                # OR-Tools keeps its search to itself; it does report each plan it finds
-        routing.AddAtSolutionCallback(lambda: rec.ort_plan(routing, time.perf_counter()))
+        # the model keeps the callback for ever, so the callback must not keep the model: a loop through
+        # C++ is never collected, and each plan would leave its whole model behind in memory
+        model = weakref.proxy(routing)
+        routing.AddAtSolutionCallback(lambda: rec.ort_plan(model, time.perf_counter()))
     solution = routing.SolveWithParameters(params)
     if solution is None:
         raise RuntimeError("no solution")

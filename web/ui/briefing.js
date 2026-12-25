@@ -19,7 +19,7 @@ let size = { w: 400, h: 0 }; try { size = { ...size, ...JSON.parse(store.get("fl
 let front = null;             // { kind: "problem", alert, run } or { kind: "run", run }
 let shownSteps = 0, nextAt = 0, holdUntil = Infinity, lastRowAt = 0, pinned = false, hover = false;
 let live = false, typedAt = 0, corner = null, home = null;
-const queue = [], hidden = new Map(), done = new Set();     // hidden: alert id -> severity when the user put it away
+const queue = [], hidden = new Map(), done = new Set(), early = [];     // hidden: alert id -> severity when the user put it away
 
 export const setMode = (m) => { mode = MODES[m] ? m : "all"; store.set("fleetmind.brief.mode", mode); if (front?.kind === "run" && (mode === "off" || (mode === "problems" && kindOf(runOf(front.run)) !== "problem"))) leave(); queue.length = 0; app.emit("brief-mode", mode); };
 export const getMode = () => mode;
@@ -35,12 +35,13 @@ app.on("rows", (list, changed) => {
   for (const r of changed) {
     if (front?.run === r.run) { lastRowAt = performance.now(); holdUntil = Infinity; continue; }
     if (done.has(r.run) || queue.includes(r.run) || !wanted(r) || !hasMore(r)) continue;
+    if (early.some((a) => runFor(a) === r.run)) { done.add(r.run); continue; }      // the reasoning of a problem already answered
     if (Date.now() - r.at > 20000) continue;                 // an old run that got one more row is not news
     queue.push(r.run); while (queue.length > 4) done.add(queue.shift());
   }
   choose();
 });
-app.on("rows-cleared", () => { queue.length = 0; done.clear(); hidden.clear(); live = false; if (front) leave(true); });
+app.on("rows-cleared", () => { queue.length = 0; done.clear(); hidden.clear(); early.length = 0; live = false; if (front) leave(true); });
 export function briefingLive() { live = true; choose(); }      // called after the first state: history is not news
 app.on("problems", choose);
 
@@ -97,6 +98,7 @@ function present(f, keep = false) {
 }
 function leave(now = false) {
   if (!front) return; const target = homeOf(front.kind === "problem" ? "alerts" : "decided"), held = box.contains(document.activeElement);
+  if (front.kind === "problem" && front.run == null) { early.push(front.alert); if (early.length > 8) early.shift(); }      // gone before its run arrived
   front = null; box.hidden = true; svg.innerHTML = ""; lastTie = "";
   if (held) (target?.closest("button") || target)?.focus({ preventScroll: true });      // answered with the keyboard: go on from its tab
   app.emit("brief-set"); app.emit("brief", null); if (!now) choose();
@@ -156,7 +158,7 @@ function draw() {
     const ask = s && (s.state === "open" || /ing$/.test(s.state)), busy = s && /ing$/.test(s.state);
     // the heading already names the problem: the question is what is left to ask
     const q = s?.text && /(?:^|[.!]\s+)([^.!?]+\?)\s*$/.exec(s.text)?.[1];
-    act = `${ask && s.text ? `<p class="ask">${esc(q || s.text)}</p>` : ""}<div class="bacts${ask ? " ask3" : ""}">
+    act = `${ask && s.text ? `<p class="ask">${esc(q || s.ask || s.text)}</p>` : ""}<div class="bacts${ask ? " ask3" : ""}">
       ${ask ? `<button class="go" data-accept="${esc(s.id)}" ${busy ? "disabled" : ""}>${s.state === "accepting" ? "Sending" : esc(s.accept || s.label || "Accept")}</button>` : `<button class="go" data-alert-act="ack" data-id="${esc(a.id)}">Acknowledge</button>`}
       ${a.entity && a.entity.kind !== "system" ? `<button data-alert-act="show" data-id="${esc(a.id)}">Show me</button>` : ""}
       ${ask ? `<button data-ignore="${esc(s.id)}" ${busy ? "disabled" : ""}>Ignore</button><button data-alert-act="ack" data-id="${esc(a.id)}">Acknowledge</button>` : ""}</div>`;
@@ -260,7 +262,8 @@ function put() {
   let pick = null;
   const attempt = (a, want) => {
     const [w, h] = size1(a, want), at = places(a, w, h), rest = ["tr", "tl", "br", "bl"].map((k) => [k, hides(at[k], w, h)]).sort((p, q) => p[1] - q[1]).map(([k]) => k), order = corner && home === a.v ? [corner, ...rest] : rest;
-    const c = order.find((k) => free(at[k], w, h)); if (c) pick = { a, c, xy: at[c] }; return !!c;
+    // under the pointer, or with the focus in it, it keeps its corner: it must not jump away from a hand about to press it
+    const c = hover && corner && home === a.v ? corner : order.find((k) => free(at[k], w, h)); if (c) pick = { a, c, xy: at[c] }; return !!c;
   };
   const first = areas.find((a) => a.v === home); if (first) areas.splice(areas.indexOf(first), 1), areas.unshift(first);      // it does not hop between floors without need
   if (!areas.some((a) => attempt(a, size.w))) {

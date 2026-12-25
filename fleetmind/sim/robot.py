@@ -189,6 +189,12 @@ class RobotController:
         self.publish_state(tick)
 
     def _start_action(self, action: dict) -> None:
+        if action["type"] == "pick" and self.load is not None:      # its forks are full
+            self.events.append({"type": "orderRejected", "orderId": self.order_id,
+                                "reason": "it already carries a pallet"})
+            self._clear_order()
+            self.status = "idle"
+            return
         self.action = action
         base = int(action.get("duration", self.phys.handle_ticks))
         jitter = round(self.rng.gauss(0, self.phys.handle_sd_ticks)) if self.delays else 0   # time study spread

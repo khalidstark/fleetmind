@@ -17,6 +17,7 @@ import { initWorkspace, openPanel, togglePanel, resetWorkspace, setFloor, floorM
 import { briefingLive, briefingState, frontAlert, inSight, ringOn3d, setMode, getMode, MODES } from "./ui/briefing.js";
 import { logsState } from "./ui/logs.js";
 import "./ui/solver.js";
+import "./ui/edges.js";
 import { setPaletteSource, openDialog } from "./ui/keys.js";
 import { stopDemo, runDemo } from "./ui/demo.js";
 

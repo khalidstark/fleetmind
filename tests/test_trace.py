@@ -75,11 +75,15 @@ def test_the_outcome_also_says_what_changed_as_data():
         first = out["trucks"][0]
         assert first["id"] == "Truck 2" and first["min"] is None and f"ready at {first['eta']}" in first["text"]
         await s.step(30)
+        t = f.trucks["Truck 2"]
+        ready = f.clock.at(t.forecast_eta if t.forecast_eta is not None else t.eta)
         s.event("breakdown", robot=next(r.id for r in f.robots.values() if r.queue))
         await s.step(4)
         out = next(r["meta"]["outcome"] for r in reversed(f.history["timeline"])
                    if "out of action" in ((r.get("meta") or {}).get("outcome") or {}).get("text", ""))
-        assert out["lead"].endswith("is out of action.") and isinstance(out["trucks"][0]["min"], int)
+        move = out["trucks"][0]
+        assert out["lead"].endswith("is out of action.") and isinstance(move["min"], int)
+        assert move["was"] == ready and move["needed"] == 6, "counted from what Trucks showed before the breakdown"
         assert out["text"] == " ".join([out["lead"]] + [t["text"] for t in out["trucks"]])
     asyncio.run(go())
 

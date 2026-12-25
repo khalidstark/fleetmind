@@ -69,8 +69,9 @@ def trucks_view(s) -> dict:
 
 def truck_effect(s, before: dict, focus: list[str] | None = None) -> tuple[list[str], str, list[dict]]:
     """Plain sentences on what the run did to the trucks, a level (good, info or warn), and the same
-    as data: {"id", "text"} and, where a ready time is named, "eta" and "min" (minutes later, negative
-    sooner, None for a first plan). The page says the change with it and keeps any clock time live."""
+    as data: {"id", "text"} and, where a ready time is named, "eta", "min" (minutes later, negative
+    sooner, None for a first plan), "was" (the ready time before the run) and "needed" (pallets ordered).
+    The page counts the change from "was" to the ready time it shows, so the two always agree."""
     after = trucks_view(s)
     changed = [tid for tid, a in after.items()
                if before.get(tid) is None or a["eta"] != before[tid]["eta"] or a["needed"] != before[tid]["needed"]]
@@ -94,7 +95,8 @@ def truck_effect(s, before: dict, focus: list[str] | None = None) -> tuple[list[
             level = "warn"
             continue
         at = s.clock.at(a["eta"])
-        moves[-1].update(eta=at, min=None if b.get("eta") is None else s.clock.minutes(a["eta"] - b["eta"]))
+        moves[-1].update(eta=at, min=None if b.get("eta") is None else s.clock.minutes(a["eta"] - b["eta"]),
+                         was=None if b.get("eta") is None else s.clock.at(b["eta"]), needed=a["needed"])
         late = s.clock.minutes(a["eta"] - t.departs_tick)
         if b.get("eta") is None:
             line = f"{tid} ready at {at}"

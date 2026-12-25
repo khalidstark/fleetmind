@@ -266,6 +266,7 @@ export class MapView3D {
   }
   // Which trucks say their figures on the floor: the chosen one, and all of them while the Trucks panel is out of sight.
   setFocusTruck(id) { this.focusTruck = id; if (this.snap && this.active) this.refresh(); }
+  setDims(on) { this.showDims = on; this.world.gDims.visible = on; this.dirty = true; }      // the measure lines come with "About this site"
   setTruckWords(on) { if (this.truckWords === on) return; this.truckWords = on; if (this.snap && this.active) this.refresh(); }
   set selected(id) {
     if (id === this._selected) return;
@@ -652,7 +653,7 @@ export class MapView3D {
         positions.set(r.id, [p.x, p.y]);
         if (r.offline || r.broken || r.status === "charging" || r.status === "blocked" || al) busy = true;
       }
-      busy = this.routes.animate(dt, now, positions, this._selected) || busy;
+      busy = this.routes.animate(dt, now, positions, this._selected, this.focusTruck) || busy;
     }
     const trucks = this.world.animateTrucks(dt, now);           // 2: doors or shutters moved, 1: a light pulses
     const slots = this.world.animateSlots(now), took = this.world.takeShadow();

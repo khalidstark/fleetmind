@@ -57,13 +57,25 @@ function syncViews() {
 // the Trucks panel owns the figures: the floor repeats them only while that panel is out of sight
 const truckWords = () => { const on = !inSight("trucks"); app.eachView((v) => v.setTruckWords(on)); };
 app.on("ws-moved", truckWords); app.on("brief", truckWords);
+// What there is to know about the site stands behind one link in the floor's head: its size and the measure lines, where the
+// drawing comes from, how to move the view. It opens by itself for the first seconds, then steps back.
+let noteTimer = 0;
+const aboutOpen = () => { const n = $("sourceNote"); return !n.classList.contains("gone") && n.checkVisibility(); };
+function showAbout(on, asked = true) {
+  const note = $("sourceNote"); clearTimeout(noteTimer); if (note.hidden || (!asked && $("floorLayer").classList.contains("tight"))) on = false;
+  note.classList.toggle("gone", !on); note.classList.toggle("asked", on && asked);
+  for (const b of document.querySelectorAll("[data-about]")) b.setAttribute("aria-expanded", String(on));
+  app.eachView((v) => v.setDims?.(on)); app.emit("about", on);
+  if (on && !asked) noteTimer = setTimeout(() => showAbout(false), 9000);
+}
+for (const b of document.querySelectorAll("[data-about]")) b.addEventListener("click", () => showAbout(!aboutOpen()));
 // captions, the source note and the card stand on whichever floor view is on screen
 function placeLayer() {
   const r = rectOf("floor3d") || rectOf("floor2d"), l = $("floorLayer");
   l.style.cssText = r ? `left:${r.x}px;top:${r.y}px;width:${r.w}px;height:${r.h}px` : "inset:0";
   l.classList.toggle("tight", !r || r.w < 560 || r.h < 260);
   $("floorLayer").classList.toggle("no3d", !shown("floor3d"));      // the bars are drawn in 3D only
-  if (!shown("floor3d")) $("viewHint").classList.add("gone");
+  document.body.classList.toggle("both3d2d", floorMode() === "both");      // one link is enough for the two floors
 }
 app.on("ws", syncViews);
 app.on("ws-moved", () => { placeLayer(); const v = app.views["3d"]; if (v && shown("floor3d") && !document.querySelector(".resizing-x, .resizing-y")) v.resize(); });
@@ -74,7 +86,7 @@ $("camSeg").addEventListener("click", (e) => { const b = e.target.closest("[data
 $("tools-floor2d").addEventListener("click", (e) => { const b = e.target.closest("[data-zoom]"), v = app.views["2d"]; if (!b) return; if (b.dataset.zoom === "fit") v.fit(); else v.zoomAt(b.dataset.zoom === "in" ? 1.3 : 1 / 1.3); });
 const v3 = app.views["3d"];
 if (v3?.labels) {      // what stands over the floor, for the 3D labels to stay clear of
-  v3.labels.over = "#brief, #floatCard > *, .sourcenote:not(.gone), .caption, .hint:not(:empty), .viewhint:not(.gone), .err";
+  v3.labels.over = "#brief, #floatCard > *, .sourcenote:not(.gone), .caption, .hint:not(:empty), .err";
   v3.labels.ringOf = () => { const r = ringOn3d(); if (!r) return null; const o = v3.canvas.getBoundingClientRect(); return [r.left - o.left, r.top - o.top, r.right - o.left, r.bottom - o.top]; };
 }
 if (v3?.setQuality) {
@@ -117,7 +129,6 @@ function onAck(m) {
   if (m.ok === false && !handled.includes(m.for)) errorToast(m.error || "That did not work.");
 }
 
-let noteTimer = 0;
 function applyInit(init) {
   app.st.init = init; app.st.generation = init.generation;
   clearChat(); clearTimeline(); clearBus(); resetLoop(); resetAlerts();
@@ -128,17 +139,20 @@ function applyInit(init) {
   sel.innerHTML = init.layouts.map((l) => `<option value="${esc(l.id)}" ${l.id === init.id ? "selected" : ""}>${esc(l.name)}</option>`).join("");
   sel.title = init.description;
   const src = init.source, note = $("sourceNote");
-  note.hidden = !src && !init.size_m; note.classList.remove("gone"); clearTimeout(noteTimer);
-  if (!src && init.size_m) {      // a drawn site's size is on the floor's own dimension lines: the note says it once, then steps back
-    note.textContent = `Drawn site, about ${init.size_m.x} m × ${init.size_m.y} m, at the real site's square size.`;
-    sel.title = `${init.description} ${note.textContent}`; noteTimer = setTimeout(() => note.classList.add("gone"), 9000);
+  note.hidden = false;
+  const move = `<span class="howto"><br>Drag to turn the view, scroll to zoom</span>`;
+  if (!src && !init.size_m) note.innerHTML = esc(init.description) + move;
+  if (!src && init.size_m) {
+    const drawn = `Drawn site, about ${init.size_m.x} m × ${init.size_m.y} m, at the real site's square size.`;
+    note.innerHTML = esc(drawn) + move; sel.title = `${init.description} ${drawn}`;
   }
   if (src) {
     const [bw, bh] = init.scale.building_m;
     note.innerHTML = `Real site, ${bw} m × ${bh} m: racks, aisles and pick rates from <a href="${esc(src.url)}" target="_blank" rel="noopener">`
       + `${esc(src.title)}</a> (${esc(src.licence)}). Doors, chargers and forklifts are added.`
-      + `<span class="racklegend"><br>Bar on each rack: never picked <i></i> picked most in 2023</span>`;
+      + `<span class="racklegend"><br>Bar on each rack: never picked <i></i> picked most in 2023</span>` + move;
   }
+  showAbout(true, false);
 }
 app.say = (text) => say(text);
 
@@ -267,13 +281,11 @@ for (const cv of [$("map"), $("map3d")]) {
     if (painting && cv.id === "map" && v.tool !== "select" && v.tool !== "obstacle") applyTool(v, c, at(e));
   });
   cv.addEventListener("pointerleave", () => app.eachView((o) => (o.hover = null)));
-  cv.addEventListener("pointerdown", (e) => { down = [e.clientX, e.clientY]; painted = new Set(); if (cv.id === "map3d") $("viewHint").classList.add("gone"); if (cv.id === "map" && v.tool !== "select" && e.button === 0) { painting = true; applyTool(v, v.cellAt(...at(e)), at(e)); down = null; } });
+  cv.addEventListener("pointerdown", (e) => { down = [e.clientX, e.clientY]; painted = new Set(); if (cv.id === "map" && v.tool !== "select" && e.button === 0) { painting = true; applyTool(v, v.cellAt(...at(e)), at(e)); down = null; } });
   cv.addEventListener("pointerup", (e) => { if (down && e.button === 0 && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 5) { painted = new Set(); applyTool(v, v.cellAt(...at(e)), at(e)); } down = null; });
 }
 window.addEventListener("pointerup", () => { painting = false; });
 $("map3d").addEventListener("fm:pick", (e) => { const { kind, id } = e.detail || {}; if (kind === "robot") pick(id); else if (kind === "truck") focusTruck(app.st.focusTruck === id ? null : id); });
-setTimeout(() => $("viewHint").classList.add("gone"), 9000);
-$("map3d").addEventListener("wheel", () => $("viewHint").classList.add("gone"), { passive: true });
 
 $("autonomyMenuBtn").addEventListener("click", () => setTimeout(() => document.querySelector("#autonomyMenu > [data-menu]").click()));      // phone: the bar has no room for it
 
@@ -355,6 +367,7 @@ setPaletteSource(() => {
   if (app.views["3d"]) for (const [f, l, k] of [["3d", "Floor in 3D", "V"], ["2d", "Floor from above in 2D", "V"], ["both", "Floor in 3D and 2D side by side", "Shift V"]]) add("View", l, () => setFloor(f), floorMode() === f ? "current" : k);
   for (const [id, p] of Object.entries(PANELS)) if (id !== "floor3d" && id !== "floor2d") add("Panels", `${shown(id) ? "Close" : "Open"} ${p.name}`, () => togglePanel(id), { logs: "L", alerts: "Shift A", decided: "Shift H" }[id]);
   add("Shift", "Prepare the handover", () => window.open("/handover", "_blank", "noopener"));
+  add("View", "About this site", () => showAbout(true));
   add("Panels", "Reset the layout", resetWorkspace);
   for (const [k, l] of Object.entries(MODES)) add("Show the agents thinking", l, () => setMode(k), getMode() === k ? "current" : "");
   add("View", "Switch light or dark theme", () => $("themeBtn").click());

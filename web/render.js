@@ -99,6 +99,7 @@ export class MapView {
   setTheme(t) { this.P = THEMES[t] || THEMES.light; this.sheetDirty = this.dirty = true; }
   setConnected(on) { this.connected = on; this.canvas.style.filter = on ? "" : "grayscale(1) opacity(.55)"; this.dirty = true; }
   setFocusTruck(id) { this._focusTruck = id; this.dirty = true; }
+  setDims(on) { if (this.showDims !== on) { this.showDims = on; this.sheetDirty = this.dirty = true; } }      // the measure lines come with "About this site"
   setTruckWords(on) { if (this.truckWords !== on) { this.truckWords = on; this.dirty = true; } }      // the Trucks panel is out of sight: the plan carries its figures
 
   update(snap, tickMs) {
@@ -336,7 +337,7 @@ export class MapView {
     // aisle numbers, once they can be read
     const af = Math.min(15, cs * 0.46);
     if (af >= 9) { c.fillStyle = P.ink2; c.font = `400 ${af}px ${FONT}`; for (const a of this.layout.aisles) { const [x, y] = a.cells[0]; c.fillText(a.name.replace("Aisle ", ""), (x + 0.5) * cs, (y + 0.5) * cs); } }
-    this.drawDims(c, cs, P);
+    if (this.showDims) this.drawDims(c, cs, P);
   }
 
   drawDims(c, cs, P) {

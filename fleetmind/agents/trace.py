@@ -67,8 +67,10 @@ def trucks_view(s) -> dict:
                    "margin": s.truck_margin(t)} for t in s.trucks.values()}
 
 
-def truck_effect(s, before: dict, focus: list[str] | None = None) -> tuple[list[str], str]:
-    """Plain sentences on what the run did to the trucks, and a level (good, info or warn)."""
+def truck_effect(s, before: dict, focus: list[str] | None = None) -> tuple[list[str], str, list[dict]]:
+    """Plain sentences on what the run did to the trucks, a level (good, info or warn), and the same
+    as data: {"id", "text"} and, where a ready time is named, "eta" and "min" (minutes later, negative
+    sooner, None for a first plan). The page says the change with it and keeps any clock time live."""
     after = trucks_view(s)
     changed = [tid for tid, a in after.items()
                if before.get(tid) is None or a["eta"] != before[tid]["eta"] or a["needed"] != before[tid]["needed"]]
@@ -76,8 +78,9 @@ def truck_effect(s, before: dict, focus: list[str] | None = None) -> tuple[list[
     pick += [tid for tid in changed if tid not in pick and (after[tid]["remaining"] or before.get(tid, {}).get("remaining"))]
     if not pick:
         pick = [t.id for t in s.trucks_by_priority() if t.remaining][:1]
-    lines, level = [], "info"
+    lines, level, moves = [], "info", []
     for tid in pick[:2]:
+        moves.append({"id": tid})
         a, b = after[tid], before.get(tid) or {}
         t = s.trucks[tid]
         if a["needed"] and not a["remaining"]:
@@ -91,6 +94,7 @@ def truck_effect(s, before: dict, focus: list[str] | None = None) -> tuple[list[
             level = "warn"
             continue
         at = s.clock.at(a["eta"])
+        moves[-1].update(eta=at, min=None if b.get("eta") is None else s.clock.minutes(a["eta"] - b["eta"]))
         late = s.clock.minutes(a["eta"] - t.departs_tick)
         if b.get("eta") is None:
             line = f"{tid} ready at {at}"
@@ -108,4 +112,6 @@ def truck_effect(s, before: dict, focus: list[str] | None = None) -> tuple[list[
             line += f", {late} min after it should leave"
             level = "warn"
         lines.append(line + ".")
-    return lines, level
+    for m, line in zip(moves, lines):
+        m["text"] = line
+    return lines, level, moves

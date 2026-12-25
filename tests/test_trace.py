@@ -65,6 +65,25 @@ def test_chat_order_chain_from_understanding_to_the_report():
     asyncio.run(go())
 
 
+def test_the_outcome_also_says_what_changed_as_data():
+    """The page shows the change ("4 min later") and keeps the clock time live, so it needs both apart."""
+    async def go():
+        s = sim()
+        f = s.fleet.s
+        await s.say("Move 6 pallets from shelf A to Truck 2 with 2 forklifts")
+        _, out = check_chain(f, 1)
+        first = out["trucks"][0]
+        assert first["id"] == "Truck 2" and first["min"] is None and f"ready at {first['eta']}" in first["text"]
+        await s.step(30)
+        s.event("breakdown", robot=next(r.id for r in f.robots.values() if r.queue))
+        await s.step(4)
+        out = next(r["meta"]["outcome"] for r in reversed(f.history["timeline"])
+                   if "out of action" in ((r.get("meta") or {}).get("outcome") or {}).get("text", ""))
+        assert out["lead"].endswith("is out of action.") and isinstance(out["trucks"][0]["min"], int)
+        assert out["text"] == " ".join([out["lead"]] + [t["text"] for t in out["trucks"]])
+    asyncio.run(go())
+
+
 def test_clarification_chain_waits_for_the_answer():
     async def go():
         s = sim()

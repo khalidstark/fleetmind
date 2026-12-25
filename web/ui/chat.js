@@ -56,6 +56,26 @@ app.on("connection", (up) => { if (up && $("sendNote").classList.contains("bad")
 const CARD = { summary: "Shift summary", digest: "While you were away", nudge: "Idle forklifts" };
 // A reply may point at a page of this same site. Anything else, such as "//elsewhere" or a full address, is not drawn.
 const ownPath = (h) => typeof h === "string" && /^\/(?![/\\])[^\\\s\x00-\x1f]*$/.test(h);
+// "Truck 2 will be fully loaded by 13:33": a time that was true when it was said. The page keeps such a sentence at the
+// forecast of this moment, so no two places name different times; the words as they were said are in Logs and on hover.
+const READY = /(Truck \d+)( will be fully loaded by \d\d:\d\d(?: \(\d+\/\d+ now, departs \d\d:\d\d\))?(?:, about \d+ min after its departure time)?)|(Truck \d+)(: \d+ of \d+ pallets loaded, leaves at \d\d:\d\d)|(At the current pace it is ready about \d\d:\d\d(?:, about \d+ min late|, with \d+ min to spare)?)/g;
+function readyText(id, form) {
+  const t = app.st.snap?.fleet.trucks.find((x) => x.id === id); if (!t) return null;
+  const { done, eta, margin } = truckInfo(t), late = margin !== null && margin < -0.5 ? Math.round(-margin) : 0;
+  if (form === "count") return `${id}: ${t.loaded} of ${t.needed} pallets loaded, leaves at ${t.departs}`;
+  if (done) return form === "pace" ? "It is loaded" : `${id} is fully loaded`;
+  if (!t.needed) return form === "pace" ? "Nothing is ordered for it now" : `${id} has no pallets ordered now`;
+  if (!eta) return form === "pace" ? "It waits for a free forklift" : `${id} waits for a free forklift`;
+  return `${form === "pace" ? "At the current pace it is ready about" : `${id} will be fully loaded by`} ${eta}${late ? `, about ${late} min ${form === "pace" ? "late" : "after its departure time"}` : ""}`;
+}
+function liveWords(html, time) {
+  let id = null;
+  return html.replace(READY, (all, a, _1, b, _2, pace) => {
+    id = a || b || id; if (!id) return all; const form = pace ? "pace" : b ? "count" : "by";
+    return `<span data-ready="${id}" data-form="${form}" title="Said at ${esc(time)}: ${all}">${readyText(id, form) || all}</span>`;
+  });
+}
+renderer("ready", () => { for (const e of log.querySelectorAll("[data-ready]")) { const s = readyText(e.dataset.ready, e.dataset.form); if (s) setText(e, s); } });
 function msgNode(m) {
   const div = document.createElement("div");
   const kind = m.kind || "reply", meta = m.meta || {};
@@ -68,7 +88,7 @@ function msgNode(m) {
   const foot = card ? "" : `<div class="msg-meta"><span class="sr">${who}, </span><time>${esc(m.time)}</time>${meta.error ? `<span class="msg-flag">Not done</span>` : ""}${m.role !== "supervisor" && meta.run != null ? `<button class="trace-link" data-run="${esc(meta.run)}">How it decided</button>` : ""}</div>`;
   let html = card
     ? `<div class="card-head"><b>${esc(card)}</b><time>${esc(m.time)}</time></div>${esc(m.text)}`
-    : esc(m.text);
+    : m.role === "supervisor" ? esc(m.text) : liveWords(esc(m.text), m.time);
   if (Array.isArray(meta.items) && meta.items.length) {
     // the newest five, with their times; the rest are in the chat above and in How it decided
     const shown = meta.items.slice(-5), more = meta.items.length - shown.length;

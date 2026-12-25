@@ -14,7 +14,7 @@ import { addTimeline, clearTimeline } from "./ui/trace.js";
 import { addBus, clearBus, setBusCount, setBusRobots } from "./ui/bus.js";
 import { onAlerts, resetAlerts, reseed } from "./ui/alerts.js";
 import { initWorkspace, openPanel, togglePanel, resetWorkspace, setFloor, floorMode, shown, rectOf, wsClass, PANELS } from "./ui/workspace.js";
-import { briefingLive, briefingState, frontAlert, ringOn3d, setMode, getMode, MODES } from "./ui/briefing.js";
+import { briefingLive, briefingState, frontAlert, inSight, ringOn3d, setMode, getMode, MODES } from "./ui/briefing.js";
 import { logsState } from "./ui/logs.js";
 import "./ui/solver.js";
 import { setPaletteSource, openDialog } from "./ui/keys.js";
@@ -48,11 +48,15 @@ function syncViews() {
   for (const [k, v] of Object.entries(app.views)) if (on[k] !== wasOn[k]) v.activate(on[k]);
   if (on["3d"] || on["2d"]) app.view = app.views[on["3d"] ? "3d" : "2d"];
   wasOn = on;
+  truckWords();
   const mode = floorMode(), seg = $("floorSeg"), line = seg.querySelector(".line");
   for (const b of seg.querySelectorAll("button")) { const is = b.dataset.floor === mode; b.classList.toggle("on", is); b.setAttribute("aria-pressed", String(is)); if (is) { line.style.width = b.offsetWidth - 20 + "px"; line.style.transform = `translateX(${b.offsetLeft + 10}px)`; } }
   line.style.opacity = mode ? 1 : 0;
   placeLayer(); schedule("fleet");
 }
+// the Trucks panel owns the figures: the floor repeats them only while that panel is out of sight
+const truckWords = () => { const on = !inSight("trucks"); app.eachView((v) => v.setTruckWords(on)); };
+app.on("ws-moved", truckWords); app.on("brief", truckWords);
 // captions, the source note and the card stand on whichever floor view is on screen
 function placeLayer() {
   const r = rectOf("floor3d") || rectOf("floor2d"), l = $("floorLayer");
@@ -94,9 +98,9 @@ function onMessage(m) {
   if (m.chat.length) addChat(m.chat);
   if (m.timeline.length) addTimeline(m.timeline);
   if (m.messages.length) addBus(m.messages);
-  setBusCount(m.bus_count);
+  setBusCount(m.bus_count); truckWords();
   onAlerts(m);
-  schedule("top", "trucks", "fleet", "kpis", "chips", "tray", "stage", "shift");
+  schedule("top", "trucks", "fleet", "kpis", "chips", "tray", "stage", "shift", "ready");
   if (first || m.init) briefingLive();
   if (awayPending) { const a = awayPending; awayPending = null; app.emit("reconnected", a); }
 }

@@ -1,6 +1,7 @@
 // The top bar's live parts (clock, run controls, status chips, autonomy), the KPI strip and the agent-loop stepper.
 import { app, schedule, renderer, everyFrame } from "./core.js";
 import { $, esc, setHtml, setText, ICONS } from "./util.js";
+import { problems } from "./alerts.js";
 
 // ------------------------------------------------------------------ top bar
 renderer("top", () => {
@@ -77,7 +78,7 @@ renderer("kpis", () => {
   const m = app.st.snap; if (!m) return;
   const k = m.fleet.kpi, trucks = m.fleet.trucks;
   const need = trucks.reduce((s, t) => s + t.needed, 0), loaded = trucks.reduce((s, t) => s + Math.min(t.loaded, t.needed), 0);
-  const alerts = k.alerts_open ?? m.fleet.alerts_unacked ?? null;
+  const alerts = Array.isArray(m.fleet.alerts) ? problems().length : null;      // the one rule for counting: warning or critical, not answered yet
   const items = [
     { v: k.delivered, sub: need ? `of ${need}` : "", l: "Pallets loaded", bar: need ? loaded / need : null },
     { v: k.open, l: "Open tasks" },
@@ -85,9 +86,9 @@ renderer("kpis", () => {
     { v: k.incidents, l: "Incidents" },
     { v: k.auto_resolved, l: "Auto-resolved", cls: "optional" },
   ];
-  if (alerts !== null) items.push({ v: alerts, l: "Alerts open", cls: "clickable", id: "kpiAlerts" });
+  if (alerts !== null) items.push({ v: alerts, l: "New alerts", cls: "clickable", id: "kpiAlerts" });
   items.push({ v: `${k.plan_ms}<small>ms</small>`, l: "Avg plan time", cls: "optional" });
-  setHtml("kpiStrip", items.map((i) => `<div class="kpi ${i.cls || ""}"${i.id ? ` id="${i.id}" role="button" tabindex="0" aria-label="${i.v} alerts open. Open Alerts"` : ""}>
+  setHtml("kpiStrip", items.map((i) => `<div class="kpi ${i.cls || ""}"${i.id ? ` id="${i.id}" role="button" tabindex="0" aria-label="${i.v} new alerts. Open Alerts"` : ""}>
     <span class="v">${i.v}${i.sub ? `<small>${esc(i.sub)}</small>` : ""}</span><span class="l">${i.l}</span>
     </div>`).join(""));
   $("kpiStrip").classList.remove("loading");

@@ -464,12 +464,15 @@ export class World {
       const sub = done ? "Loaded" : t.margin_min != null ? (t.margin_min >= 0 ? `${mins(t.margin_min)} spare` : `${mins(t.margin_min)} late`)
         : t.late ? "Late" : t.at_risk ? "At risk" : t.departs ? `Departs ${t.departs}` : "";
       const pct = active ? Math.round(100 * Math.min(1, (t.loaded || 0) / t.needed)) : 0;
-      const key = [T.risk, t.loaded, t.needed, sub].join("|");
+      // the Trucks panel has the count and the minutes; the floor says them again only for a truck in trouble or chosen,
+      // or for every truck while that panel is out of sight. The one the briefing is about is named there already.
+      const full = this.v.truckWords, words = active && (full || t.id === this.v.focusTruck || (/late|at_risk/.test(T.risk) && t.id !== this.v.announced));
+      const key = [T.risk, words && full, words && sub, full && `${t.loaded}/${t.needed}`].join("|");
       if (key !== T.key) {
         T.key = key;
-        T.label.element.className = `fm3d fm3d-truck ${T.risk}`;
-        T.label.element.innerHTML = !active ? esc(T.d.id) : `<div class="hd"><span>${esc(T.d.id)}</span><span class="ct">${t.loaded}/${t.needed}</span></div>`
-          + `<div class="mt"><i style="width:${pct}%"></i></div><div class="nt">${esc(sub)}</div>`;
+        T.label.element.className = `fm3d fm3d-truck ${T.risk}${active && !words ? " name" : ""}`;
+        T.label.element.innerHTML = !words ? esc(T.d.id) : `<div class="hd"><span>${esc(T.d.id)}</span>${full ? `<span class="ct">${t.loaded}/${t.needed}</span>` : ""}</div>`
+          + `${full ? `<div class="mt"><i style="width:${pct}%"></i></div>` : ""}<div class="nt">${esc(sub)}</div>`;
       }
       const n = Math.min(T.slots.length, t.loaded || 0);
       if (n !== T.shown) {

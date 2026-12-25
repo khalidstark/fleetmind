@@ -48,6 +48,7 @@ const CSS = `
 .fm3d-truck .mt{height:3px;background:var(--line)}.fm3d-truck .mt i{display:block;height:100%;background:var(--ink)}
 .fm3d-truck .nt{color:var(--ink-2);font-variant-numeric:tabular-nums}
 .fm3d-truck.idle{border-color:var(--line-2);color:var(--ink-2);padding:3px 7px}
+.fm3d-truck.name{padding:3px 7px}
 .fm3d-truck.at_risk{border-color:var(--caution)}.fm3d-truck.at_risk .mt i{background:var(--caution)}.fm3d-truck.at_risk .nt{color:var(--caution-ink)}
 .fm3d-truck.late{border-color:var(--warn)}.fm3d-truck.late .mt i{background:var(--warn)}.fm3d-truck.late .nt{color:var(--warn-ink)}
 .fm3d-truck.done{border-color:var(--ok)}.fm3d-truck.done .mt i{background:var(--ok)}.fm3d-truck.done .nt{color:var(--ok-ink)}

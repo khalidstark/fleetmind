@@ -62,6 +62,23 @@ export function outcomeOf(r) {
   const rep = [...r.rows].reverse().find((e) => e.agent === "reporter" && e.title === "Reported to supervisor");
   return rep ? { text: rep.detail, level: "info", total_ms: null } : null;
 }
+// The same outcome in words that stay true: the change the run made, and any clock time is the forecast of this moment,
+// not of the moment it was said. clock: name the time even after a change (for when the Trucks panel is not in view);
+// live: false tells it as the record of its own time; skip: a truck the heading speaks of already. What was said word for word is in Logs.
+export function tell(o, { live = true, lead = true, clock = false, skip = null } = {}) {
+  if (!o.trucks) return o.text;      // a server without the parts
+  const moves = o.trucks.filter((m) => m.text && m.id !== skip); if (!moves.length && skip === null) return o.text;
+  const said = moves.map((m) => {
+    if (!m.eta) return m.text;
+    const t = live && app.st.snap?.fleet.trucks.find((x) => x.id === m.id), n = Math.abs(m.min || 0), at = t ? t.forecast_eta || t.eta : m.eta;
+    if (t && t.needed > 0 && t.loaded >= t.needed) return `${m.id} is loaded.`;
+    const over = t ? (t.margin_min < -0.5 ? `${Math.round(-t.margin_min)} min` : "") : /, (\d+ min) after it should leave/.exec(m.text)?.[1];
+    if (m.min === 0 && over) return `${m.id} still leaves ${over} late.`;
+    const what = m.min == null ? (live ? `ready${at ? ` at ${at}` : " when a forklift is free"}` : `planned for ${at}`) : `${n ? `will be ready ${n} min ${m.min > 0 ? "later" : "sooner"}` : "keeps its ready time"}${clock && at ? `, ${n ? "at " : ""}${at}` : ""}`;
+    return `${m.id} ${what}${over ? `, ${over} after it should leave` : ""}.`;
+  });
+  return [lead && o.lead, ...said].filter(Boolean).join(" ");
+}
 export function totalMs(r) {
   if (r.outcome?.total_ms != null) return r.outcome.total_ms;
   const t = r.steps.reduce((a, s) => a + (s.ms || 0), 0); return t || null;
@@ -114,6 +131,6 @@ export function chainHtml(steps, { upto = steps.length, active = -1, link = fals
 }
 export function outcomeHtml(r, cls = "") {
   const o = outcomeOf(r); if (!o) return "";
-  return `<p class="outcome ${esc(o.level)} ${cls}">${esc(o.text)}</p>`;
+  return `<p class="outcome ${esc(o.level)} ${cls}">${esc(tell(o, { live: false }))}</p>`;
 }
 export const stepCount = (r) => `${plural(r.steps.length, "step")}${totalMs(r) != null ? ` in ${msText(totalMs(r))}` : ""}`;

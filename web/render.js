@@ -99,6 +99,7 @@ export class MapView {
   setTheme(t) { this.P = THEMES[t] || THEMES.light; this.sheetDirty = this.dirty = true; }
   setConnected(on) { this.connected = on; this.canvas.style.filter = on ? "" : "grayscale(1) opacity(.55)"; this.dirty = true; }
   setFocusTruck(id) { this._focusTruck = id; this.dirty = true; }
+  setTruckWords(on) { if (this.truckWords !== on) { this.truckWords = on; this.dirty = true; } }      // the Trucks panel is out of sight: the plan carries its figures
 
   update(snap, tickMs) {
     this.tickMs = tickMs;
@@ -360,7 +361,7 @@ export class MapView {
     c.textBaseline = "alphabetic";
     for (const d of this.docks) {
       const t = trucks.find((k) => k.id === d.id) || {}, [x, y, w, h] = this.trailer(d), need = t.needed > 0, done = need && t.loaded >= t.needed;
-      const late = need && !done && t.risk === "late", risk = need && !done && t.risk === "at_risk";
+      const late = need && !done && t.risk === "late", risk = need && !done && t.risk === "at_risk", full = this.truckWords, words = full || this._focusTruck === d.id || ((late || risk) && this.announced !== d.id);
       const bg = late ? P.red : risk ? P.orange : P.trailer, fg = late ? P.onRed : risk ? P.onOrange : need ? P.ink : P.ink2;
       // the door
       const door = d.side === "b" || d.side === "t" ? [d.x0 * cs, d.y0 * cs, (d.x1 - d.x0) * cs, cs] : [d.x0 * cs, d.y0 * cs, cs, (d.y1 - d.y0) * cs];
@@ -373,18 +374,18 @@ export class MapView {
       let ty = y + pad + fs * 0.82;
       c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip();
       c.fillStyle = fg; c.textAlign = "left"; c.font = `700 ${fs}px ${FONT}`; c.fillText(d.id, x + pad, ty);
-      if (need) {
+      if (need && words) {
         c.textAlign = "right"; c.font = `400 ${fs}px ${FONT}`; const cnt = `${t.loaded}/${t.needed}`;
-        if (w > c.measureText(cnt).width + fs * 5) c.fillText(cnt, x + w - pad, ty);
+        if (full && w > c.measureText(cnt).width + fs * 5) c.fillText(cnt, x + w - pad, ty);
         const by = ty + fs * 0.55, bh = Math.max(3, Math.min(6, cs * 0.14)), bw = w - 2 * pad;
-        c.fillStyle = fg; c.globalAlpha = 0.24; c.fillRect(x + pad, by, bw, bh); c.globalAlpha = 1;
-        c.fillStyle = late || risk ? fg : done ? P.ok : P.fill; c.fillRect(x + pad, by, bw * Math.min(1, t.loaded / t.needed), bh);
+        if (full) { c.fillStyle = fg; c.globalAlpha = 0.24; c.fillRect(x + pad, by, bw, bh); c.globalAlpha = 1; }
+        c.fillStyle = late || risk ? fg : done ? P.ok : P.fill; if (full) c.fillRect(x + pad, by, bw * Math.min(1, t.loaded / t.needed), bh);
         const m = t.margin_min, txt = done ? "Loaded" : t.hold ? "On hold" : typeof m === "number" ? `${this.mins(m)} ${m < 0 ? "late" : "spare"}` : "";
         if (txt && h > fs * 3.4) {
           const big = Math.min(late || risk ? 24 : 19, h - (by + bh - y) - pad - 2, (w - 2 * pad) / (txt.length * 0.5));
           if (big >= 10) { c.textAlign = "left"; c.fillStyle = done ? P.okText : fg; c.font = `${late || risk ? 700 : 400} ${big}px ${FONT}`; c.fillText(txt, x + pad, by + bh + big * 1.02 + 3); }
         }
-      } else if (roomy && t.departs) { c.font = `400 ${Math.max(11, fs - 2)}px ${FONT}`; c.fillText(`departs ${t.departs}`, x + pad, ty + fs * 1.25); }
+      } else if (!need && full && roomy && t.departs) { c.font = `400 ${Math.max(11, fs - 2)}px ${FONT}`; c.fillText(`departs ${t.departs}`, x + pad, ty + fs * 1.25); }
       c.restore();
     }
   }

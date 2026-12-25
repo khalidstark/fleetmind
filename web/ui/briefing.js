@@ -5,11 +5,11 @@
 // notice; then ordinary reasoning, which waits while someone is typing or dragging (interruptions between two
 // steps of work annoy far less than ones in the middle; see focus-research.md).
 import { app, everyFrame } from "./core.js";
-import { $, cap, esc, setHtml, store, sevIcon, ICONS } from "./util.js";
+import { $, cap, esc, plural, setHtml, store, sevIcon, ICONS } from "./util.js";
 import { problems, whereWhen } from "./alerts.js";
 import { suggestionState } from "./suggest.js";
-import { runOf, chainHtml, outcomeOf, causeOf, kindOf, stepCount, subjectOf } from "./chain.js";
-import { homeOf, rectOf, floorMode, wsClass, calmMotion, openPanel, PANELS } from "./workspace.js";
+import { runOf, chainHtml, outcomeOf, causeOf, kindOf, stepCount, subjectOf, tell } from "./chain.js";
+import { homeOf, rectOf, floorMode, wsClass, calmMotion, openPanel, shown, PANELS } from "./workspace.js";
 
 const box = $("brief"), over = $("over"), svg = $("tie");
 export const MODES = { all: "Every decision", problems: "Only when something goes wrong", off: "Never" };
@@ -90,7 +90,7 @@ function present(f, keep = false) {
   if (f.run != null) done.add(f.run);
   said = null; if (!keep) corner = home = null;
   const r = f.run != null && runOf(f.run); if (r && calmMotion()) shownSteps = r.steps.length;
-  box.hidden = false; draw(); put();
+  box.hidden = false; draw(); put(); draw();      // again: what it covers decides what it has to say itself
   if (!was && !calmMotion()) { box.classList.remove("in"); void box.offsetWidth; box.classList.add("in"); }
   tick || (tick = everyFrame(frame));
   app.emit("brief-set"); app.emit("brief", front);
@@ -126,6 +126,18 @@ const openSugg = (a) => a.suggestion && suggestionState(a.suggestion) === "open"
 const needsYou = () => front.kind === "problem" && (front.alert.severity === "critical" || openSugg(front.alert) || (front.alert.suggestion && /ing$/.test(suggestionState(front.alert.suggestion))));
 
 // ------------------------------------------------------------------ drawing
+// A panel is in sight when it is on screen and this briefing is not standing on it.
+export function inSight(id) {
+  const r = shown(id) && rectOf(id); if (!r) return false; if (!front || box.hidden) return true; if (box.classList.contains("sheet")) return false;
+  const x = Math.min(r.x + r.w, box.offsetLeft + box.offsetWidth) - Math.max(r.x, box.offsetLeft), y = Math.min(r.y + r.h, box.offsetTop + box.offsetHeight) - Math.max(r.y, box.offsetTop);
+  return x < 8 || y < 8;
+}
+const truckOf = (a) => a.rule === "deadline" && app.st.snap.fleet.trucks.find((x) => x.id === a.entity?.id);
+const leftToLoad = (a) => { const t = truckOf(a), n = t && t.needed - t.loaded; return n > 0 ? `${plural(n, "pallet")} still to load.` : null; };      // as it is now, not as it was when the alert came
+function detailOf(a) {
+  const t = inSight("trucks") && truckOf(a);
+  return t ? `It leaves at ${t.departs}.` : a.detail || whereWhen(a);
+}
 function draw() {
   if (!front) return;
   const a = front.kind === "problem" ? front.alert : null, r = front.run != null ? runOf(front.run) : null;
@@ -133,8 +145,12 @@ function draw() {
   box.className = `brief ${a ? a.severity : "think"}${["in", "tight", "sheet", "sized", "oncol"].filter((c) => box.classList.contains(c)).map((c) => " " + c).join("")}${pinned ? " pinned" : ""}`;
   box.setAttribute("aria-label", a ? `Problem: ${a.title}` : "What FleetMind is deciding");
   const others = a ? waiting().filter((x) => x.id !== a.id) : [], s = a?.suggestion && { ...a.suggestion, state: suggestionState(a.suggestion) };
-  const outcome = o && (all || a) ? `<p class="outcome ${esc(o.level)}">${esc(o.text)}</p>` : "";
-  const chain = r ? chainHtml(a && r.steps[0]?.why ? [{ ...r.steps[0], say: r.steps[0].why, why: null }, ...r.steps.slice(1)] : r.steps, { upto: shownSteps, active: all ? -1 : shownSteps - 1, link: true, full: false, compact: true }) : "";
+  // the heading has said what broke or which truck is late, so the outcome says only what that changes; Trucks owns the ready time, and the
+  // briefing names it as well only while that panel is out of sight
+  const asked = s?.state === "open" && /^I suggested/.test(o?.lead || "");      // the question below is the suggestion
+  const told = o && tell(o, { lead: !asked && !["breakdown", "offline"].includes(a?.rule), clock: !inSight("trucks"), skip: a?.rule === "deadline" ? a.entity?.id : null });
+  const outcome = told && (all || a) ? `<p class="outcome ${esc(o.level)}">${esc(told)}</p>` : "", detail = a && detailOf(a);
+  const chain = r ? chainHtml(a && r.steps[0]?.why ? [{ ...r.steps[0], say: leftToLoad(a) || r.steps[0].why, why: null }, ...r.steps.slice(1)] : r.steps, { upto: shownSteps, active: all ? -1 : shownSteps - 1, link: true, full: false, compact: true }) : "";
   let act = "";
   if (a) {
     const ask = s && (s.state === "open" || /ing$/.test(s.state)), busy = s && /ing$/.test(s.state);
@@ -149,14 +165,14 @@ function draw() {
   const changed = setHtml("briefIn", `<header class="bh">
       <div class="bt">${a ? `<h2>${sevIcon(a.severity)}<span>${a.escalated && !/for \d+ min/.test(a.title) ? "Still open: " : ""}${esc(cap(a.title))}</span></h2>`
       : `<h2><span>${kindOf(r) === "order" && !/^You /.test(causeOf(r)) ? `“${esc(causeOf(r))}”` : esc(causeOf(r))}</span></h2>`}</div>
-      <div class="bctl"><button class="pbtn" data-brief="pin" aria-pressed="${pinned}" title="${pinned ? "Let it close by itself" : "Keep it open"}">${pinned ? "Unpin" : "Pin"}</button><button class="pbtn" data-brief="close" aria-label="Put away" title="Put away">${ICONS.x}</button></div>${a ? `<p>${esc(a.detail || whereWhen(a))}</p>` : ""}</header>
+      <div class="bctl"><button class="pbtn" data-brief="pin" aria-pressed="${pinned}" title="${pinned ? "Let it close by itself" : "Keep it open"}">${pinned ? "Unpin" : "Pin"}</button><button class="pbtn" data-brief="close" aria-label="Put away" title="Put away">${ICONS.x}</button></div>${detail ? `<p>${esc(detail)}</p>` : ""}</header>
     ${chain || (outcome && !a) ? `<div class="bmid">${a ? outcome : ""}${chain}${a ? "" : outcome}</div>` : a && outcome ? `<div class="bmid">${outcome}</div>` : ""}
     ${act}
     ${others.length ? `<ul class="bmore">${others.slice(0, 3).map((x) => `<li><button data-front="${esc(x.id)}">${sevIcon(x.severity)}<span>${esc(cap(x.title))}</span></button></li>`).join("")}${others.length > 3 ? `<li><button data-brief="alerts">${others.length - 3} more in Alerts</button></li>` : ""}</ul>` : ""}
     ${r ? `<footer class="bf"><button class="linkish" data-brief="run">${all ? stepCount(r) : "How it decided"}</button>${all ? `<button class="linkish" data-brief="logs">Exact lines in Logs</button>` : ""}${queue.length ? `<span>${queue.length} waiting</span>` : ""}</footer>` : ""}`);
   if (changed) { const m = box.querySelector(".bmid"); if (m) m.scrollTop = atEnd && !a ? m.scrollHeight : top; put(); }      // a problem reads from its outcome down
   // read out once: a problem as it is raised, ordinary reasoning only by its outcome
-  const text = a ? `${a.title}. ${a.detail || ""}` : all && o ? o.text : null, key = a ? a.id + a.severity : r?.run;
+  const text = a ? `${a.title}. ${a.detail || ""}` : all && o ? told : null, key = a ? a.id + a.severity : r?.run;
   if (text && said !== key) { said = key; const t = $(urgent ? "sayNow" : "sayCalm"); t.textContent = ""; setTimeout(() => (t.textContent = text), 30); }
 }
 

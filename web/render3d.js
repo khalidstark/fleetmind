@@ -261,9 +261,12 @@ export class MapView3D {
   announce(entity, alert) {
     if (entity === this.announced && alert === this.announcedAlert) return;
     this.announced = entity; this.announcedAlert = alert; this.updateTags();
-    if (this.snap) this.alerts.update(this.snap);
+    if (this.snap) { this.alerts.update(this.snap); this.world.updateTrucks(this.snap.fleet.trucks, this.snap.fleet.alerts || []); }
     this.labels.controlsAt = 0; this.dirty = true;
   }
+  // Which trucks say their figures on the floor: the chosen one, and all of them while the Trucks panel is out of sight.
+  setFocusTruck(id) { this.focusTruck = id; if (this.snap && this.active) this.refresh(); }
+  setTruckWords(on) { if (this.truckWords === on) return; this.truckWords = on; if (this.snap && this.active) this.refresh(); }
   set selected(id) {
     if (id === this._selected) return;
     this._selected = id; this.dirty = true;

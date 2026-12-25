@@ -5,7 +5,7 @@ import { $, esc, setHtml, setText, store } from "./util.js";
 import { setCount, shown } from "./workspace.js";
 import { suggestionHtml, openSuggestions } from "./suggest.js";
 import { truckInfo } from "./fleet.js";
-import { frontAlert } from "./briefing.js";
+import { frontAlert, inSight } from "./briefing.js";
 
 const MAX_MSGS = 250, REPLY_TIMEOUT = 25000;
 const log = $("chatLog"), input = $("chatInput");
@@ -56,6 +56,41 @@ app.on("connection", (up) => { if (up && $("sendNote").classList.contains("bad")
 const CARD = { summary: "Shift summary", digest: "While you were away", nudge: "Idle forklifts" };
 // A reply may point at a page of this same site. Anything else, such as "//elsewhere" or a full address, is not drawn.
 const ownPath = (h) => typeof h === "string" && /^\/(?![/\\])[^\\\s\x00-\x1f]*$/.test(h);
+// "Truck 2 will be fully loaded by 13:33": a time that was true when it was said. The page keeps such a sentence at the
+// forecast of this moment, so no two places name different times; the words as they were said are in Logs and on hover.
+const READY = /(Truck \d+)( will be fully loaded by \d\d:\d\d(?: \(\d+\/\d+ now, departs \d\d:\d\d\))?(?:, about \d+ min after its departure time)?)|(Truck \d+)(: \d+ of \d+ pallets loaded, leaves at \d\d:\d\d)|(At the current pace it is ready about \d\d:\d\d(?:, about \d+ min late|, with \d+ min to spare)?)|(Truck \d+)( will be about \d+ min late)/g;
+function readyText(id, form) {
+  const t = app.st.snap?.fleet.trucks.find((x) => x.id === id); if (!t) return null;
+  const { done, eta, margin } = truckInfo(t), late = margin !== null && margin < -0.5 ? Math.round(-margin) : 0;
+  if (form === "count") return `${id}: ${t.loaded} of ${t.needed} pallets loaded, leaves at ${t.departs}`;
+  if (form === "late" && !done && t.needed) return late ? `${id} will be about ${late} min late` : `${id} has time to spare now`;
+  if (done) return form === "pace" ? "It is loaded" : `${id} is fully loaded`;
+  if (!t.needed) return form === "pace" ? "Nothing is ordered for it now" : `${id} has no pallets ordered now`;
+  if (!eta) return form === "pace" ? "It waits for a free forklift" : `${id} waits for a free forklift`;
+  return `${form === "pace" ? "At the current pace it is ready about" : `${id} will be fully loaded by`} ${eta}${late ? `, about ${late} min ${form === "pace" ? "late" : "after its departure time"}` : ""}`;
+}
+function liveWords(html, time) {
+  let id = null;
+  return html.replace(READY, (all, a, _1, b, _2, pace, c) => {
+    id = a || b || c || id; if (!id) return all; const form = pace ? "pace" : b ? "count" : c ? "late" : "by";
+    return `<span data-ready="${id}" data-form="${form}" title="Said at ${esc(time)}: ${all}">${readyText(id, form) || all}</span>`;
+  }).replace(/\s?<span data-ready="[^"]*" data-form="by"[^>]*>[^<]*<\/span>\.?/g, '<span class="told-ready">$&</span>');
+}
+renderer("ready", () => {
+  log.classList.toggle("trucks-seen", inSight("trucks"));      // Trucks says it: only the newest answer repeats it
+  for (const e of log.querySelectorAll("[data-ready]")) { const s = readyText(e.dataset.ready, e.dataset.form); if (s) setText(e, s); } });
+// A problem is one line here: the alert, How it decided and Logs tell the rest, and a press on the line shows all that was said.
+const ROUTINE = ["why", "undo", "prioritise"];
+function headline(m) {
+  const meta = m.meta || {}; if (m.role === "supervisor" || m.kind !== "alert" || meta.choices || meta.link || (meta.actions || []).some((a) => a.kind !== "suggestion" && !ROUTINE.includes(a.kind))) return null;
+  const text = String(m.text || "");
+  if (meta.alerts?.length > 1) {      // several at once: name every one, or keep the whole message
+    const all = meta.alerts.map((id) => app.st.snap?.fleet.alerts?.find((a) => a.id === id)?.title); return all.every(Boolean) ? all.join(", ") : null;
+  }
+  const first = text.split("\n")[0].replace(/ \([^)]*\)/g, "").replace(/^Heads up: /, "").match(/^.*?[.?!](?= |$)/)?.[0]; if (!first) return null;
+  const line = first.replace(/ at (this pace|square)(?=[.])/, "").replace(/(\d% battery): .*$/, "$1.");
+  return line.length < text.length - 12 ? line.replace(/[.]$/, "") : null;
+}
 function msgNode(m) {
   const div = document.createElement("div");
   const kind = m.kind || "reply", meta = m.meta || {};
@@ -68,7 +103,7 @@ function msgNode(m) {
   const foot = card ? "" : `<div class="msg-meta"><span class="sr">${who}, </span><time>${esc(m.time)}</time>${meta.error ? `<span class="msg-flag">Not done</span>` : ""}${m.role !== "supervisor" && meta.run != null ? `<button class="trace-link" data-run="${esc(meta.run)}">How it decided</button>` : ""}</div>`;
   let html = card
     ? `<div class="card-head"><b>${esc(card)}</b><time>${esc(m.time)}</time></div>${esc(m.text)}`
-    : esc(m.text);
+    : m.role === "supervisor" ? esc(m.text) : liveWords(esc(m.text), m.time);
   if (Array.isArray(meta.items) && meta.items.length) {
     // the newest five, with their times; the rest are in the chat above and in How it decided
     const shown = meta.items.slice(-5), more = meta.items.length - shown.length;
@@ -76,13 +111,16 @@ function msgNode(m) {
       : `<li>${i.time ? `<span class="t">${esc(i.time)}</span>` : ""}<span>${esc(i.text)}</span></li>`).join("")}</ul>`
       + (more > 0 ? `<div class="more">and ${more} earlier ${more === 1 ? "update" : "updates"} in the chat above</div>` : "");
   }
-  const buttons = [];
-  for (const a of meta.actions || []) buttons.push(`<button data-action='${esc(JSON.stringify(a))}'>${esc(a.label)}</button>`);
+  const line = headline(m);
+  if (line) { html = `<button class="msg-line" aria-expanded="false" title="Show the whole message">${liveWords(esc(line), m.time)}</button><div class="msg-full">${html}</div>`; div.classList.add("oneline"); }
+  const buttons = [], routine = [];
+  for (const a of meta.actions || []) (ROUTINE.includes(a.kind) ? routine : buttons).push(`<button data-action='${esc(JSON.stringify(a))}'>${esc(a.label)}</button>`);
   for (const c of meta.choices || []) buttons.push(`<button class="choice" data-say="${esc(c.text)}">${esc(c.label)}</button>`);
   if (!meta.choices && /\(yes\s*\/\s*no\)\s*$/i.test(m.text || "")) buttons.push(`<button class="choice" data-say="yes">Yes</button><button class="choice" data-say="no">No</button>`);
   html += foot;
   if (meta.link && ownPath(meta.link.href) && meta.link.label) html += `<a class="msg-link" href="${esc(meta.link.href)}" target="_blank" rel="noopener">${esc(meta.link.label)}</a>`;
   if (buttons.length) html += `<div class="msg-actions">${buttons.join("")}</div>`;
+  if (routine.length) { html += `<div class="msg-actions routine">${routine.join("")}</div>`; div.tabIndex = -1; }      // a tap gives it the focus, which shows them
   div.innerHTML = html;
   return div;
 }
@@ -111,6 +149,9 @@ export function addChat(list) {
     frag.appendChild(node);
   }
   log.appendChild(frag);
+  // Undo and Why? stand under the newest answer; an older one shows its own when pointed at, tapped or reached by Tab
+  const mine = log.querySelectorAll(".msg.fleetmind"), last = mine[mine.length - 1];
+  log.querySelectorAll(".msg.latest").forEach((e) => { if (e !== last) e.classList.remove("latest"); }); last?.classList.add("latest");
   while (log.children.length > MAX_MSGS) log.firstChild.remove();
   if (stick || list.some((m) => m.role === "supervisor")) { log.scrollTop = log.scrollHeight; stuck = true; }
   badge();
@@ -124,6 +165,7 @@ function use(b) { b.classList.add("used"); b.setAttribute("aria-disabled", "true
 
 log.addEventListener("click", (e) => {
   if (e.target.closest(".used")) return;
+  const line = e.target.closest(".msg-line"); if (line) { line.setAttribute("aria-expanded", String(line.getAttribute("aria-expanded") !== "true")); return; }
   const s = e.target.closest("[data-say]"), a = e.target.closest("[data-action]"), r = e.target.closest(".trace-link");
   if (r) { app.emit("show-run", r.dataset.run); return; }
   if (s) { if (say(s.dataset.say)) s.closest(".msg-actions")?.querySelectorAll("button.choice").forEach(use); return; }
@@ -198,7 +240,9 @@ renderer("chips", () => {
   let chips = Array.isArray(m.fleet.chips) && m.fleet.chips.length ? m.fleet.chips : localChips(m);
   let ctx = true;
   if (!chips.length) { chips = cmds.slice(0, 2); ctx = false; }
-  chips = [...new Set(chips)].slice(0, 4);
+  // a chip whose answer or button is on the screen already steps out: the ready time in Trucks, the Why? above, the open suggestion
+  const why = log.querySelector(".msg.latest [data-action*='\"why\"']"), offers = openSuggestions(m.fleet).map((s) => s.label), trucks = inSight("trucks");
+  chips = [...new Set(chips)].filter((c) => !(why && c === "Why?") && !offers.includes(c) && !(trucks && /^When will Truck \d+ be ready\?$/.test(c))).slice(0, 4);
   setHtml("chips", log.children.length ? chips.map((c) => `<button type="button" class="${ctx ? "ctx" : ""}" data-say="${esc(c)}">${esc(c)}</button>`).join("") : "");
   setHtml("chatExamples", cmds.slice(0, 3).map((c) => `<button type="button" data-say="${esc(c)}">${esc(c)}</button>`).join(""));
 });

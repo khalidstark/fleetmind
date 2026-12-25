@@ -148,6 +148,7 @@ export class Routes {
   }
 
   updateEta(R, r, fleetTime) {
+    R.truck = r.load?.truck || /Truck \d+/.exec(r.job || "")?.[0] || null;
     let text = r.eta_drop || null;
     if (!text && fleetTime && R.last) {
       const [hh, mm] = fleetTime.split(":").map(Number), mins = hh * 60 + mm + Math.ceil(((R.last.length - 1) * 10) / 60);
@@ -165,7 +166,7 @@ export class Routes {
   }
 
   // Per frame: flow, fade the driven part, dim the unselected routes, fade ghosts.
-  animate(dt, now, positions, selected) {
+  animate(dt, now, positions, selected, truck) {
     for (const R of this.byId.values()) {
       const u = R.mesh.material.uniforms;
       u.time.value = now / 1000;
@@ -178,7 +179,7 @@ export class Routes {
       R.mesh.scale.set(1, 1, 1);
       const pulse = 1 + 0.12 * Math.sin(now / 300);
       R.end.scale.setScalar(pulse * wide); R.end.material.opacity = u.opacity.value; R.dot.material.opacity = u.opacity.value;
-      if (R.eta) { R.eta.element.classList.toggle("sel", selected === R.id); R.eta.visible = !selected || selected === R.id; }
+      if (R.eta) { R.eta.element.classList.toggle("sel", selected === R.id); R.eta.visible = selected ? selected === R.id : !!truck && R.truck === truck; }      // a drop-off time only for the one asked about
     }
     for (let i = this.ghosts.length - 1; i >= 0; i--) {
       const G = this.ghosts[i]; G.t += dt;

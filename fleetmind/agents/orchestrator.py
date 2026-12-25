@@ -493,7 +493,7 @@ class Orchestrator:
         sent = result.get("sent") or []
         asked = self.pending is not None and self.pending.get("run") == run_id
         if asked:
-            text, level = "Waiting for your answer. Nothing changed on the floor yet.", "info"
+            text, level, lead, moves = "Waiting for your answer. Nothing changed on the floor yet.", "info", [], []
         else:
             lead = list(result.get("lead") or (follow or {}).get("lead") or [])
             if not lead:
@@ -503,13 +503,14 @@ class Orchestrator:
                 elif not sent and not result.get("plan") and trigger["kind"] in ("command", "suggestion", "advice"):
                     lead = ["Nothing changed on the floor."]
             if lead == ["Nothing changed on the floor."]:
-                lines, level = [], "info"
+                lines, level, moves = [], "info", []
             else:
-                lines, level = truck_effect(s, before, result.get("focus") or (follow or {}).get("focus"))
+                lines, level, moves = truck_effect(s, before, result.get("focus") or (follow or {}).get("focus"))
             text = " ".join(lead + lines)
             level = result.get("level") or level
         last = rows[-1]
-        last["meta"] = {**(last.get("meta") or {}), "outcome": {"text": text, "level": level, "total_ms": round(total, 1)}}
+        last["meta"] = {**(last.get("meta") or {}), "outcome": {"text": text, "level": level, "total_ms": round(total, 1),
+                                                           "lead": " ".join(lead), "trucks": moves}}
         if follow:
             follow["last"], follow["total_ms"] = steps[-1], total
         elif trigger["kind"] == "incident" and (result.get("replan") or result.get("act")):

@@ -5,7 +5,7 @@ import { app, schedule, renderer } from "./core.js";
 import { $, esc } from "./util.js";
 import { openPanel, setCount, shown } from "./workspace.js";
 import { lightSteps, setPlanNote } from "./status.js";
-import { addToRuns, resetRuns, runOf, chainHtml, outcomeOf, causeOf, kindOf, stepCount, nameOf, AGENTS } from "./chain.js";
+import { addToRuns, resetRuns, runOf, chainHtml, outcomeOf, causeOf, kindOf, stepCount, tell, nameOf, AGENTS } from "./chain.js";
 
 const MAX_KEEP = 20000, MAX_RUNS = 60;
 const box = $("activity");
@@ -73,7 +73,7 @@ function runHtml(r, open) {
   const intents = r.rows.find((e) => e.data?.intents)?.data.intents;
   return `<header class="rh"><button class="rt" aria-expanded="${open}"><time>${esc(first.time)}</time><span class="cause">${order ? `“${esc(cause)}”` : esc(cause)}</span></button></header>
     ${open ? `${chainHtml(steps)}${intents ? kv(intents) : ""}` : ""}
-    ${o ? `<p class="outcome ${esc(o.level)}">${esc(o.text)}</p>` : ""}
+    ${o ? `<p class="outcome ${esc(o.level)}">${esc(tell(o, { live: false }))}</p>` : ""}
     ${open ? `<footer class="rf"><span>${steps.length ? stepCount(r) : "Routine traffic"}</span><button class="linkish" data-logs="${r.run}">Exact lines in Logs</button></footer>` : ""}`;
 }
 function kv(intents) {

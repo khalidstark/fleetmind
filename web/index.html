@@ -110,6 +110,7 @@
         <div class="choices row" role="radiogroup" aria-label="3D quality">
           <button role="radio" data-quality="high">High</button><button role="radio" data-quality="medium">Medium</button><button role="radio" data-quality="low">Light</button>
         </div></div>
+      <div class="menu-row sysrow"><span>Behind the scenes</span><p id="sysLlm"></p><p id="sysBus"></p></div>
       <hr>
       <button role="menuitem" id="layoutResetBtn">Reset the layout</button>
       <button role="menuitem" id="resetBtn" data-needs-conn>Restart this warehouse</button>
@@ -123,11 +124,11 @@
 <section class="panel floor" id="p-floor3d" aria-label="3D floor" hidden>
   <div id="stage3d" class="stage3d"><canvas id="map3d" tabindex="0" aria-label="Live warehouse, 3D view. Drag to turn, scroll to zoom."></canvas></div>
   <div id="tools-floor3d" class="tools" hidden><span id="camSeg" role="group" aria-label="Camera">
-    <button data-cam="overview" title="Whole warehouse">Overview</button><button data-cam="docks" title="Truck doors">Docks</button><button data-cam="aisles" title="Rack aisles">Aisles</button><button data-cam="top" title="Straight down">Top</button></span></div>
+    <button data-cam="overview" title="Whole warehouse">Overview</button><button data-cam="docks" title="Truck doors">Docks</button><button data-cam="aisles" title="Rack aisles">Aisles</button><button data-cam="top" title="Straight down">Top</button></span><button data-about aria-expanded="false" aria-controls="sourceNote" title="Its size, where the drawing comes from, and how to move the view">About<span class="long"> this site</span></button></div>
 </section>
 <section class="panel floor" id="p-floor2d" aria-label="2D top view" hidden>
   <canvas id="map" tabindex="0" aria-label="Live warehouse from above. Drag to move, scroll to zoom, arrow keys and plus or minus also work."></canvas>
-  <div id="tools-floor2d" class="tools" hidden><button data-zoom="out" aria-label="Zoom out" title="Zoom out (-)">−</button><button data-zoom="in" aria-label="Zoom in" title="Zoom in (+)">+</button><button data-zoom="fit" title="Show the whole floor (0)">Fit</button></div>
+  <div id="tools-floor2d" class="tools" hidden><button data-zoom="out" aria-label="Zoom out" title="Zoom out (-)">−</button><button data-zoom="in" aria-label="Zoom in" title="Zoom in (+)">+</button><button data-zoom="fit" title="Show the whole floor (0)">Fit</button><button data-about aria-expanded="false" aria-controls="sourceNote" title="Its size, where the drawing comes from, and how to move the view">About<span class="long"> this site</span></button></div>
 </section>
 <section class="panel " id="p-trucks" aria-label="Trucks" hidden><div id="trucks" class="trucks"></div><div id="tools-trucks" class="tools" hidden><span id="docksSub"></span></div></section>
 <section class="panel " id="p-forklifts" aria-label="Forklifts" hidden><div class="forks"><div id="fleet" class="fleet" role="group" aria-label="Forklifts"></div><div id="cardHost" class="cardhost"><div id="robotCard" class="robotcard" hidden></div></div></div></section>
@@ -216,7 +217,6 @@
     <svg id="tie" class="tie" aria-hidden="true"></svg>
     <div id="floorLayer" class="floorlayer">
       <div id="floatCard" class="floatcard"></div>
-      <div id="viewHint" class="viewhint">Drag to turn the view, scroll to zoom</div>
       <div id="sourceNote" class="sourcenote" hidden></div>
       <div id="caption" class="caption" hidden aria-live="polite"></div>
       <div id="shiftDone" class="shiftdone" hidden role="dialog" aria-labelledby="shiftTitle"></div>
@@ -244,7 +244,7 @@
     <button data-dock="figures" aria-pressed="false">Figures<b class="count" data-count="figures"></b></button>
     <button data-dock="loop" aria-pressed="false">Agent loop<b class="count" data-count="loop"></b></button>
   </div>
-  <p class="status"><span class="schip" id="chipLlm" tabindex="0" role="status"><span class="schip-val">Reading orders</span></span><span class="schip" id="chipBus" tabindex="0" role="status"><span class="schip-val">Message bus</span></span></p>
+  <p class="status"><span class="schip" id="chipLlm" tabindex="0" role="status" hidden><span class="schip-val">Reading orders</span></span><span class="schip" id="chipBus" tabindex="0" role="status" hidden><span class="schip-val">Message bus</span></span></p>
   <button data-dock="logs" class="logsbtn" aria-pressed="false">Logs</button>
 </nav>
 <div id="sayNow" class="sr" aria-live="assertive"></div><div id="sayCalm" class="sr" aria-live="polite"></div>

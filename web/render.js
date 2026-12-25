@@ -99,6 +99,8 @@ export class MapView {
   setTheme(t) { this.P = THEMES[t] || THEMES.light; this.sheetDirty = this.dirty = true; }
   setConnected(on) { this.connected = on; this.canvas.style.filter = on ? "" : "grayscale(1) opacity(.55)"; this.dirty = true; }
   setFocusTruck(id) { this._focusTruck = id; this.dirty = true; }
+  setDims(on) { if (this.showDims !== on) { this.showDims = on; this.sheetDirty = this.dirty = true; } }      // the measure lines come with "About this site"
+  setTruckWords(on) { if (this.truckWords !== on) { this.truckWords = on; this.dirty = true; } }      // the Trucks panel is out of sight: the plan carries its figures
 
   update(snap, tickMs) {
     this.tickMs = tickMs;
@@ -335,12 +337,12 @@ export class MapView {
     // aisle numbers, once they can be read
     const af = Math.min(15, cs * 0.46);
     if (af >= 9) { c.fillStyle = P.ink2; c.font = `400 ${af}px ${FONT}`; for (const a of this.layout.aisles) { const [x, y] = a.cells[0]; c.fillText(a.name.replace("Aisle ", ""), (x + 0.5) * cs, (y + 0.5) * cs); } }
-    this.drawDims(c, cs, P);
+    if (this.showDims) this.drawDims(c, cs, P);
   }
 
   drawDims(c, cs, P) {
     const m = this.layout.size_m; if (!m || cs < 9) return;
-    const { w, h } = this.layout, off = 0.75 * cs, f = Math.max(11, Math.min(14, cs * 0.45));
+    const { w, h } = this.layout, off = 0.75 * cs, f = Math.max(13, Math.min(15, cs * 0.45));
     c.strokeStyle = P.ink2; c.fillStyle = P.ink2; c.lineWidth = 1; c.font = `400 ${f}px ${FONT}`; c.textAlign = "center"; c.textBaseline = "middle";
     const line = (x0, y0, x1, y1, text, turn) => {
       const mx = (x0 + x1) / 2, my = (y0 + y1) / 2, half = c.measureText(text).width / 2 + 8, t = 4;
@@ -360,7 +362,7 @@ export class MapView {
     c.textBaseline = "alphabetic";
     for (const d of this.docks) {
       const t = trucks.find((k) => k.id === d.id) || {}, [x, y, w, h] = this.trailer(d), need = t.needed > 0, done = need && t.loaded >= t.needed;
-      const late = need && !done && t.risk === "late", risk = need && !done && t.risk === "at_risk";
+      const late = need && !done && t.risk === "late", risk = need && !done && t.risk === "at_risk", full = this.truckWords, words = full || this._focusTruck === d.id || ((late || risk) && this.announced !== d.id);
       const bg = late ? P.red : risk ? P.orange : P.trailer, fg = late ? P.onRed : risk ? P.onOrange : need ? P.ink : P.ink2;
       // the door
       const door = d.side === "b" || d.side === "t" ? [d.x0 * cs, d.y0 * cs, (d.x1 - d.x0) * cs, cs] : [d.x0 * cs, d.y0 * cs, cs, (d.y1 - d.y0) * cs];
@@ -369,22 +371,22 @@ export class MapView {
       this.rr(c, x, y, w, h, Math.min(7, cs * 0.2)); c.fill(); c.stroke();
       if (w < 40 || h < 26) continue;
       // words: name and count on the first line, the time below in larger type
-      const pad = Math.min(9, w * 0.09), fs = Math.max(11, Math.min(16, cs * 0.44)), roomy = w > 96 && h > 58;
+      const pad = Math.min(9, w * 0.09), fs = Math.max(13, Math.min(15, cs * 0.44)), roomy = w > 96 && h > 58;
       let ty = y + pad + fs * 0.82;
       c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip();
       c.fillStyle = fg; c.textAlign = "left"; c.font = `700 ${fs}px ${FONT}`; c.fillText(d.id, x + pad, ty);
-      if (need) {
+      if (need && words) {
         c.textAlign = "right"; c.font = `400 ${fs}px ${FONT}`; const cnt = `${t.loaded}/${t.needed}`;
-        if (w > c.measureText(cnt).width + fs * 5) c.fillText(cnt, x + w - pad, ty);
+        if (full && w > c.measureText(cnt).width + fs * 5) c.fillText(cnt, x + w - pad, ty);
         const by = ty + fs * 0.55, bh = Math.max(3, Math.min(6, cs * 0.14)), bw = w - 2 * pad;
-        c.fillStyle = fg; c.globalAlpha = 0.24; c.fillRect(x + pad, by, bw, bh); c.globalAlpha = 1;
-        c.fillStyle = late || risk ? fg : done ? P.ok : P.fill; c.fillRect(x + pad, by, bw * Math.min(1, t.loaded / t.needed), bh);
+        if (full) { c.fillStyle = fg; c.globalAlpha = 0.24; c.fillRect(x + pad, by, bw, bh); c.globalAlpha = 1; }
+        c.fillStyle = late || risk ? fg : done ? P.ok : P.fill; if (full) c.fillRect(x + pad, by, bw * Math.min(1, t.loaded / t.needed), bh);
         const m = t.margin_min, txt = done ? "Loaded" : t.hold ? "On hold" : typeof m === "number" ? `${this.mins(m)} ${m < 0 ? "late" : "spare"}` : "";
         if (txt && h > fs * 3.4) {
           const big = Math.min(late || risk ? 24 : 19, h - (by + bh - y) - pad - 2, (w - 2 * pad) / (txt.length * 0.5));
           if (big >= 10) { c.textAlign = "left"; c.fillStyle = done ? P.okText : fg; c.font = `${late || risk ? 700 : 400} ${big}px ${FONT}`; c.fillText(txt, x + pad, by + bh + big * 1.02 + 3); }
         }
-      } else if (roomy && t.departs) { c.font = `400 ${Math.max(11, fs - 2)}px ${FONT}`; c.fillText(`departs ${t.departs}`, x + pad, ty + fs * 1.25); }
+      } else if (!need && full && roomy && t.departs) { c.font = `400 13px ${FONT}`; c.fillText(`departs ${t.departs}`, x + pad, ty + fs * 1.25); }
       c.restore();
     }
   }
@@ -473,7 +475,7 @@ export class MapView {
       c.strokeStyle = P.casing; c.lineWidth = Math.max(4, b * 0.4); c.stroke();
       c.fillStyle = body; c.fill(); c.strokeStyle = "#000"; c.lineWidth = Math.max(1.5, b * 0.13); c.stroke();
       c.restore();
-      c.fillStyle = off ? "#000" : inkOn(col); c.textAlign = "center"; c.textBaseline = "middle"; c.font = `700 ${Math.max(10, b * 1.35)}px ${FONT}`;
+      c.fillStyle = off ? "#000" : inkOn(col); c.textAlign = "center"; c.textBaseline = "middle"; c.font = `700 ${Math.max(13, b * 1.35)}px ${FONT}`;
       c.fillText(r.name.split(" ").pop(), cx - Math.cos(ang) * b * 0.36, cy - Math.sin(ang) * b * 0.36 + 1);
       // words beside a forklift only when they matter, or when it is picked
       const st = broken ? "error" : off ? "offline" : r.status, top = cy - b * 1.5;
@@ -514,7 +516,7 @@ export class MapView {
   }
   // Tags are drawn last, at a fixed readable size, the most important on top, nudged up so they do not cover each other.
   drawTags(c) {
-    const placed = []; c.textAlign = "left"; c.textBaseline = "middle"; c.font = `700 12.5px ${FONT}`;
+    const placed = []; c.textAlign = "left"; c.textBaseline = "middle"; c.font = `700 13px ${FONT}`;
     for (const t of this.tags.sort((a, b) => b.rank - a.rank)) {
       const w = c.measureText(t.text).width + 14, h = 21; let x = t.x - w / 2, y = t.y - h - 5;
       x = Math.max(-this.ox + 4, Math.min(this.W - this.ox - w - 4, x)); if (y < -this.oy + 4) y = t.y + this.cs + 5;
